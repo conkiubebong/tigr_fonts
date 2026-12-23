@@ -201,6 +201,8 @@ def main() -> None:
     fs.create_dir_all("fonts\\icons")
     fs.create_dir_all("fonts\\app")
     emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
+    emit(make("Tigr UI", Style(84, 100, 0, CAP_ROUND), 400), "fonts\\app\\TigrUI-Regular.ttf")
+    emit(make("Tigr UI Bold", Style(122, 100, 0, CAP_ROUND), 700), "fonts\\app\\TigrUI-Bold.ttf")
     count: int = 0
     for c in range(4):
         for d in range(5):

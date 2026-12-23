@@ -45,7 +45,7 @@ class Outline:
         self.ys = []
         self.ends = []
 
-    def add(self, px: list[float], py: list[float], st: Style) -> None:
+    def add(self, px: list[float], py: list[float], st: Style, hole: bool = False) -> None:
         n: int = len(px)
         area: float = 0.0
         i: int = 0
@@ -56,7 +56,7 @@ class Outline:
         k: int = 0
         while k < n:
             s: int = k
-            if area > 0.0:
+            if (area > 0.0) != hole:
                 s = n - 1 - k          # counter-clockwise: reverse
             x: float = px[s] + py[s] * float(st.slant) / 1000.0
             self.xs.append(int(x + 1000.5) - 1000)
@@ -98,50 +98,133 @@ def blob(out: Outline, x: float, y: float, r: float, sides: int, st: Style) -> N
     out.add(px, py, st)
 
 
+def area_of(px: list[float], py: list[float]) -> float:
+    total: float = 0.0
+    n: int = len(px)
+    i: int = 0
+    while i < n:
+        j: int = (i + 1) % n
+        total += px[i] * py[j] - px[j] * py[i]
+        i += 1
+    if total < 0.0:
+        return -total
+    return total
+
+
+def _side(x: float, y: float, ax: float, ay: float, bx: float, by: float, h: float, s: float, px: list[float], py: list[float]) -> None:
+    """The offset of a joint on side `s` (+1 left, -1 right); a and b are the unit directions in and out."""
+    n0x: float = -ay
+    n0y: float = ax
+    n1x: float = -by
+    n1y: float = bx
+    d: float = 1.0 + n0x * n1x + n0y * n1y
+    outer: bool = (ax * by - ay * bx) * s < 0.0
+    if d > 0.6 or (not outer and d > 0.25):
+        px.append(x + s * h * (n0x + n1x) / d)          # miter
+        py.append(y + s * h * (n0y + n1y) / d)
+        return
+    px.append(x + s * h * n0x)
+    py.append(y + s * h * n0y)
+    if outer:
+        mx: float = n0x + n1x
+        my: float = n0y + n1y
+        length: float = sqrt_of(mx * mx + my * my)
+        if length > 0.01:
+            px.append(x + s * h * mx / length)
+            py.append(y + s * h * my / length)
+    else:
+        px.append(x)
+        py.append(y)
+    px.append(x + s * h * n1x)
+    py.append(y + s * h * n1y)
+
+
+def _cap(x: float, y: float, ux: float, uy: float, h: float, cap: int, px: list[float], py: list[float]) -> None:
+    """Points of the end at (x, y) heading (ux, uy), from the left side round to the right side."""
+    angles: list[int] = []
+    if cap == CAP_ROUND:
+        angles = [15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165]
+    elif cap == CAP_CHAMFER:
+        angles = [45, 135]
+    for a in angles:
+        c: float = float(cos_of(a)) / 1000.0
+        s: float = float(sin_of(a)) / 1000.0
+        px.append(x + h * (-uy * c + ux * s))
+        py.append(y + h * (ux * c + uy * s))
+
+
 def stroke(out: Outline, xs: list[float], ys: list[float], st: Style) -> None:
+    """One polyline as one outline (two for a closed one), so that no edge is drawn twice."""
     h: float = float(st.weight) / 2.0
-    n: int = len(xs)
+    qx: list[float] = []
+    qy: list[float] = []
+    i: int = 0
+    while i < len(xs):
+        if len(qx) == 0 or sqrt_of((xs[i] - qx[len(qx) - 1]) * (xs[i] - qx[len(qx) - 1]) + (ys[i] - qy[len(qy) - 1]) * (ys[i] - qy[len(qy) - 1])) > 0.5:
+            qx.append(xs[i])
+            qy.append(ys[i])
+        i += 1
+    n: int = len(qx)
     if n == 0:
         return
     if n == 1:                                  # a dot
         if st.cap == CAP_ROUND:
-            blob(out, xs[0], ys[0], h * 1.25, 24, st)
+            blob(out, qx[0], qy[0], h * 1.25, 24, st)
         elif st.cap == CAP_CHAMFER:
-            blob(out, xs[0], ys[0], h * 1.3, 8, st)
+            blob(out, qx[0], qy[0], h * 1.3, 8, st)
         else:
-            blob(out, xs[0], ys[0], h * 1.15, 4, st)
+            blob(out, qx[0], qy[0], h * 1.15, 4, st)
         return
-    closed: bool = xs[0] == xs[n - 1] and ys[0] == ys[n - 1]
-    i: int = 0
-    while i + 1 < n:
-        x0: float = xs[i]
-        y0: float = ys[i]
-        x1: float = xs[i + 1]
-        y1: float = ys[i + 1]
-        length: float = sqrt_of((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
-        if length > 0.0:
-            ux: float = (x1 - x0) / length
-            uy: float = (y1 - y0) / length
-            if st.cap == CAP_SQUARE and not closed:
-                if i == 0:
-                    x0 -= ux * h
-                    y0 -= uy * h
-                if i + 2 == n:
-                    x1 += ux * h
-                    y1 += uy * h
-            out.add([x0 - uy * h, x1 - uy * h, x1 + uy * h, x0 + uy * h], [y0 + ux * h, y1 + ux * h, y1 - ux * h, y0 - ux * h], st)
-        i += 1
-    sides: int = 24
-    if st.cap == CAP_CHAMFER:
-        sides = 8
-    first: int = 1
-    last: int = n - 1
+    closed: bool = n > 3 and sqrt_of((qx[0] - qx[n - 1]) * (qx[0] - qx[n - 1]) + (qy[0] - qy[n - 1]) * (qy[0] - qy[n - 1])) < 1.0
     if closed:
-        first = 0
-    elif st.cap == CAP_ROUND or st.cap == CAP_CHAMFER:
-        first = 0
-        last = n
-    k: int = first
-    while k < last:
-        blob(out, xs[k], ys[k], h, sides, st)
-        k += 1
+        qx.pop()
+        qy.pop()
+        n -= 1
+    dx: list[float] = []                        # direction of the segment leaving point i
+    dy: list[float] = []
+    i = 0
+    while i < n:
+        j: int = (i + 1) % n
+        ex: float = qx[j] - qx[i]
+        ey: float = qy[j] - qy[i]
+        length: float = sqrt_of(ex * ex + ey * ey)
+        dx.append(ex / length)
+        dy.append(ey / length)
+        i += 1
+    if not closed and st.cap == CAP_SQUARE:
+        qx[0] = qx[0] - dx[0] * h
+        qy[0] = qy[0] - dy[0] * h
+        qx[n - 1] = qx[n - 1] + dx[n - 2] * h
+        qy[n - 1] = qy[n - 1] + dy[n - 2] * h
+    lx: list[float] = []
+    ly: list[float] = []
+    rx: list[float] = []
+    ry: list[float] = []
+    i = 0
+    while i < n:
+        before: int = (i + n - 1) % n
+        if closed or (i > 0 and i < n - 1):
+            _side(qx[i], qy[i], dx[before], dy[before], dx[i], dy[i], h, 1.0, lx, ly)
+            _side(qx[i], qy[i], dx[before], dy[before], dx[i], dy[i], h, -1.0, rx, ry)
+        else:
+            k: int = 0
+            if i != 0:
+                k = n - 2
+            lx.append(qx[i] - dy[k] * h)
+            ly.append(qy[i] + dx[k] * h)
+            rx.append(qx[i] + dy[k] * h)
+            ry.append(qy[i] - dx[k] * h)
+        i += 1
+    if closed:
+        left_is_outer: bool = area_of(lx, ly) > area_of(rx, ry)
+        out.add(lx, ly, st, not left_is_outer)
+        out.add(rx, ry, st, left_is_outer)
+        return
+    _cap(qx[n - 1], qy[n - 1], dx[n - 2], dy[n - 2], h, st.cap, lx, ly)
+    i = len(rx) - 1
+    while i >= 0:
+        lx.append(rx[i])
+        ly.append(ry[i])
+        i -= 1
+    _cap(qx[0], qy[0], -dx[0], -dy[0], h, st.cap, lx, ly)
+    out.add(lx, ly, st)
