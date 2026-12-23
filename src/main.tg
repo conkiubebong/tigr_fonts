@@ -1,0 +1,238 @@
+"""Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
+
+import tigrfs_windows as fs
+from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
+from glyphs import CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, draw, width_of, to_int
+from icons import ICONS, LUCIDE, BADGES
+from ttf import Font, build
+
+# Vietnamese letters: plain, acute, grave, hook, tilde, dot below
+VN_BASE: list[str] = ["a", "a", "a", "e", "e", "i", "o", "o", "o", "u", "u", "y"]
+VN_SHAPE: list[str] = ["", "breve", "circ", "", "circ", "", "", "circ", "horn", "", "horn", ""]
+VN_LOWER: list[str] = ["aáàảãạ", "ăắằẳẵặ", "âấầẩẫậ", "eéèẻẽẹ", "êếềểễệ", "iíìỉĩị", "oóòỏõọ", "ôốồổỗộ", "ơớờởỡợ", "uúùủũụ", "ưứừửữự", "yýỳỷỹỵ"]
+VN_UPPER: list[str] = ["AÁÀẢÃẠ", "ĂẮẰẲẴẶ", "ÂẤẦẨẪẬ", "EÉÈẺẼẸ", "ÊẾỀỂỄỆ", "IÍÌỈĨỊ", "OÓÒỎÕỌ", "ÔỐỒỔỖỘ", "ƠỚỜỞỠỢ", "UÚÙỦŨỤ", "ƯỨỪỬỮỰ", "YÝỲỶỸỴ"]
+
+
+def skel_of(c: str) -> str:
+    i: int = 0
+    while i < len(CHARS):
+        if CHARS[i] == c:
+            return SKEL[i]
+        i += 1
+    return ""
+
+
+def bearing(st: Style) -> int:
+    return 45 + st.weight // 2
+
+
+def advance_of(skel: str, st: Style) -> int:
+    return width_of(skel) * st.width // 100 + 2 * bearing(st)
+
+
+def vietnamese(f: Font, st: Style) -> None:
+    marks: list[str] = ["", MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT]
+    r: int = 0
+    while r < len(VN_BASE):
+        for upper in [False, True]:
+            letters: str = VN_LOWER[r]
+            base: str = VN_BASE[r]
+            if upper:
+                letters = VN_UPPER[r]
+                base = base.upper()
+            k: int = 0
+            for ch in letters:
+                if not (k == 0 and VN_SHAPE[r] == ""):       # the plain letter is already there
+                    body: str = skel_of(base)
+                    if base == "i" and k != 0 and k != 5:
+                        body = skel_of("ı")                  # a mark replaces the dot
+                    o: Outline = Outline()
+                    left: int = bearing(st)
+                    mid: int = width_of(body) // 2
+                    up: int = 0
+                    if upper:
+                        up = 200
+                    if st.weight > 72:
+                        up += (st.weight - 72) // 2
+                    draw(o, body, 0, 0, left, st)
+                    lift: int = 0
+                    if VN_SHAPE[r] == "circ":
+                        draw(o, MARK_CIRC, mid, up, left, st)
+                        lift = 130
+                    elif VN_SHAPE[r] == "breve":
+                        draw(o, MARK_BREVE, mid, up, left, st)
+                        lift = 130
+                    elif VN_SHAPE[r] == "horn":
+                        top: int = 500 + up
+                        draw(o, "0|-30," + str(top - 40) + " 60," + str(top - 10) + " 70," + str(top + 100), width_of(body), 0, left, st)
+                    if k == 5:
+                        below: int = 0
+                        if base == "y":
+                            below = -180
+                            mid = 80
+                        draw(o, MARK_DOT, mid, below, left, st)
+                    elif k > 0:
+                        draw(o, marks[k], mid, up + lift, left, st)
+                    f.add(ord(ch), advance_of(body, st), o)
+                k += 1
+        r += 1
+    for pair in [["đ", "d"], ["Đ", "D"]]:
+        body: str = skel_of(pair[1])
+        o: Outline = Outline()
+        draw(o, body, 0, 0, bearing(st), st)
+        if pair[1] == "d":
+            draw(o, "0|250,620 450,620", 0, 0, bearing(st), st)
+        else:
+            draw(o, "0|-60,360 160,360", 0, 0, bearing(st), st)
+        f.add(ord(pair[0]), advance_of(body, st), o)
+
+
+def make(family: str, st: Style, weight_class: int) -> Font:
+    f: Font = Font(family, weight_class, st.slant != 0)
+    missing: Outline = Outline()
+    draw(missing, "400|0,0 400,0 400,700 0,700 0,0", 0, 0, bearing(st), st)
+    f.add(0, 400 * st.width // 100 + 2 * bearing(st), missing)
+    f.add(32, 260 * st.width // 100 + st.weight, Outline())
+    i: int = 0
+    while i < len(CHARS):
+        o: Outline = Outline()
+        draw(o, SKEL[i], 0, 0, bearing(st), st)
+        f.add(ord(CHARS[i]), advance_of(SKEL[i], st), o)
+        i += 1
+    vietnamese(f, st)
+    for entry in LUCIDE:                     # the icons an app needs, inside the text font too
+        kv: list[str] = entry.split("=")
+        skel: str = icon_skel(kv[0])
+        if skel != "":
+            add_icon(f, st, to_int(kv[1]), skel)
+    return f
+
+
+def icon_skel(name: str) -> str:
+    for line in ICONS:
+        at: int = line.find("=")
+        if line[0:at] == name:
+            return "700|" + line[at + 1:len(line)]
+    return ""
+
+
+def add_icon(f: Font, st: Style, cp: int, skel: str, badge: str = "") -> None:
+    keep: Style = Style(st.weight, 100, 0, st.cap)          # icons keep their shape
+    o: Outline = Outline()
+    if badge == "":
+        draw(o, skel, 0, 0, bearing(st), keep)
+    else:
+        draw(o, skel, 0, 0, bearing(st), keep, 66, 0, 238)    # smaller, upper left
+        draw(o, badge, 0, 0, bearing(st), keep)
+    f.add(cp, 700 + 2 * bearing(st), o)
+
+
+def lucide_cp(name: str) -> int:
+    for entry in LUCIDE:
+        kv: list[str] = entry.split("=")
+        if kv[0] == name:
+            return to_int(kv[1])
+    return 0
+
+
+def make_icons(family: str, st: Style, weight_class: int, names: list[str]) -> Font:
+    """Every icon (Lucide code point, else from U+F000) and every icon with a badge (from U+E800)."""
+    f: Font = Font(family, weight_class, False)
+    missing: Outline = Outline()
+    draw(missing, "400|0,0 400,0 400,700 0,700 0,0", 0, 0, bearing(st), st)
+    f.add(0, 400 + 2 * bearing(st), missing)
+    f.add(32, 400, Outline())
+    own: int = 61440
+    for line in ICONS:
+        name: str = line[0:line.find("=")]
+        skel: str = icon_skel(name)
+        cp: int = lucide_cp(name)
+        if cp == 0:
+            cp = own
+            own += 1
+        add_icon(f, st, cp, skel)
+        names.append(str(cp) + " " + name)
+    combined: int = 59392
+    for line in ICONS:
+        name: str = line[0:line.find("=")]
+        for badge in BADGES:
+            at: int = badge.find("=")
+            add_icon(f, st, combined, icon_skel(name), "700|" + badge[at + 1:len(badge)])
+            names.append(str(combined) + " " + name + "-" + badge[0:at])
+            combined += 1
+    return f
+
+
+def make_app_icons() -> Font:
+    """Every icon with the metrics of lucide.ttf (1000 units per em, all above the baseline, centred):
+    a drop-in icon font for an application."""
+    f: Font = Font("Tigr App Icons", 400, False)
+    f.ascent = 1000
+    f.descent = 0
+    st: Style = Style(80, 100, 0, CAP_ROUND)
+    f.add(0, 1000, Outline())
+    f.add(32, 500, Outline())
+    own: int = 61440
+    for line in ICONS:
+        name: str = line[0:line.find("=")]
+        cp: int = lucide_cp(name)
+        if cp == 0:
+            cp = own
+            own += 1
+        o: Outline = Outline()
+        draw(o, icon_skel(name), 0, 0, 62, st, 125, 0, 62)
+        f.add(cp, 1000, o)
+    return f
+
+
+def emit(f: Font, path: str) -> None:
+    fs.write_file(path, build(f))
+
+
+def main() -> None:
+    wn: list[str] = ["Thin", "Light", "Regular", "Bold", "Black"]
+    wv: list[int] = [36, 54, 72, 116, 156]
+    wc: list[int] = [100, 300, 400, 700, 900]
+    dn: list[str] = ["Compressed", "Condensed", "", "Wide", "Extended"]
+    dv: list[int] = [62, 78, 100, 122, 145]
+    cn: list[str] = ["", "Flat", "Square", "Tech"]
+    cv: list[int] = [CAP_ROUND, CAP_BUTT, CAP_SQUARE, CAP_CHAMFER]
+    fs.create_dir_all("fonts\\text")
+    fs.create_dir_all("fonts\\icons")
+    fs.create_dir_all("fonts\\app")
+    emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
+    count: int = 0
+    for c in range(4):
+        for d in range(5):
+            for w in range(5):
+                for italic in [False, True]:
+                    slant: int = 0
+                    if italic:
+                        slant = 210
+                    st: Style = Style(wv[w], dv[d], slant, cv[c])
+                    family: str = "Tigr"
+                    for part in [cn[c], dn[d], wn[w]]:
+                        if part != "":
+                            family = family + " " + part
+                    file: str = family.replace(" ", "-")
+                    if italic:
+                        file = file + "-Italic"
+                    emit(make(family, st, wc[w]), "fonts\\text\\" + file + ".ttf")
+                    count += 1
+        print("text fonts: " + str(count))
+    names: list[str] = []
+    for c in range(4):
+        for w in range(5):
+            family: str = "Tigr Icons"
+            for part in [cn[c], wn[w]]:
+                if part != "":
+                    family = family + " " + part
+            names = []
+            f: Font = make_icons(family, Style(wv[w], 100, 0, cv[c]), wc[w], names)
+            emit(f, "fonts\\icons\\" + family.replace(" ", "-") + ".ttf")
+        print("icon fonts: " + str((c + 1) * 5))
+    fs.write_text("fonts\\icons\\names.txt", "\n".join(names) + "\n")
+    print("icons per font: " + str(len(names)))
+
+
+main()

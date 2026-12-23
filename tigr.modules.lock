@@ -1,0 +1,12 @@
+
+[[package]]
+name = "tigr_fs"
+version = "v0.2.6"
+url = "https://api.github.com/repos/conkiubebong/tigr_fs/releases/assets/929866559"
+sha256 = "93ad3db11ac6144f122734df98a7bc4724e5fa94bad1e652fbcd122097d2ecf9"
+
+[[package]]
+name = "tigr_win32"
+version = "v0.2.2"
+url = "https://api.github.com/repos/conkiubebong/tigr_win32/releases/assets/891949349"
+sha256 = "3958d8ccfc85dd873a00739b181b994d79a30f38ffdfd718f8fd3e9dd5245c7c"
