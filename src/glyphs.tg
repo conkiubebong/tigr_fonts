@@ -4,6 +4,7 @@
 appends an arc (degrees, multiples of 15, counter-clockwise when to > from). A path of one point is a
 dot. Baseline y=0, x-height 500, capitals and digits 700, descender -200."""
 
+from fit import XHEIGHT, CAPHEIGHT
 from stroke import Style, Outline, stroke, cos_of, sin_of
 
 CHARS: list[str] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", ":", "!", "?", "-", "'", "(", ")", "/", "+", "=", "ı", "\"", "#", "$", "%", "&", "*", ";", "<", ">", "@", "[", "\\", "]", "^", "_", "`", "{", "|", "}", "~", "·"]
@@ -83,7 +84,7 @@ SKEL: list[str] = [
     "360|0,300 360,300|180,480 180,120",
     "360|0,380 360,380|0,220 360,220",
     "0|0,0 0,500",
-    "240|0,700 0,540|240,700 240,540",
+    "145|0,700 0,540|145,700 145,540",
     "460|120,60 200,640|300,60 380,640|40,450 460,450|0,250 420,250",
     "440|@220,475,210,150,30,270 @220,175,220,150,90,-150|220,720 220,-20",
     "520|60,0 460,700|@100,580,100,110,0,360|@420,120,100,110,0,360",
@@ -107,14 +108,14 @@ SKEL: list[str] = [
 ]
 
 # marks, drawn around x=0 for a lower-case letter; capitals move them up by 200
-MARK_ACUTE: str = "0|-40,580 60,700"
-MARK_GRAVE: str = "0|40,580 -60,700"
-MARK_HOOK: str = "0|@0,680,60,50,150,-90 0,570"
-MARK_TILDE: str = "0|-110,590 -55,660 55,590 110,660"
-MARK_DOT: str = "0|0,-140"
-MARK_CIRC: str = "0|-110,580 0,690 110,580"
-MARK_BREVE: str = "0|@0,690,105,110,195,345"
-MARK_HORN: str = "0|-30,460 60,490 70,600"
+MARK_ACUTE: str = "0|-35,635 60,755"
+MARK_GRAVE: str = "0|35,635 -60,755"
+MARK_HOOK: str = "0|@0,730,65,55,160,-90 0,635"
+MARK_TILDE: str = "0|@-60,665,60,50,180,0 @60,665,60,50,180,360"
+MARK_DOT: str = "0|0,-160"
+MARK_CIRC: str = "0|-120,635 0,735 120,635"
+MARK_BREVE: str = "0|@0,745,115,110,200,340"
+MARK_HORN: str = "0|-30,455 @-5,540,75,75,270,360 70,590"
 
 def to_int(s: str) -> int:
     neg: bool = False
@@ -278,6 +279,34 @@ def draw_mark(out: Outline, kind: int, dx: int, dy: int, st: Style, pen: Style) 
     stroke(out, xs, ys, pen)
 
 
+def rise(y: float, st: Style) -> float:
+    """Design height to font units on a fitted face: baseline on 0, the ink of x and H at fit.tg's heights."""
+    half: float = float(st.weight) * 0.5
+    low: float = float(XHEIGHT) - half
+    high: float = float(CAPHEIGHT) - half
+    if y < 0.0:
+        return y + half
+    if y <= 500.0:
+        return half + y / 500.0 * (low - half)
+    if y <= 700.0:
+        return low + (y - 500.0) / 200.0 * (high - low)
+    return high + (y - 700.0)
+
+
+SIN5F: list[int] = [0, 872, 1736, 2588, 3420, 4226, 5000, 5736, 6428, 7071, 7660, 8192, 8660, 9063, 9397, 9659, 9848, 9962, 10000]
+
+
+def sin_fine(deg: int) -> float:
+    d: int = (deg % 360 + 360) % 360
+    sign: float = 1.0
+    if d >= 180:
+        d -= 180
+        sign = -1.0
+    if d > 90:
+        d = 180 - d
+    return sign * float(SIN5F[d // 5]) / 10000.0
+
+
 def draw_hinted(out: Outline, skel: str, dx: int, dy: int, st: Style, lift: int) -> None:
     """`draw` on the pixel grid of size `st.px`. `lift` raises the paths by whole pixels (accents)."""
     parts: list[str] = skel.split("|")
@@ -308,9 +337,9 @@ def draw_hinted(out: Outline, skel: str, dx: int, dy: int, st: Style, lift: int)
                 x1: float = _hx(float(cx + rx), left, st)
                 y0: float = _hy(float(cy - ry), st)
                 y1: float = _hy(float(cy + ry), st)
-                step: int = 15
+                step: int = 5
                 if to_deg < from_deg:
-                    step = -15
+                    step = -5
                 d: int = from_deg
                 while True:
                     xs.append(((x0 + x1) * 0.5 + (x1 - x0) * 0.5 * float(cos_of(d)) / 1000.0) * u)
@@ -353,13 +382,13 @@ def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: in
                 ry: int = to_int(a[3])
                 from_deg: int = to_int(a[4])
                 to_deg: int = to_int(a[5])
-                step: int = 15
+                step: int = 5
                 if to_deg < from_deg:
-                    step = -15
+                    step = -5
                 d: int = from_deg
                 while True:
-                    xs.append(float(left + ox * st.width // 100) + float(cx + dx) * sx + float(rx) * sx * float(cos_of(d)) / 1000.0)
-                    ys.append(float(oy) + float(cy + dy) * sy + float(ry * sin_of(d)) * sy / 1000.0)
+                    xs.append(float(left + ox * st.width // 100) + float(cx + dx) * sx + float(rx) * sx * sin_fine(d + 90))
+                    ys.append(float(oy) + float(cy + dy) * sy + float(ry) * sin_fine(d) * sy)
                     if (step > 0 and d >= to_deg) or (step < 0 and d <= to_deg):
                         break
                     d += step
@@ -369,5 +398,19 @@ def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: in
                 ys.append(float(oy) + float(to_int(p[1]) + dy) * sy)
         if len(ys) == 1 and ys[0] >= 600.0 and st.weight > 72:
             ys[0] = ys[0] + float(st.weight - 72)
-        stroke(out, xs, ys, st)
+        if st.fitted:
+            is_mark: bool = mark_kind(skel) >= 0
+            j: int = 0
+            while j < len(xs):
+                local: float = xs[j] - float(left + ox * st.width // 100)
+                if is_mark:
+                    xs[j] = st.fit_left + float(dx) * st.fit_sx + (local - float(dx) * sx)
+                else:
+                    xs[j] = st.fit_left + local * st.fit_sx
+                ys[j] = rise(ys[j] - float(oy), st)
+                j += 1
+        pen: Style = st
+        if mark_kind(skel) >= 0 and mark_kind(skel) != 4:
+            pen = Style(st.weight * 88 // 100, st.width, st.slant, st.cap)
+        stroke(out, xs, ys, pen)
         i += 1

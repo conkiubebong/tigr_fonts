@@ -1,0 +1,20 @@
+"""Spacing of the interface faces: advance widths (font units, 1000 per em) for ASCII 33..126, chosen to
+match the proportions of common Vietnamese UI faces. Only numbers; every line of every letter is our own."""
+
+ADVANCE: list[int] = [280, 318, 807, 645, 849, 740, 179, 439, 439, 497, 608, 303, 608, 286, 503, 676, 385, 651, 660, 710, 660, 680, 594, 634, 680, 286, 303, 556, 726, 556, 573, 1005, 736, 674, 775, 728, 620, 633, 783, 709, 258, 465, 679, 624, 853, 732, 826, 644, 822, 668, 635, 650, 725, 706, 1005, 720, 665, 660, 459, 485, 459, 559, 702, 202, 642, 652, 613, 652, 599, 386, 643, 583, 264, 274, 555, 255, 893, 573, 642, 652, 652, 392, 508, 428, 566, 576, 870, 559, 583, 502, 426, 408, 426, 468]
+SPACE: int = 230
+XHEIGHT: int = 530
+CAPHEIGHT: int = 740
+
+STEM_LEFT: str = "BDEFHIKLMNPRbhiklmnpru"
+ROUND_LEFT: str = "CGOQSacdeoqs0123456789"
+STEM_RIGHT: str = "HIMNadhilmnqu"
+ROUND_RIGHT: str = "BCDGOQSbcoeps0123456789"
+
+
+def bearing_of(c: str, stem: str, round_: str) -> int:
+    if c in stem:
+        return 76
+    if c in round_:
+        return 55
+    return 36

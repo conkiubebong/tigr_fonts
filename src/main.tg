@@ -1,6 +1,7 @@
 """Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
 
 import tigrfs_windows as fs
+from fit import ADVANCE, SPACE, STEM_LEFT, ROUND_LEFT, STEM_RIGHT, ROUND_RIGHT, bearing_of
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int
 from icons import ICONS, LUCIDE, BADGES
@@ -33,7 +34,33 @@ def units_of(px_count: int, st: Style) -> int:
     return nearest(float(px_count) * 1000.0 / float(st.px))
 
 
+def fit(st: Style, c: str, skel: str) -> None:
+    """Choose how the letter c, drawn from skel, sits in its advance width."""
+    if not st.fitted:
+        return
+    w: int = width_of(skel)
+    heavy: int = max(0, st.weight - 84)
+    n: int = ord(c)
+    if n < 33 or n > 126:                       # no measure: even bearings
+        st.fit_sx = 1.0
+        st.fit_left = float(65 + st.weight // 2)
+        st.fit_adv = w + 130 + st.weight
+        return
+    adv: int = ADVANCE[n - 33] + heavy * 6 // 10
+    st.fit_adv = adv
+    if not c.isalnum() or w == 0:               # punctuation and single stems: centred, as drawn
+        st.fit_sx = 1.0
+        st.fit_left = float(adv - w) * 0.5
+        return
+    lsb: int = bearing_of(c, STEM_LEFT, ROUND_LEFT)
+    rsb: int = bearing_of(c, STEM_RIGHT, ROUND_RIGHT)
+    st.fit_sx = float(adv - lsb - rsb - st.weight) / float(w)
+    st.fit_left = float(lsb + st.weight // 2)
+
+
 def advance_of(skel: str, st: Style) -> int:
+    if st.fitted:
+        return st.fit_adv
     if st.px > 0:
         ink: int = nearest(float(width_of(skel) * st.width * st.px) / 100000.0) + nearest(stem_px(st) - 0.4)
         return units_of(ink + gap_px(st.px), st)
@@ -58,6 +85,7 @@ def vietnamese(f: Font, st: Style) -> None:
                         body = skel_of("ı")                  # a mark replaces the dot
                     o: Outline = Outline()
                     left: int = bearing(st)
+                    fit(st, base, body)
                     mid: int = width_of(body) // 2
                     up: int = 0
                     if upper:
@@ -66,12 +94,18 @@ def vietnamese(f: Font, st: Style) -> None:
                         up += (st.weight - 72) // 2
                     draw(o, body, 0, 0, left, st)
                     lift: int = 0
+                    aside: int = 0
                     if VN_SHAPE[r] == "circ":
                         draw(o, MARK_CIRC, mid, up, left, st, lift=1)
                         lift = 130
+                        if st.px == 0:
+                            lift = 80
+                            aside = 180
                     elif VN_SHAPE[r] == "breve":
                         draw(o, MARK_BREVE, mid, up, left, st, lift=1)
                         lift = 130
+                        if st.px == 0:
+                            lift = 160
                     elif VN_SHAPE[r] == "horn":
                         draw(o, MARK_HORN, width_of(body), up, left, st)
                     if k == 5:
@@ -81,13 +115,22 @@ def vietnamese(f: Font, st: Style) -> None:
                             mid = 80
                         draw(o, MARK_DOT, mid, below, left, st)
                     elif k > 0:
-                        draw(o, marks[k], mid, up + lift, left, st, lift=1)
+                        shift: int = aside
+                        rise_by: int = lift
+                        if st.px == 0 and aside > 0:
+                            if k == 4:                  # the tilde goes on top of the circumflex
+                                shift = 0
+                                rise_by = 200
+                            elif k == 3:
+                                shift = aside + 15
+                        draw(o, marks[k], mid + shift, up + rise_by, left, st, lift=1)
                     f.add(ord(ch), advance_of(body, st), o)
                 k += 1
         r += 1
     for pair in [["đ", "d"], ["Đ", "D"]]:
         body: str = skel_of(pair[1])
         o: Outline = Outline()
+        fit(st, pair[1], body)
         draw(o, body, 0, 0, bearing(st), st)
         if pair[1] == "d":
             draw(o, "0|250,620 450,620", 0, 0, bearing(st), st)
@@ -121,6 +164,7 @@ def plain(f: Font, st: Style, shapes: Shapes, c: str, skel: str) -> None:
     if ord(c) in f.cps:
         return
     o: Outline = Outline()
+    fit(st, c, skel)
     draw(o, skel, 0, 0, bearing(st), st)
     f.add(ord(c), advance_of(skel, st), o)
 
@@ -146,6 +190,8 @@ def accented(f: Font, st: Style, shapes: Shapes, pairs: str, mark: str, below: b
             up = 200
         if st.weight > 72 and not below:
             up += (st.weight - 72) // 2
+        if st.px == 0 and not below and mark != MARK_ACUTE and mark != MARK_GRAVE and mark != MARK_CIRC and mark != MARK_TILDE and mark != MARK_BREVE:
+            up += 50                           # clear of the letter, like the Vietnamese marks
         wide: str = skel
         lift: int = 1
         if mark == M_APOS:                     # the Czech hook beside a tall letter
@@ -165,9 +211,10 @@ def accented(f: Font, st: Style, shapes: Shapes, pairs: str, mark: str, below: b
             if mark == M_OGONEK and w > 100:
                 at = w - 70
         o: Outline = Outline()
+        fit(st, base, skel)
         draw(o, skel, 0, 0, bearing(st), st)
         draw(o, mark, at, up, bearing(st), st, lift=lift)
-        f.add(ord(c), advance_of(wide, st), o)
+        f.add(ord(c), advance_of(wide, st) + (width_of(wide) - w if st.fitted else 0), o)
 
 
 def european(f: Font, st: Style) -> None:
@@ -192,6 +239,7 @@ def european(f: Font, st: Style) -> None:
         if not (ord(c) in f.cps):
             skel: str = shapes.get(base)
             o: Outline = Outline()
+            fit(st, base, skel)
             draw(o, skel, 0, 0, bearing(st), st)
             draw(o, entry[3:len(entry)], 0, 0, bearing(st), st)
             f.add(ord(c), advance_of(skel, st), o)
@@ -217,6 +265,7 @@ def european(f: Font, st: Style) -> None:
     for pair in ["ΐι", "ΰυ"]:
         skel = shapes.get(pair[1])
         o = Outline()
+        fit(st, pair[1], skel)
         draw(o, skel, 0, 0, bearing(st), st)
         draw(o, M_DIAER, width_of(skel) // 2, 0, bearing(st), st, lift=1)
         draw(o, MARK_ACUTE, width_of(skel) // 2, 140, bearing(st), st, lift=1)
@@ -225,6 +274,7 @@ def european(f: Font, st: Style) -> None:
     while i + 1 < len(GK_TONOS):
         skel = shapes.get(GK_TONOS[i + 1])
         o = Outline()
+        fit(st, GK_TONOS[i], skel)
         draw(o, skel, 150, 0, bearing(st), st)
         draw(o, "0|20,590 70,700", 0, 0, bearing(st), st)
         f.add(ord(GK_TONOS[i]), advance_of(str(width_of(skel) + 150) + "|", st), o)
@@ -239,10 +289,13 @@ def make(family: str, st: Style, weight_class: int) -> Font:
     space: int = 260 * st.width // 100 + st.weight
     if st.px > 0:
         space = units_of(nearest(float(st.px) * 0.26) + 1, st)
+    if st.fitted:
+        space = SPACE + max(0, st.weight - 84) // 4
     f.add(32, space, Outline())
     i: int = 0
     while i < len(CHARS):
         o: Outline = Outline()
+        fit(st, CHARS[i], SKEL[i])
         draw(o, SKEL[i], 0, 0, bearing(st), st)
         f.add(ord(CHARS[i]), advance_of(SKEL[i], st), o)
         i += 1
@@ -350,9 +403,13 @@ def main() -> None:
     fs.create_dir_all("fonts\\text")
     fs.create_dir_all("fonts\\icons")
     fs.create_dir_all("fonts\\app")
+    ui_r: Style = Style(84, 100, 0, CAP_ROUND)
+    ui_r.fitted = True
+    ui_b: Style = Style(120, 100, 0, CAP_ROUND)
+    ui_b.fitted = True
     emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
-    emit(make("Tigr UI", Style(84, 100, 0, CAP_ROUND), 400), "fonts\\app\\TigrUI-Regular.ttf")
-    emit(make("Tigr UI Bold", Style(122, 100, 0, CAP_ROUND), 700), "fonts\\app\\TigrUI-Bold.ttf")
+    emit(make("Tigr UI", ui_r, 400), "fonts\\app\\TigrUI-Regular.ttf")
+    emit(make("Tigr UI Bold", ui_b, 700), "fonts\\app\\TigrUI-Bold.ttf")
     fs.create_dir_all("fonts\\app\\hint")
     for px in range(9, 33):
         for bold in [False, True]:

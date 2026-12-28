@@ -10,6 +10,10 @@ class Style:
     slant: int         # horizontal shear, thousandths
     cap: int           # CAP_*
     px: int            # 0 = smooth design; else hinted for this size in pixels
+    fitted: bool       # interface face: spacing and heights of fit.tg
+    fit_sx: float      # horizontal scale of the letter being drawn
+    fit_left: float    # where its drawing starts
+    fit_adv: int       # its advance width
 
     def __init__(self, weight: int, width: int, slant: int, cap: int) -> None:
         self.weight = weight
@@ -17,6 +21,10 @@ class Style:
         self.slant = slant
         self.cap = cap
         self.px = 0
+        self.fitted = False
+        self.fit_sx = 1.0
+        self.fit_left = 0.0
+        self.fit_adv = 0
 
 
 CAP_BUTT: int = 0
@@ -113,7 +121,7 @@ def area_of(px: list[float], py: list[float]) -> float:
     return total
 
 
-def _side(x: float, y: float, ax: float, ay: float, bx: float, by: float, h: float, s: float, px: list[float], py: list[float]) -> None:
+def _side(x: float, y: float, ax: float, ay: float, bx: float, by: float, h: float, s: float, px: list[float], py: list[float], soft: bool = False) -> None:
     """The offset of a joint on side `s` (+1 left, -1 right); a and b are the unit directions in and out."""
     n0x: float = -ay
     n0y: float = ax
@@ -121,6 +129,18 @@ def _side(x: float, y: float, ax: float, ay: float, bx: float, by: float, h: flo
     n1y: float = bx
     d: float = 1.0 + n0x * n1x + n0y * n1y
     outer: bool = (ax * by - ay * bx) * s < 0.0
+    if soft and outer and d < 1.9:
+        k: int = 0
+        while k <= 6:
+            t: float = float(k) / 6.0
+            ux: float = n0x * (1.0 - t) + n1x * t
+            uy: float = n0y * (1.0 - t) + n1y * t
+            ul: float = sqrt_of(ux * ux + uy * uy)
+            if ul > 0.01:
+                px.append(x + s * h * ux / ul)
+                py.append(y + s * h * uy / ul)
+            k += 1
+        return
     if d > 0.6 or (not outer and d > 0.25):
         px.append(x + s * h * (n0x + n1x) / d)          # miter
         py.append(y + s * h * (n0y + n1y) / d)
@@ -209,8 +229,8 @@ def stroke(out: Outline, xs: list[float], ys: list[float], st: Style) -> None:
     while i < n:
         before: int = (i + n - 1) % n
         if closed or (i > 0 and i < n - 1):
-            _side(qx[i], qy[i], dx[before], dy[before], dx[i], dy[i], h, 1.0, lx, ly)
-            _side(qx[i], qy[i], dx[before], dy[before], dx[i], dy[i], h, -1.0, rx, ry)
+            _side(qx[i], qy[i], dx[before], dy[before], dx[i], dy[i], h, 1.0, lx, ly, st.cap == CAP_ROUND and st.px == 0)
+            _side(qx[i], qy[i], dx[before], dy[before], dx[i], dy[i], h, -1.0, rx, ry, st.cap == CAP_ROUND and st.px == 0)
         else:
             k: int = 0
             if i != 0:

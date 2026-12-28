@@ -15,6 +15,10 @@ Tải ở mục **Releases**.
 **Ngôn ngữ / languages:** tiếng Việt (đủ 134 chữ có dấu), Latin các nước châu Âu, Cyrillic (Nga…) và Hy Lạp.
 Chưa có chữ Hán, Nhật, Hàn, Ả Rập, Thái. Vietnamese, European Latin, Cyrillic and Greek; no CJK, Arabic or Thai.
 
+**TigrUI (font giao diện / interface faces):** `TigrUI-Regular.ttf`, `TigrUI-Bold.ttf` có bề rộng chữ, lề và
+chiều cao theo tỉ lệ quen thuộc của các font tiếng Việt, cung mịn, góc bo, dấu đặt hở khỏi chữ. Mọi nét đều
+vẽ riêng trong repo này. Spacing and heights follow common Vietnamese UI faces; every outline is our own.
+
 **Bản khớp điểm ảnh / pixel-fitted faces** (`tigr-fonts-hinted.zip`): TigrUI Regular và Bold cho từng cỡ
 9–32 px, dành cho bộ vẽ không có hinting. Dấu tiếng Việt được xếp theo từng điểm ảnh, chừa hàng trống để
 không dính vào chữ. Nạp đúng file của cỡ đang vẽ. One face per pixel size, for renderers without hinting.
