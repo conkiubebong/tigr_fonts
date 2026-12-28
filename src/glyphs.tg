@@ -411,6 +411,9 @@ def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: in
                 j += 1
         pen: Style = st
         if mark_kind(skel) >= 0 and mark_kind(skel) != 4:
-            pen = Style(st.weight * 88 // 100, st.width, st.slant, st.cap)
+            thin: int = 88
+            if st.weight > 90:
+                thin = 76                  # heavy marks fill their own gaps at small sizes
+            pen = Style(st.weight * thin // 100, st.width, st.slant, st.cap)
         stroke(out, xs, ys, pen)
         i += 1

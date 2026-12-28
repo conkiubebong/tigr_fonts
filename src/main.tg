@@ -46,14 +46,15 @@ def fit(st: Style, c: str, skel: str) -> None:
         st.fit_left = float(65 + st.weight // 2)
         st.fit_adv = w + 130 + st.weight
         return
-    adv: int = ADVANCE[n - 33] + heavy * 6 // 10
+    air: int = heavy * 6 // 10                  # extra room on each side of a heavy letter
+    adv: int = ADVANCE[n - 33] + heavy + 2 * air
     st.fit_adv = adv
     if not c.isalnum() or w == 0:               # punctuation and single stems: centred, as drawn
         st.fit_sx = 1.0
         st.fit_left = float(adv - w) * 0.5
         return
-    lsb: int = bearing_of(c, STEM_LEFT, ROUND_LEFT)
-    rsb: int = bearing_of(c, STEM_RIGHT, ROUND_RIGHT)
+    lsb: int = bearing_of(c, STEM_LEFT, ROUND_LEFT) + air
+    rsb: int = bearing_of(c, STEM_RIGHT, ROUND_RIGHT) + air
     st.fit_sx = float(adv - lsb - rsb - st.weight) / float(w)
     st.fit_left = float(lsb + st.weight // 2)
 
@@ -405,7 +406,7 @@ def main() -> None:
     fs.create_dir_all("fonts\\app")
     ui_r: Style = Style(84, 100, 0, CAP_ROUND)
     ui_r.fitted = True
-    ui_b: Style = Style(120, 100, 0, CAP_ROUND)
+    ui_b: Style = Style(106, 100, 0, CAP_ROUND)
     ui_b.fitted = True
     emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
     emit(make("Tigr UI", ui_r, 400), "fonts\\app\\TigrUI-Regular.ttf")
