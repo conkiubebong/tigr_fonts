@@ -19,6 +19,8 @@ Chưa có chữ Hán, Nhật, Hàn, Ả Rập, Thái. Vietnamese, European Latin
 **TigrUI (font giao diện / interface faces):** `TigrUI-Regular.ttf`, `TigrUI-Bold.ttf` có bề rộng chữ, lề và
 chiều cao theo tỉ lệ quen thuộc của các font tiếng Việt, cung mịn, góc bo, dấu đặt hở khỏi chữ. Mọi nét đều
 vẽ riêng trong repo này. Spacing and heights follow common Vietnamese UI faces; every outline is our own.
+Bề rộng chữ bằng Segoe UI (Bold: Segoe UI Semibold), nên nhãn vừa với Segoe thì cũng vừa với TigrUI.
+Advance widths equal Segoe UI's (bold: Segoe UI Semibold's), so a label that fitted those still fits.
 
 **Bản khớp điểm ảnh / pixel-fitted faces** (`tigr-fonts-hinted.zip`): TigrUI Regular và Bold cho từng cỡ
 9–32 px, dành cho bộ vẽ không có hinting. Dấu tiếng Việt được xếp theo từng điểm ảnh, chừa hàng trống để

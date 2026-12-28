@@ -1,7 +1,7 @@
 """Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
 
 import tigrfs_windows as fs
-from fit import ADVANCE, SPACE, STEM_LEFT, ROUND_LEFT, STEM_RIGHT, ROUND_RIGHT, bearing_of
+from fit import ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, STEM_LEFT, ROUND_LEFT, STEM_RIGHT, ROUND_RIGHT, bearing_of
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int
 from icons import ICONS, LUCIDE, BADGES
@@ -40,25 +40,33 @@ def fit(st: Style, c: str, skel: str) -> None:
     if not st.fitted:
         return
     w: int = width_of(skel)
-    heavy: int = max(0, st.weight - 84)
     n: int = ord(c)
     if n < 33 or n > 126:                       # no measure: even bearings
         st.fit_sx = 1.0
         st.fit_left = float(65 + st.weight // 2)
         st.fit_adv = w + 130 + st.weight
         return
-    air: int = heavy * 6 // 10                  # extra room on each side of a heavy letter
-    adv: int = ADVANCE[n - 33] + heavy + 2 * air
+    bold: bool = st.weight > 90
+    adv: int = ADVANCE[n - 33]
+    if bold:
+        adv = ADVANCE_BOLD[n - 33]
     st.fit_adv = adv
     if not c.isalnum() or w == 0:               # punctuation and single stems: centred, as drawn
         st.fit_sx = 1.0
-        st.fit_left = float(adv - w) * 0.5
+        if w > 0 and w + st.weight > adv - 30:  # narrowed only if it would touch its neighbours
+            st.fit_sx = float(adv - 30 - st.weight) / float(w)
+        st.fit_left = (float(adv) - float(w) * st.fit_sx) * 0.5
         return
-    lsb: int = bearing_of(c, STEM_LEFT, ROUND_LEFT) + air
-    rsb: int = bearing_of(c, STEM_RIGHT, ROUND_RIGHT) + air
+    lsb: int = bearing_of(c, STEM_LEFT, ROUND_LEFT)
+    rsb: int = bearing_of(c, STEM_RIGHT, ROUND_RIGHT)
+    if bold:
+        lsb = lsb * 8 // 10
+        rsb = rsb * 8 // 10
     st.fit_sx = float(adv - lsb - rsb - st.weight) / float(w)
     st.fit_left = float(lsb + st.weight // 2)
-
+    if st.fit_sx > 1.15:                        # a narrow shape in a tabular cell keeps its form
+        st.fit_left += (st.fit_sx - 1.15) * float(w) * 0.5
+        st.fit_sx = 1.15
 
 def advance_of(skel: str, st: Style) -> int:
     if st.fitted:
@@ -336,7 +344,9 @@ def make(family: str, st: Style, weight_class: int) -> Font:
     if st.px > 0:
         space = units_of(nearest(float(st.px) * 0.26) + 1, st)
     if st.fitted:
-        space = SPACE + max(0, st.weight - 84) // 4
+        space = SPACE
+        if st.weight > 90:
+            space = SPACE_BOLD
     f.add(32, space, Outline())
     i: int = 0
     while i < len(CHARS):
@@ -452,7 +462,7 @@ def main() -> None:
     fs.create_dir_all("fonts\\app")
     ui_r: Style = Style(84, 100, 0, CAP_ROUND)
     ui_r.fitted = True
-    ui_b: Style = Style(106, 100, 0, CAP_ROUND)
+    ui_b: Style = Style(100, 100, 0, CAP_ROUND)
     ui_b.fitted = True
     emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
     emit(make("Tigr UI", ui_r, 400), "fonts\\app\\TigrUI-Regular.ttf")
