@@ -5,6 +5,7 @@ from fit import ADVANCE, SPACE, STEM_LEFT, ROUND_LEFT, STEM_RIGHT, ROUND_RIGHT, 
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int
 from icons import ICONS, LUCIDE, BADGES
+from more import MORE_ICONS, SYMBOLS
 from ttf import Font, build
 from intl import OWN, CYR, SAME, BARRED, lower_skel, M_DIAER, M_RING, M_CARON, M_MACRON, M_DOTUP, M_DACUTE, M_APOS, M_CEDILLA, M_OGONEK, M_COMMA
 from intl import ACUTE, GRAVE, CIRC, TILDE, DIAER, RING, CARON, MACRON, BREVE, DOTUP, DACUTE, APOS, CEDILLA, OGONEK, COMMA, CY_DIAER, CY_BREVE, CY_ACUTE, GK_TONOS
@@ -282,6 +283,50 @@ def european(f: Font, st: Style) -> None:
         i += 2
 
 
+def symbols(f: Font, st: Style) -> None:
+    shapes: Shapes = Shapes()
+    for entry in SYMBOLS:
+        plain(f, st, shapes, entry[0], entry[2:len(entry)])
+
+
+def all_icons() -> list[str]:
+    out: list[str] = []
+    for line in ICONS:
+        out.append(line)
+    for line in MORE_ICONS:
+        out.append(line)
+    return out
+
+
+def make_mono(family: str, st: Style, weight_class: int) -> Font:
+    """The interface face with one advance for every glyph: wide ones are narrowed, all are centred."""
+    f: Font = make(family, st, weight_class)
+    cell: int = 600
+    ink: int = cell - 60
+    i: int = 0
+    while i < len(f.glyphs):
+        o: Outline = f.glyphs[i]
+        if len(o.xs) > 0 and f.cps[i] < 57344:
+            x0: int = o.xs[0]
+            x1: int = o.xs[0]
+            for x in o.xs:
+                x0 = min(x0, x)
+                x1 = max(x1, x)
+            wide: int = x1 - x0
+            new: int = min(wide, ink)
+            left: int = (cell - new) // 2
+            k: int = 0
+            while k < len(o.xs):
+                if wide > ink:
+                    o.xs[k] = left + (o.xs[k] - x0) * ink // wide
+                else:
+                    o.xs[k] = left + o.xs[k] - x0
+                k += 1
+        f.advances[i] = cell
+        i += 1
+    return f
+
+
 def make(family: str, st: Style, weight_class: int) -> Font:
     f: Font = Font(family, weight_class, st.slant != 0)
     missing: Outline = Outline()
@@ -302,6 +347,7 @@ def make(family: str, st: Style, weight_class: int) -> Font:
         i += 1
     vietnamese(f, st)
     european(f, st)
+    symbols(f, st)
     if st.px > 0:
         return f                             # hinted faces carry text only
     for entry in LUCIDE:                     # the icons an app needs, inside the text font too
@@ -313,7 +359,7 @@ def make(family: str, st: Style, weight_class: int) -> Font:
 
 
 def icon_skel(name: str) -> str:
-    for line in ICONS:
+    for line in all_icons():
         at: int = line.find("=")
         if line[0:at] == name:
             return "700|" + line[at + 1:len(line)]
@@ -347,7 +393,7 @@ def make_icons(family: str, st: Style, weight_class: int, names: list[str]) -> F
     f.add(0, 400 + 2 * bearing(st), missing)
     f.add(32, 400, Outline())
     own: int = 61440
-    for line in ICONS:
+    for line in all_icons():
         name: str = line[0:line.find("=")]
         skel: str = icon_skel(name)
         cp: int = lucide_cp(name)
@@ -357,7 +403,7 @@ def make_icons(family: str, st: Style, weight_class: int, names: list[str]) -> F
         add_icon(f, st, cp, skel)
         names.append(str(cp) + " " + name)
     combined: int = 59392
-    for line in ICONS:
+    for line in all_icons():
         name: str = line[0:line.find("=")]
         for badge in BADGES:
             at: int = badge.find("=")
@@ -377,7 +423,7 @@ def make_app_icons() -> Font:
     f.add(0, 1000, Outline())
     f.add(32, 500, Outline())
     own: int = 61440
-    for line in ICONS:
+    for line in all_icons():
         name: str = line[0:line.find("=")]
         cp: int = lucide_cp(name)
         if cp == 0:
@@ -411,6 +457,8 @@ def main() -> None:
     emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
     emit(make("Tigr UI", ui_r, 400), "fonts\\app\\TigrUI-Regular.ttf")
     emit(make("Tigr UI Bold", ui_b, 700), "fonts\\app\\TigrUI-Bold.ttf")
+    mono: Style = Style(76, 92, 0, CAP_ROUND)
+    emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
     fs.create_dir_all("fonts\\app\\hint")
     for px in range(9, 33):
         for bold in [False, True]:
