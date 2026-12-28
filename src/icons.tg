@@ -206,7 +206,7 @@ ICONS: list[str] = [
 ]
 
 # "name=codepoint" (decimal) of the Lucide icons the sample app uses
-LUCIDE: list[str] = ["check=57456", "chevron-down=57457", "download=57526", "eraser=57999", "moon=57634", "play=57664", "refresh-cw=57673", "search=57685", "settings=57688", "square=57707", "sun=57724", "triangle-alert=57747", "usb=58202", "upload=57758", "x=57778", "folder=57564", "trash-2=57742", "copy=57506", "power=57668", "smartphone=57703", "wifi=57774", "terminal=57733", "flashlight=57560", "circle-check=57894", "circle-dot=58185", "circle-x=57480"]
+LUCIDE: list[str] = ["check=57456", "chevrons-up=57464", "chevron-down=57457", "download=57526", "eraser=57999", "moon=57634", "play=57664", "refresh-cw=57673", "search=57685", "settings=57688", "square=57707", "sun=57724", "triangle-alert=57747", "usb=58202", "upload=57758", "x=57778", "folder=57564", "trash-2=57742", "copy=57506", "power=57668", "smartphone=57703", "wifi=57774", "terminal=57733", "flashlight=57560", "circle-check=57894", "circle-dot=58185", "circle-x=57480"]
 
 # small marks put in the lower right corner of an icon; drawn in the box x 430..690, y 10..270
 BADGES: list[str] = [

@@ -9,12 +9,14 @@ class Style:
     width: int         # horizontal scale, percent
     slant: int         # horizontal shear, thousandths
     cap: int           # CAP_*
+    px: int            # 0 = smooth design; else hinted for this size in pixels
 
     def __init__(self, weight: int, width: int, slant: int, cap: int) -> None:
         self.weight = weight
         self.width = width
         self.slant = slant
         self.cap = cap
+        self.px = 0
 
 
 CAP_BUTT: int = 0
@@ -168,6 +170,9 @@ def stroke(out: Outline, xs: list[float], ys: list[float], st: Style) -> None:
     if n == 0:
         return
     if n == 1:                                  # a dot
+        if st.px > 0:                           # a square that covers whole pixels
+            out.add([qx[0] - h, qx[0] + h, qx[0] + h, qx[0] - h], [qy[0] - h, qy[0] - h, qy[0] + h, qy[0] + h], st)
+            return
         if st.cap == CAP_ROUND:
             blob(out, qx[0], qy[0], h * 1.25, 24, st)
         elif st.cap == CAP_CHAMFER:

@@ -83,7 +83,7 @@ SKEL: list[str] = [
     "360|0,300 360,300|180,480 180,120",
     "360|0,380 360,380|0,220 360,220",
     "0|0,0 0,500",
-    "120|0,700 0,540|120,700 120,540",
+    "240|0,700 0,540|240,700 240,540",
     "460|120,60 200,640|300,60 380,640|40,450 460,450|0,250 420,250",
     "440|@220,475,210,150,30,270 @220,175,220,150,90,-150|220,720 220,-20",
     "520|60,0 460,700|@100,580,100,110,0,360|@420,120,100,110,0,360",
@@ -114,6 +114,7 @@ MARK_TILDE: str = "0|-110,590 -55,660 55,590 110,660"
 MARK_DOT: str = "0|0,-140"
 MARK_CIRC: str = "0|-110,580 0,690 110,580"
 MARK_BREVE: str = "0|@0,690,105,110,195,345"
+MARK_HORN: str = "0|-30,460 60,490 70,600"
 
 def to_int(s: str) -> int:
     neg: bool = False
@@ -132,8 +133,208 @@ def width_of(skel: str) -> int:
     return to_int(skel.split("|")[0])
 
 
-def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: int = 100, ox: int = 0, oy: int = 0) -> None:
+def floor_of(v: float) -> int:
+    n: int = int(v)
+    if float(n) > v:
+        n -= 1
+    return n
+
+
+def nearest(v: float) -> int:
+    return floor_of(v + 0.5)
+
+
+def stem_px(st: Style) -> float:
+    """Stroke width in pixels of a hinted style. Small text: regular 1 px, bold 1.5 px (one edge on a
+    pixel border, the other half covered), which reads as semibold; 2 px there looks black."""
+    if st.weight > 100:
+        if st.px <= 18:
+            return 1.3
+        return float(max(2, nearest(float(st.weight * st.px) / 1000.0 - 0.2)))
+    return float(max(1, nearest(float(st.weight * st.px) / 1000.0 - 0.1)))
+
+
+def gap_px(px: int) -> int:
+    """Left plus right side bearing of a hinted glyph, in pixels."""
+    least: int = 1
+    if px >= 12:
+        least = 2
+    return max(least, nearest(float(px) * 0.09))
+
+
+def _hx(x: float, left: int, st: Style) -> float:
+    """Design x to the centre line in pixels. Left unsnapped, so curves keep their shape."""
+    return float(left) + x * float(st.width * st.px) / 100000.0 + stem_px(st) * 0.5
+
+
+def _hy(y: float, st: Style) -> float:
+    """Design y to the centre line in pixels; x-height and cap height land on whole pixels."""
+    half: float = stem_px(st) * 0.5
+    s: float = float(st.px) / 1000.0
+    xh: float = float(nearest(540.0 * s))
+    cap: float = float(nearest(720.0 * s))
+    v: float = y * s + half
+    if y >= 700.0:
+        v = cap - half + (y - 700.0) * s
+    elif y >= 500.0:
+        v = xh - half + (y - 500.0) / 200.0 * (cap - xh)
+    elif y >= 0.0:
+        v = half + y / 500.0 * (xh - 2.0 * half)
+    return float(nearest(v - half)) + half
+
+
+def mark_kind(skel: str) -> int:
+    marks: list[str] = [MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN]
+    i: int = 0
+    while i < len(marks):
+        if skel == marks[i]:
+            return i
+        i += 1
+    return -1
+
+
+def shape_height(px: int) -> int:
+    """Rows a circumflex or breve climbs."""
+    if px <= 14:
+        return 1
+    if px <= 21:
+        return 2
+    return nearest(float(px) * 0.1)
+
+
+def draw_mark(out: Outline, kind: int, dx: int, dy: int, st: Style, pen: Style) -> None:
+    """A Vietnamese mark laid out on whole pixels: one empty row between it and what is under it.
+    `dy` says where it goes: 200 and up is over a capital, 100 above that is over a circumflex or breve."""
+    px: int = st.px
+    s: float = float(px) / 1000.0
+    thick: float = stem_px(st)
+    if st.weight > 100 and px <= 20:
+        thick = 1.2          # a bold mark would close its own gap at small sizes
+        pen = Style(nearest(thick * 1000.0 / float(px)), 100, st.slant, st.cap)
+        pen.px = px
+    half: float = thick * 0.5
+    left: int = gap_px(px) // 2
+    x: float = float(floor_of(float(left) + float(dx) * float(st.width) * s / 100.0)) + half
+    capital: bool = dy >= 200
+    stacked: bool = dy - (200 if capital else 0) >= 100
+    top: int = nearest((720.0 if capital else 540.0) * s)
+    hc: int = shape_height(px)
+    if st.weight > 100 and px >= 11:
+        hc = max(hc, 2)      # one row of rise reads as a solid bar under a bold pen
+    tone: int = 2
+    if px > 15:
+        tone = 3
+    if px > 21:
+        tone = nearest(float(px) * 0.14)
+    base: int = top + 1
+    if stacked:
+        base += hc + 2
+    y: float = float(base) + half
+    h: float = float(tone)
+    w: float = h * 0.5
+    xs: list[float] = []
+    ys: list[float] = []
+    if kind == 0:        # acute
+        xs = [x - w + 0.5, x + w + 0.5]
+        ys = [y, y + h]
+    elif kind == 1:      # grave
+        xs = [x + w - 0.5, x - w - 0.5]
+        ys = [y, y + h]
+    elif kind == 2:      # hook above
+        if tone <= 2:
+            xs = [x - 1.0, x + 0.5, x + 1.0, x, x]
+            ys = [y + h, y + h, y + h - 0.6, y + 0.8, y]
+        else:
+            xs = [x - w, x + w * 0.3, x + w, x + w, x, x]
+            ys = [y + h * 0.8, y + h, y + h * 0.8, y + h * 0.6, y + h * 0.3, y]
+    elif kind == 3:      # tilde
+        t: float = 1.0 if px <= 15 else float(tone - 1)
+        r: float = 2.0 if px <= 15 else h
+        xs = [x - r, x - r * 0.5, x + r * 0.5, x + r]
+        ys = [y, y + t, y, y + t]
+    elif kind == 4:      # dot below
+        xs = [x]
+        ys = [-1.0 - half]
+    elif kind == 5:      # circumflex
+        c: float = float(hc + 1)
+        xs = [x - c, x, x + c]
+        ys = [y, y + float(hc), y]
+    elif kind == 7:      # horn of o and u: a hook leaving the top right of the letter
+        r: float = 1.0 if px <= 13 else float(max(2, nearest(float(px) * 0.12)))
+        right: float = float(left + nearest(float(dx) * float(st.width) * s / 100.0)) + half
+        edge: float = float(top) - half
+        xs = [right - 1.0, right + r - 0.5, right + r - 0.5]
+        ys = [edge, edge, edge + r]
+    else:                # breve
+        b: float = float(hc + 1)
+        xs = [x - b, x - b * 0.5, x + b * 0.5, x + b]
+        ys = [y + float(hc), y, y, y + float(hc)]
+    u: float = 1000.0 / float(px)
+    i: int = 0
+    while i < len(xs):
+        xs[i] = xs[i] * u
+        ys[i] = ys[i] * u
+        i += 1
+    stroke(out, xs, ys, pen)
+
+
+def draw_hinted(out: Outline, skel: str, dx: int, dy: int, st: Style, lift: int) -> None:
+    """`draw` on the pixel grid of size `st.px`. `lift` raises the paths by whole pixels (accents)."""
+    parts: list[str] = skel.split("|")
+    u: float = 1000.0 / float(st.px)
+    left: int = gap_px(st.px) // 2
+    pen: Style = Style(nearest(stem_px(st) * u), 100, st.slant, st.cap)
+    pen.px = st.px
+    kind: int = mark_kind(skel)
+    if kind >= 0:
+        draw_mark(out, kind, dx, dy, st, pen)
+        return
+    i: int = 1
+    while i < len(parts):
+        xs: list[float] = []
+        ys: list[float] = []
+        for tok in parts[i].split(" "):
+            if tok == "":
+                continue
+            if tok[0] == "@":
+                a: list[str] = tok[1:len(tok)].split(",")
+                cx: int = to_int(a[0]) + dx
+                cy: int = to_int(a[1]) + dy
+                rx: int = to_int(a[2])
+                ry: int = to_int(a[3])
+                from_deg: int = to_int(a[4])
+                to_deg: int = to_int(a[5])
+                x0: float = _hx(float(cx - rx), left, st)
+                x1: float = _hx(float(cx + rx), left, st)
+                y0: float = _hy(float(cy - ry), st)
+                y1: float = _hy(float(cy + ry), st)
+                step: int = 15
+                if to_deg < from_deg:
+                    step = -15
+                d: int = from_deg
+                while True:
+                    xs.append(((x0 + x1) * 0.5 + (x1 - x0) * 0.5 * float(cos_of(d)) / 1000.0) * u)
+                    ys.append(((y0 + y1) * 0.5 + (y1 - y0) * 0.5 * float(sin_of(d)) / 1000.0 + float(lift)) * u)
+                    if (step > 0 and d >= to_deg) or (step < 0 and d <= to_deg):
+                        break
+                    d += step
+            else:
+                p: list[str] = tok.split(",")
+                xs.append(_hx(float(to_int(p[0]) + dx), left, st) * u)
+                ys.append((_hy(float(to_int(p[1]) + dy), st) + float(lift)) * u)
+        tok0: str = parts[i]
+        if len(ys) == 1 and tok0.endswith(",660") and dy == 0:
+            # the dot of i and j: a clear row above the stem
+            ys[0] = (float(nearest(540.0 * float(st.px) / 1000.0) + 1 + lift) + stem_px(st) * 0.5) * u
+        stroke(out, xs, ys, pen)
+        i += 1
+
+
+def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: int = 100, ox: int = 0, oy: int = 0, lift: int = 0) -> None:
     """Stroke every path of `skel`, moved by (dx, dy) on the design grid; `left` is the side bearing."""
+    if st.px > 0:
+        draw_hinted(out, skel, dx, dy, st, lift)
+        return
     parts: list[str] = skel.split("|")
     sx: float = float(st.width) / 100.0 * float(sc) / 100.0
     sy: float = float(sc) / 100.0

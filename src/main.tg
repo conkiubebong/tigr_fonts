@@ -2,9 +2,11 @@
 
 import tigrfs_windows as fs
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
-from glyphs import CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, draw, width_of, to_int
+from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int
 from icons import ICONS, LUCIDE, BADGES
 from ttf import Font, build
+from intl import OWN, CYR, SAME, BARRED, lower_skel, M_DIAER, M_RING, M_CARON, M_MACRON, M_DOTUP, M_DACUTE, M_APOS, M_CEDILLA, M_OGONEK, M_COMMA
+from intl import ACUTE, GRAVE, CIRC, TILDE, DIAER, RING, CARON, MACRON, BREVE, DOTUP, DACUTE, APOS, CEDILLA, OGONEK, COMMA, CY_DIAER, CY_BREVE, CY_ACUTE, GK_TONOS
 
 # Vietnamese letters: plain, acute, grave, hook, tilde, dot below
 VN_BASE: list[str] = ["a", "a", "a", "e", "e", "i", "o", "o", "o", "u", "u", "y"]
@@ -26,7 +28,15 @@ def bearing(st: Style) -> int:
     return 45 + st.weight // 2
 
 
+def units_of(px_count: int, st: Style) -> int:
+    """Whole pixels of a hinted size as font units."""
+    return nearest(float(px_count) * 1000.0 / float(st.px))
+
+
 def advance_of(skel: str, st: Style) -> int:
+    if st.px > 0:
+        ink: int = nearest(float(width_of(skel) * st.width * st.px) / 100000.0) + nearest(stem_px(st) - 0.4)
+        return units_of(ink + gap_px(st.px), st)
     return width_of(skel) * st.width // 100 + 2 * bearing(st)
 
 
@@ -57,14 +67,13 @@ def vietnamese(f: Font, st: Style) -> None:
                     draw(o, body, 0, 0, left, st)
                     lift: int = 0
                     if VN_SHAPE[r] == "circ":
-                        draw(o, MARK_CIRC, mid, up, left, st)
+                        draw(o, MARK_CIRC, mid, up, left, st, lift=1)
                         lift = 130
                     elif VN_SHAPE[r] == "breve":
-                        draw(o, MARK_BREVE, mid, up, left, st)
+                        draw(o, MARK_BREVE, mid, up, left, st, lift=1)
                         lift = 130
                     elif VN_SHAPE[r] == "horn":
-                        top: int = 500 + up
-                        draw(o, "0|-30," + str(top - 40) + " 60," + str(top - 10) + " 70," + str(top + 100), width_of(body), 0, left, st)
+                        draw(o, MARK_HORN, width_of(body), up, left, st)
                     if k == 5:
                         below: int = 0
                         if base == "y":
@@ -72,7 +81,7 @@ def vietnamese(f: Font, st: Style) -> None:
                             mid = 80
                         draw(o, MARK_DOT, mid, below, left, st)
                     elif k > 0:
-                        draw(o, marks[k], mid, up + lift, left, st)
+                        draw(o, marks[k], mid, up + lift, left, st, lift=1)
                     f.add(ord(ch), advance_of(body, st), o)
                 k += 1
         r += 1
@@ -87,12 +96,150 @@ def vietnamese(f: Font, st: Style) -> None:
         f.add(ord(pair[0]), advance_of(body, st), o)
 
 
+class Shapes:
+    """The skeleton of every letter a font has, to build accented ones from."""
+    chars: list[str]
+    skels: list[str]
+
+    def __init__(self) -> None:
+        self.chars = []
+        self.skels = []
+
+    def get(self, c: str) -> str:
+        i: int = 0
+        while i < len(self.chars):
+            if self.chars[i] == c:
+                return self.skels[i]
+            i += 1
+        return skel_of(c)
+
+
+def plain(f: Font, st: Style, shapes: Shapes, c: str, skel: str) -> None:
+    """A letter drawn from one skeleton."""
+    shapes.chars.append(c)
+    shapes.skels.append(skel)
+    if ord(c) in f.cps:
+        return
+    o: Outline = Outline()
+    draw(o, skel, 0, 0, bearing(st), st)
+    f.add(ord(c), advance_of(skel, st), o)
+
+
+def accented(f: Font, st: Style, shapes: Shapes, pairs: str, mark: str, below: bool) -> None:
+    """Every "composed, base" pair of `pairs` as the base letter with `mark`."""
+    i: int = 0
+    while i + 1 < len(pairs):
+        c: str = pairs[i]
+        base: str = pairs[i + 1]
+        i += 2
+        if ord(c) in f.cps:
+            continue
+        skel: str = shapes.get(base)
+        if skel == "":
+            continue
+        w: int = width_of(skel)
+        at: int = w // 2
+        up: int = 0
+        if c.upper() == c and c.lower() != c:
+            up = 200
+        if base == "b" or base == "d" or base == "h" or base == "l":
+            up = 200
+        if st.weight > 72 and not below:
+            up += (st.weight - 72) // 2
+        wide: str = skel
+        lift: int = 1
+        if mark == M_APOS:                     # the Czech hook beside a tall letter
+            at = w + 110
+            if base == "L" or base == "l":
+                at = 150
+                up = 0
+                if base == "L":
+                    at = 240
+            else:
+                wide = str(w + 140) + "|"
+            up = 0
+            lift = 0
+        if below:
+            up = 0
+            lift = 0
+            if mark == M_OGONEK and w > 100:
+                at = w - 70
+        o: Outline = Outline()
+        draw(o, skel, 0, 0, bearing(st), st)
+        draw(o, mark, at, up, bearing(st), st, lift=lift)
+        f.add(ord(c), advance_of(wide, st), o)
+
+
+def european(f: Font, st: Style) -> None:
+    """Accented Latin, Greek and Cyrillic."""
+    shapes: Shapes = Shapes()
+    for entry in OWN:
+        plain(f, st, shapes, entry[0], entry[2:len(entry)])
+    for entry in CYR:
+        c: str = entry[0]
+        plain(f, st, shapes, c, entry[2:len(entry)])
+        plain(f, st, shapes, c.lower(), lower_skel(entry[2:len(entry)]))
+    i: int = 0
+    while i + 1 < len(SAME):
+        plain(f, st, shapes, SAME[i], shapes.get(SAME[i + 1]))
+        i += 2
+    # the other Russian small letters that are small capitals of a Latin or Greek shape
+    for pair in ["вB", "кK", "мM", "нH", "тT", "гΓ", "пΠ"]:
+        plain(f, st, shapes, pair[0], lower_skel(shapes.get(pair[1])))
+    for entry in BARRED:
+        c = entry[0]
+        base: str = entry[1]
+        if not (ord(c) in f.cps):
+            skel: str = shapes.get(base)
+            o: Outline = Outline()
+            draw(o, skel, 0, 0, bearing(st), st)
+            draw(o, entry[3:len(entry)], 0, 0, bearing(st), st)
+            f.add(ord(c), advance_of(skel, st), o)
+    accented(f, st, shapes, ACUTE, MARK_ACUTE, False)
+    accented(f, st, shapes, GRAVE, MARK_GRAVE, False)
+    accented(f, st, shapes, CIRC, MARK_CIRC, False)
+    accented(f, st, shapes, TILDE, MARK_TILDE, False)
+    accented(f, st, shapes, DIAER, M_DIAER, False)
+    accented(f, st, shapes, RING, M_RING, False)
+    accented(f, st, shapes, CARON, M_CARON, False)
+    accented(f, st, shapes, MACRON, M_MACRON, False)
+    accented(f, st, shapes, BREVE, MARK_BREVE, False)
+    accented(f, st, shapes, DOTUP, M_DOTUP, False)
+    accented(f, st, shapes, DACUTE, M_DACUTE, False)
+    accented(f, st, shapes, APOS, M_APOS, False)
+    accented(f, st, shapes, CEDILLA, M_CEDILLA, True)
+    accented(f, st, shapes, OGONEK, M_OGONEK, True)
+    accented(f, st, shapes, COMMA, M_COMMA, True)
+    accented(f, st, shapes, CY_DIAER, M_DIAER, False)
+    accented(f, st, shapes, CY_BREVE, MARK_BREVE, False)
+    accented(f, st, shapes, CY_ACUTE, MARK_ACUTE, False)
+    # Greek letters with two accents, and capitals with the tonos on their left
+    for pair in ["ΐι", "ΰυ"]:
+        skel = shapes.get(pair[1])
+        o = Outline()
+        draw(o, skel, 0, 0, bearing(st), st)
+        draw(o, M_DIAER, width_of(skel) // 2, 0, bearing(st), st, lift=1)
+        draw(o, MARK_ACUTE, width_of(skel) // 2, 140, bearing(st), st, lift=1)
+        f.add(ord(pair[0]), advance_of(skel, st), o)
+    i = 0
+    while i + 1 < len(GK_TONOS):
+        skel = shapes.get(GK_TONOS[i + 1])
+        o = Outline()
+        draw(o, skel, 150, 0, bearing(st), st)
+        draw(o, "0|20,590 70,700", 0, 0, bearing(st), st)
+        f.add(ord(GK_TONOS[i]), advance_of(str(width_of(skel) + 150) + "|", st), o)
+        i += 2
+
+
 def make(family: str, st: Style, weight_class: int) -> Font:
     f: Font = Font(family, weight_class, st.slant != 0)
     missing: Outline = Outline()
     draw(missing, "400|0,0 400,0 400,700 0,700 0,0", 0, 0, bearing(st), st)
     f.add(0, 400 * st.width // 100 + 2 * bearing(st), missing)
-    f.add(32, 260 * st.width // 100 + st.weight, Outline())
+    space: int = 260 * st.width // 100 + st.weight
+    if st.px > 0:
+        space = units_of(nearest(float(st.px) * 0.26) + 1, st)
+    f.add(32, space, Outline())
     i: int = 0
     while i < len(CHARS):
         o: Outline = Outline()
@@ -100,6 +247,9 @@ def make(family: str, st: Style, weight_class: int) -> Font:
         f.add(ord(CHARS[i]), advance_of(SKEL[i], st), o)
         i += 1
     vietnamese(f, st)
+    european(f, st)
+    if st.px > 0:
+        return f                             # hinted faces carry text only
     for entry in LUCIDE:                     # the icons an app needs, inside the text font too
         kv: list[str] = entry.split("=")
         skel: str = icon_skel(kv[0])
@@ -203,6 +353,21 @@ def main() -> None:
     emit(make_app_icons(), "fonts\\app\\TigrApp-Icons.ttf")
     emit(make("Tigr UI", Style(84, 100, 0, CAP_ROUND), 400), "fonts\\app\\TigrUI-Regular.ttf")
     emit(make("Tigr UI Bold", Style(122, 100, 0, CAP_ROUND), 700), "fonts\\app\\TigrUI-Bold.ttf")
+    fs.create_dir_all("fonts\\app\\hint")
+    for px in range(9, 33):
+        for bold in [False, True]:
+            face: str = "Regular"
+            st: Style = Style(84, 93, 0, CAP_ROUND)
+            wclass: int = 400
+            if bold:
+                face = "Bold"
+                st = Style(122, 93, 0, CAP_ROUND)
+                wclass = 700
+            st.px = px
+            emit(make("Tigr UI " + face + " " + str(px), st, wclass), "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
+    print("hinted faces: 48")
+    if fs.exists("work\\quick"):
+        return
     count: int = 0
     for c in range(4):
         for d in range(5):

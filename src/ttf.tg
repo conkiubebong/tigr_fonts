@@ -271,7 +271,7 @@ def build(f: Font) -> list[int]:
         u16_(os2, v)
     u16_(os2, 0)
     zeros(os2, 10)
-    u32_(os2, 536870915)          # Latin, Latin-1, Latin extended additional
+    u32_(os2, 536871555)          # Latin, Latin-1, extended additional, Greek, Cyrillic
     zeros(os2, 12)
     for c in "TIGR":
         u8_(os2, ord(c))
@@ -286,7 +286,7 @@ def build(f: Font) -> list[int]:
     u16_(os2, 0)
     u16_(os2, f.ascent)
     u16_(os2, f.descent)
-    u32_(os2, 257)                # code pages 1252 and 1258 (Vietnamese)
+    u32_(os2, 415)                # code pages 1250-1254, 1257, 1258
     u32_(os2, 0)
     u16_(os2, 500)
     u16_(os2, 700)
