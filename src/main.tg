@@ -3,6 +3,7 @@
 import tigrfs_windows as fs
 from fit import ADVANCE, ADVANCE_SEMIBOLD, SPACE, SPACE_SEMIBOLD, LSB, RSB, LSB_SEMIBOLD, RSB_SEMIBOLD, ASCENDERS, ASCENDER, XHEIGHT, CAPHEIGHT
 from fit import ADVANCE_BOLD, LSB_BOLD, RSB_BOLD, SPACE_BOLD
+from fit import KERN_ACCENTS, KERN_RULES, MIDDLE_DOT_ADVANCE, BARRED_D_EXTRA, HORN_EXTRA
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent, stacked
 from icons import ICONS, LUCIDE, BADGES
@@ -76,10 +77,10 @@ def fit_ink(st: Style, c: str, ink_x: list[float]) -> None:
     span: float = ink_x[1] - ink_x[0]
     n: int = ord(c)
     st.tall = 0.0
-    if c == "·" and st.ui_weight == 700:
+    if c == "·":
+        st.fit_adv = MIDDLE_DOT_ADVANCE[st.ui_weight]
         st.fit_sx = 1.0
-        st.fit_left = (271.0 - low - ink_x[1]) * 0.5
-        st.fit_adv = 271
+        st.fit_left = (float(st.fit_adv) - low - ink_x[1]) * 0.5
         return
     if n < 33 or n > 126:                       # no measure: even bearings
         st.fit_sx = 1.0
@@ -175,9 +176,7 @@ def vietnamese(f: Font, st: Style) -> None:
                         extra: int = 0
                         if VN_SHAPE[r] == "horn":
                             # Account for the horn before placing the next letter.
-                            extra = 25
-                            if st.ui_weight == 700:
-                                extra = 19 if base.lower() == "o" else (60 if upper else 63)
+                            extra = HORN_EXTRA[st.ui_weight]["OoUu".find(base)]
                         f.add(ord(ch), advance_of(body, st) + extra, o)
                         k += 1
                         continue
@@ -222,7 +221,7 @@ def vietnamese(f: Font, st: Style) -> None:
             draw(o, "0|250,620 450,620", 0, 0, bearing(st), st)
         else:
             draw(o, "0|-60,360 160,360", 0, 0, bearing(st), st)
-        extra: int = 13 if st.fitted and st.ui_weight == 700 and pair[0] == "đ" else 0
+        extra: int = BARRED_D_EXTRA[st.ui_weight] if st.fitted and pair[0] == "đ" else 0
         f.add(ord(pair[0]), advance_of(body, st) + extra, o)
 
 
@@ -620,17 +619,46 @@ def fit_ui_variant(target: Font, scalable: Font, st: Style) -> None:
         target.advances[i] = scalable.advances[j]
 
 
+def add_ui_kerning(font: Font) -> None:
+    """Expand the Latin spacing rules into pairs of glyph IDs for this face."""
+    base_chars: dict[int, int] = {}
+    for group in KERN_ACCENTS:
+        base: int = ord(group[0])
+        for ch in group[1:len(group)]:
+            base_chars[ord(ch)] = base
+    glyphs: dict[int, list[int]] = {}
+    for gid in range(1, len(font.cps)):
+        cp: int = font.cps[gid]
+        base: int = base_chars[cp] if cp in base_chars else cp
+        if base < 128 or base == 8217:
+            if not (base in glyphs):
+                glyphs[base] = []
+            glyphs[base].append(gid)
+    for entry in KERN_RULES:
+        parts: list[str] = entry.split(" ")
+        adjustment: int = int(parts[2])
+        for a in parts[0]:
+            for b in parts[1]:
+                for left in glyphs[ord(a)]:
+                    for right in glyphs[ord(b)]:
+                        key: int = left * 65536 + right
+                        assert not (key in font.kern), "duplicate kerning pair " + a + b
+                        font.kern[key] = adjustment
+
+
 def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, weight_class: int) -> None:
     st: Style = Style(base_weight, 100, 0, CAP_ROUND)
     st.fitted = True
     st.ui_weight = weight_class
     scalable: Font = make(family, st, weight_class)
+    add_ui_kerning(scalable)
     emit(scalable, "fonts\\app\\TigrUI-" + face + ".ttf")
     for px in range(9, 33):
         hint: Style = Style(hint_weight, 93, 0, CAP_ROUND)
         hint.px = px
         hinted: Font = make("Tigr UI " + face + " " + str(px), hint, weight_class)
         fit_ui_variant(hinted, scalable, hint)
+        add_ui_kerning(hinted)
         emit(hinted, "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
 
 

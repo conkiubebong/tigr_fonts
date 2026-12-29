@@ -21,7 +21,12 @@ chữ Hán trong TigrCJK-SC.ttf / TigrCJK-JP.ttf. Vietnamese, Latin, Greek, Cyri
 `TigrUI-Semibold.ttf` cho mức 600 và `TigrUI-Bold.ttf` cho mức 700. Ba bộ bề rộng
 ASCII lần lượt theo Segoe UI Regular, Semibold và Bold. Hình nét và dấu được vẽ bằng mã Tigr.
 Nếu DaoMaiUI từng nạp `TigrUI-Bold.ttf` để thay Segoe UI Semibold, hãy đổi sang
-`TigrUI-Semibold.ttf` để giữ bề rộng chữ của bản cũ.
+`TigrUI-Semibold.ttf` để giữ độ đậm và bề rộng ASCII của bản cũ.
+
+Ba độ đậm có cùng quy tắc kerning cho các cặp chữ Latin như `Tr`, `Av`
+và `ve`. Quy tắc này điều chỉnh khoảng cách theo cặp, giữ bề rộng của từng
+ký tự. Bản scalable và bản khớp điểm ảnh dùng cùng giá trị. Chữ số và
+font console đơn cách giữ cách đặt ký tự hiện có.
 
 **Bản khớp điểm ảnh / pixel-fitted faces.** Build từ mã nguồn sinh 72 bản chữ
 trong `fonts/app/hint/`, gồm Regular, Semibold và Bold cho từng cỡ 9–32 px.
@@ -161,6 +166,12 @@ bề rộng lớn nhất của các tiền tố theo đơn vị 1/64 px.
 `app-icons` đo 140 mã Lucide tương thích, dùng file từ [DaoMaiUI](https://github.com/conkiubebong/tigr_daomaiui/blob/f983decb3afe0bea32aff8ac6fbd05e925832cc7/daomaiui/resources/lucide.ttf)
 có SHA-256 `55e868f053500d4e4298fac5515f2d4f63a10aa7b263b022ff96c126cd9e95dc`.
 Các font đối chứng chỉ được nạp để đo.
+
+`score.exe corpus <system_font_dir> <fonts_app_dir> [holdout]` đo từng nhóm
+tiếng Anh, Việt, Bồ Đào Nha và Tây Ban Nha trong 12 cỡ. Mỗi nhóm báo điểm
+vùng mực trung bình/thấp nhất và sai lệch bề rộng tiền tố trung bình/lớn nhất.
+Thêm `holdout` để dùng bộ nhãn độc lập. Lệnh `verify-ui-metrics` kiểm tra
+thêm thứ tự bảng kerning, giá trị từng cặp và tính nhất quán giữa các bản.
 
 `locales` vẽ English, Tiếng Việt, 中文, 日本語, 한국어, ไทย, Português và Español
 ở 10, 12 và 14 px với Regular/Bold và font dự phòng tiếng Trung giản thể,

@@ -1,4 +1,4 @@
-"""Writing a TrueType file from outlines: the ten tables a font needs."""
+"""Write TrueType tables from glyph outlines, metrics and optional kerning."""
 
 from stroke import Outline
 
@@ -16,6 +16,7 @@ class Font:
     cps: list[int]          # code point of glyph i (0 for .notdef)
     advances: list[int]
     glyphs: list[Outline]
+    kern: dict[int, int]    # packed pair of glyph IDs to signed adjustment in font units
     notice: str             # copyright and licence text for the name table, when from another font
     licence: str
 
@@ -28,6 +29,7 @@ class Font:
         self.cps = []
         self.advances = []
         self.glyphs = []
+        self.kern = {}
         self.notice = ""
         self.licence = ""
 
@@ -253,6 +255,29 @@ def _name(f: Font) -> list[int]:
     return out
 
 
+def _kern(pairs: dict[int, int]) -> list[int]:
+    """Encode one horizontal format 0 subtable with unsigned pair keys in order."""
+    order: list[int] = []
+    for key in pairs:
+        order.append(key)
+    order.sort()
+    count: int = len(order)
+    length: int = 14 + 6 * count
+    assert count > 0 and length <= 65535
+    power: int = 1
+    selector: int = 0
+    while power * 2 <= count:
+        power *= 2
+        selector += 1
+    out: list[int] = []
+    for value in [0, 1, 0, length, 1, count, power * 6, selector, (count - power) * 6]:
+        u16_(out, value)
+    for key in order:
+        u32_(out, key)
+        u16_(out, pairs[key])
+    return out
+
+
 def build(f: Font) -> list[int]:
     loca: list[int] = []
     box: list[int] = [0, 0, 0, 0]
@@ -365,6 +390,9 @@ def build(f: Font) -> list[int]:
 
     tags: list[str] = ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "post"]
     tables: list[list[int]] = [os2, _cmap(f), glyf, head, hhea, hmtx, loca, maxp, _name(f), post]
+    if len(f.kern) > 0:
+        tags.insert(6, "kern")
+        tables.insert(6, _kern(f.kern))
     out: list[int] = []
     u32_(out, 65536)
     u16_(out, len(tags))

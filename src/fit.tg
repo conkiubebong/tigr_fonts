@@ -25,3 +25,34 @@ ADVANCE_BOLD: list[int] = [327, 493, 592, 575, 867, 850, 293, 369, 369, 455, 707
 LSB_BOLD: list[int] = [74, 93, 18, 60, 44, 37, 85, 77, 9, 34, 116, 19, 70, 45, -24, 34, 104, 41, 57, 19, 69, 49, 47, 39, 38, 45, 19, 126, 116, 126, 30, 66, 5, 80, 36, 80, 80, 80, 36, 80, 80, 16, 80, 80, 80, 80, 36, 80, 36, 80, 45, 15, 72, 5, 9, 3, 0, 20, 106, 0, 34, 99, 0, 27, 28, 65, 35, 35, 35, 22, 35, 65, 54, -65, 65, 65, 65, 65, 35, 65, 35, 65, 32, 20, 57, 2, 8, 4, -2, 12, 52, 102, 41, 95]
 RSB_BOLD: list[int] = [74, 93, 18, 46, 44, 16, 90, 8, 76, 33, 115, 60, 67, 45, -12, 34, 169, 68, 72, 26, 66, 33, 41, 39, 44, 45, 43, 125, 115, 125, 20, 64, 7, 35, 42, 36, 32, 35, 56, 80, 79, 73, -13, 14, 79, 80, 36, 22, -32, -15, 35, 14, 72, 4, 9, 3, -1, 23, 34, -33, 105, 97, 0, 23, 57, 35, 36, 65, 27, -8, 64, 57, 52, 52, -7, 65, 57, 57, 35, 35, 65, 7, 24, 22, 65, 1, 8, 4, -3, 18, 40, 101, 51, 94]
 SPACE_BOLD: int = 276
+
+# Accented forms whose side contours can use the same horizontal pair spacing.
+# Crowded stacks and extended Vietnamese forms have dedicated placement and
+# stay out of the inherited pairs, including when the mark sits below.
+KERN_ACCENTS: list[str] = [
+    "AÁÀÃÄÅĀ", "aáàãäåā",
+    "CÇĆČ", "cçćč", "DĐ", "dđ", "EÉÈËĒ", "eéèëē",
+    "NÑŃŇ", "nñńň", "OÓÒÕÖŌ", "oóòõöō",
+    "RŔŘ", "rŕř", "SŚŠŞȘ", "sśšşș", "UÚÙÜŪ", "uúùüū",
+    "YÝŸŶ", "yýÿŷ", "ZŹŻŽ", "zźżž",
+]
+
+# LEFT RIGHT ADJUSTMENT in font units. Rounded and diagonal sides leave more
+# space than two stems. Horned letters keep separate spacing near the shoulder.
+KERN_RULES: list[str] = [
+    "A VWY -65", "A T -38", "A CGOQ -18", "A t -20", "A vw -25", "A y -30",
+    "T A -48", "T aeo -76", "T cgs -64", "T mnpru -72", "T vw -42", "T y -45", "T ., -65",
+    "V A -65", "V aeocgs -42", "V mnru -24", "V ., -65",
+    "W A -42", "W aeocgs -26", "W mnru -12", "W ., -42",
+    "Y A -72", "Y aeocgs -58", "Y mnpru -40", "Y vw -18", "Y ., -74",
+    "F A -28", "F aeocg -11", "F ., -58", "P A -42", "P ., -70",
+    "L TVWY -48", "L y -22", "O VWY -18", "O A -12", "D A -12",
+    "K O -16", "K oe -14", "R VWY -10",
+    "v eo -10", "v ., -43", "w eo -8", "w ., -35", "y eo -12", "y ., -44",
+    "r ., -36", "f '’ 18", "f )] 22",
+]
+
+MIDDLE_DOT_ADVANCE: dict[int, int] = {400: 217, 600: 241, 700: 271}
+BARRED_D_EXTRA: dict[int, int] = {400: 0, 600: 5, 700: 13}
+# Right-side bearing allowance for the horn on O, o, U and u, respectively.
+HORN_EXTRA: dict[int, list[int]] = {400: [9, 11, 21, 22], 600: [13, 15, 39, 41], 700: [19, 19, 60, 63]}
