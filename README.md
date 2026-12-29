@@ -284,6 +284,11 @@ Thêm `refinements` khi so với gói ngay trước đợt căn lại các glyph
 ở 9–20 px. Phép kiểm đối chiếu contour, advance, số vùng mực và lòng chữ
 ở bốn pha ngang.
 
+`score.exe verify-local-interior <before_fonts_dir> <after_fonts_dir>`
+so các nét thân đã căn trong một vùng giới hạn của glyph. Bộ sinh giữ
+nguyên hộp bao, điểm tại baseline, advance và hướng contour. Phép kiểm
+đối chiếu vùng mực và lòng chữ ở bốn pha ngang.
+
 `score.exe verify-mark-refinements <before_fonts_dir> <after_fonts_dir>`
 so với gói trước khi căn lại từng dấu tiếng Việt. Bộ sinh chỉnh vị trí, kích
 thước hoặc độ dày của một contour dấu ở cỡ đã đo, giữ nguyên thân, các dấu

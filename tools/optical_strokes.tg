@@ -58,6 +58,18 @@ def fit_interior_axis(points: list[int], fraction: int, shift: int) -> list[int]
     return out
 
 
+def preserves_contour_winding(original: Outline, candidate: Outline) -> bool:
+    """Keep each contour's direction and at least half its control-polygon area."""
+    first: int = 0
+    for last in original.ends:
+        old_area: int = signed_area(original, first, last)
+        new_area: int = signed_area(candidate, first, last)
+        if new_area == 0 or (old_area < 0) != (new_area < 0) or abs(new_area) * 2 < abs(old_area):
+            return False
+        first = last + 1
+    return True
+
+
 def fit_stroke_interior(original: Outline, x_anchor: int, x_shift: int, y_anchor: int, y_shift: int) -> Outline:
     """Move internal strokes and counters without changing the outer box or winding."""
     out: Outline = Outline()
@@ -65,15 +77,43 @@ def fit_stroke_interior(original: Outline, x_anchor: int, x_shift: int, y_anchor
         return out
     out.xs = fit_interior_axis(original.xs, x_anchor, x_shift)
     out.ys = fit_interior_axis(original.ys, y_anchor, y_shift)
-    if len(out.xs) == 0 or len(out.ys) == 0:
+    if len(out.xs) == 0 or len(out.ys) == 0 or not preserves_contour_winding(original, out):
         return Outline()
-    first: int = 0
-    for last in original.ends:
-        old_area: int = signed_area(original, first, last)
-        new_area: int = signed_area(out, first, last)
-        if new_area == 0 or (old_area < 0) != (new_area < 0) or abs(new_area) * 2 < abs(old_area):
+    out.on.extend(original.on)
+    out.ends.extend(original.ends)
+    return out
+
+
+def fit_local_interior(original: Outline, axis: int, lower: int, middle: int, upper: int, shift: int) -> Outline:
+    """Move an interior coordinate within a fixed window without moving the baseline."""
+    points: list[int] = original.xs if axis == 0 else original.ys
+    start: int = min(points)
+    span: int = max(points) - start
+    low: int = start + (span * lower + 500) // 1000
+    anchor: int = start + (span * middle + 500) // 1000
+    high: int = start + (span * upper + 500) // 1000
+    if axis == 1:
+        if anchor == 0:
             return Outline()
-        first = last + 1
+        if low < 0 and anchor > 0:
+            low = 0
+        if high > 0 and anchor < 0:
+            high = 0
+    if not (low < anchor and anchor < high and low < anchor + shift and anchor + shift < high):
+        return Outline()
+    shifted: list[int] = []
+    for v in points:
+        if low < v and v < high:
+            distance: int = v - low if v <= anchor else high - v
+            length: int = anchor - low if v <= anchor else high - anchor
+            shifted.append(v + (distance * shift + length // 2) // length)
+        else:
+            shifted.append(v)
+    out: Outline = Outline()
+    out.xs.extend(shifted if axis == 0 else original.xs)
+    out.ys.extend(shifted if axis == 1 else original.ys)
+    if not preserves_contour_winding(original, out):
+        return Outline()
     out.on.extend(original.on)
     out.ends.extend(original.ends)
     return out
