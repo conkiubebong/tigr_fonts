@@ -458,6 +458,12 @@ vị trí vùng mực, contour và advance của bước căn vị trí sau đó
 được chọn, giữ bề rộng ô và baseline của bản scalable. Các cỡ đã ráp dấu
 bằng nét Tigr vẫn dùng bản ráp dấu. Chế độ `donor-logs optical` kiểm thêm
 các dòng log có chữ hoa và dấu bằng tiếng Việt, Bồ Đào Nha và Tây Ban Nha.
+Một số ô chữ ASCII và chữ Đ/đ ở 9–20 px dùng nét hiện hành hoặc contour
+Noto Sans Mono/Cousine theo OFL, được căn riêng ở từng cỡ. Dùng
+`score.exe verify-console-cells <fonts_trước> <fonts_sau> <Noto.ttf> <Cousine.ttf>`
+để kiểm cách sinh glyph, bề rộng và số vùng nét, lòng chữ ở bốn pha ngang.
+Dùng `score.exe numeric-console <system_font_dir> fonts/app console-render-holdout optical`
+để đo tập log độc lập ở bốn ngôn ngữ và kiểm cột 80/132.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
 số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.

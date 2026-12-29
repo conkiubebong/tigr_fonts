@@ -10,10 +10,10 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
-from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS
+from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
-from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes
+from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes, fit_role_box
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body, fit_console_part
@@ -50,18 +50,7 @@ def fitted_glyph(source: TtfFont, cp: int, bounds: list[int]) -> Outline:
     gid: int = dui_ttf_glyph_index(source, cp)
     parsed: TtfOutline = TtfOutline()
     assert gid > 0 and dui_ttf_outline(source, gid, parsed), "missing open glyph " + str(cp)
-    assert len(parsed.xs) > 0
-    left: int = min(parsed.xs)
-    bottom: int = min(parsed.ys)
-    width: int = max(parsed.xs) - left
-    height: int = max(parsed.ys) - bottom
-    assert width > 0 and height > 0
-    out.on.extend(parsed.on)
-    out.ends.extend(parsed.ends)
-    for i in range(len(parsed.xs)):
-        out.xs.append(bounds[2] + ((parsed.xs[i] - left) * (bounds[4] - bounds[2]) + width // 2) // width)
-        out.ys.append(bounds[3] + ((parsed.ys[i] - bottom) * (bounds[5] - bounds[3]) + height // 2) // height)
-    return out
+    return fit_role_box(parsed, bounds[2:])
 
 
 def distinguish_zero(out: Outline, bounds: list[int]) -> None:
@@ -580,6 +569,21 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                     assert gid > 0 and font.cps[gid] == row[1]
                     donor_body: Outline = fitted_glyph(noto, row[2], [row[2], font.advances[gid]] + row[4:])
                     font.glyphs[gid] = with_native_console_body(font.glyphs[gid], donor_body, row[3])
+                for row in CONSOLE_CELL_INK:
+                    if row[0] != px:
+                        continue
+                    cp: int = row[1]
+                    gid: int = dui_ttf_glyph_index(source, cp)
+                    assert gid > 0 and font.cps[gid] == cp
+                    cell: Outline = font.glyphs[gid]
+                    if row[2] != 0:
+                        donor: TtfFont = noto if row[2] == 1 else open_font
+                        bounds: list[int] = [cp, font.advances[gid], min(cell.xs), min(cell.ys), max(cell.xs), max(cell.ys)]
+                        cell = fitted_glyph(donor, cp, bounds)
+                    adjusted: Outline = fit_role_alignment(fit_role_ink(cell, row[7:]), [role] + row[:2] + row[3:7])
+                    assert len(adjusted.xs) > 0 and min(adjusted.xs) >= 0 and max(adjusted.xs) <= font.advances[gid]
+                    assert min(adjusted.ys) >= -font.descent and max(adjusted.ys) <= font.ascent
+                    font.glyphs[gid] = adjusted
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 

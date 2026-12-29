@@ -1,6 +1,24 @@
 """Small signed stroke-weight changes within the original control-point bounds."""
 
 from stroke import Outline, sqrt_of
+from daomaiui.text.true_type_font import TtfOutline
+
+
+def fit_role_box(original: TtfOutline, bounds: list[int]) -> Outline:
+    """Fit an open outline to [left, bottom, right, top] in role font units."""
+    assert len(original.xs) > 0
+    left: int = min(original.xs)
+    bottom: int = min(original.ys)
+    width: int = max(original.xs) - left
+    height: int = max(original.ys) - bottom
+    assert width > 0 and height > 0
+    out: Outline = Outline()
+    out.on.extend(original.on)
+    out.ends.extend(original.ends)
+    for i in range(len(original.xs)):
+        out.xs.append(bounds[0] + ((original.xs[i] - left) * (bounds[2] - bounds[0]) + width // 2) // width)
+        out.ys.append(bounds[1] + ((original.ys[i] - bottom) * (bounds[3] - bounds[1]) + height // 2) // height)
+    return out
 
 
 def signed_area(outline: Outline, first: int, last: int) -> int:

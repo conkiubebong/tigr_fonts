@@ -22,7 +22,8 @@
     score.exe verify-console-noto <baseline_fonts_dir> <fitted_fonts_dir> <system_font_dir>
     score.exe verify-digit-cells <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-ui-letter-ink <baseline_fonts_dir> <fitted_fonts_dir>
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|digits-fresh] [optical]
+    score.exe verify-console-cells <before/fonts> <after/fonts> <Noto.ttf> <Cousine.ttf>
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|console-render-holdout|digits-fresh] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -53,10 +54,10 @@ from optical_stroke_metrics import OPTICAL_POSITIONS, UI_POSITION_REFINEMENTS, u
 from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits
 from optical_stroke_metrics import UI_LETTER_FITS
-from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_role_ink, signed_area
+from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_role_ink, fit_role_box, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
-from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS
+from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
@@ -1925,6 +1926,57 @@ def verify_final_vietnamese_marks(before: str, after: str) -> None:
     print(str(count) + " mark adjustments in " + str(glyphs) + " optical glyphs preserve bodies, advances and four-phase topology")
 
 
+def verify_console_cells(before: str, after: str, noto: str, cousine: str) -> None:
+    """Replay the optical console fits and check cell layout and raster topology."""
+    donors: list[DuiFace] = [load(noto), load(cousine)]
+    count: int = 0
+    for px in range(9, 21):
+        path: str = "/app/hint/TigrMono-Compatible-" + str(px) + ".ttf"
+        a: DuiFace = load(before + path)
+        b: DuiFace = load(after + path)
+        check_role_map(a.font, b.font, a.font, True)
+        assert a.font.num_glyphs == b.font.num_glyphs
+        assert a.font.ascent == b.font.ascent and a.font.descent == b.font.descent
+        updates: dict[int, list[int]] = {}
+        for row in CONSOLE_CELL_INK:
+            if row[0] != px:
+                continue
+            gid: int = dui_ttf_glyph_index(a.font, row[1])
+            assert gid > 0 and gid == dui_ttf_glyph_index(b.font, row[1])
+            assert not (gid in updates)
+            updates[gid] = row
+        for gid in range(b.font.num_glyphs):
+            old: TtfOutline = TtfOutline()
+            new: TtfOutline = TtfOutline()
+            found: bool = dui_ttf_outline(a.font, gid, old)
+            assert dui_ttf_outline(b.font, gid, new) == found
+            assert dui_ttf_advance(a.font, gid) == dui_ttf_advance(b.font, gid)
+            if not (gid in updates):
+                assert old.xs == new.xs and old.ys == new.ys and old.on == new.on and old.ends == new.ends
+                continue
+            row: list[int] = updates[gid]
+            source: Outline = Outline()
+            if row[2] == 0:
+                source.xs.extend(old.xs)
+                source.ys.extend(old.ys)
+                source.on.extend(old.on)
+                source.ends.extend(old.ends)
+            else:
+                donor: TtfFont = donors[row[2] - 1].font
+                donor_gid: int = dui_ttf_glyph_index(donor, row[1])
+                parsed: TtfOutline = TtfOutline()
+                assert donor_gid > 0 and dui_ttf_outline(donor, donor_gid, parsed)
+                source = fit_role_box(parsed, [min(old.xs), min(old.ys), max(old.xs), max(old.ys)])
+            expected: Outline = fit_role_alignment(fit_role_ink(source, row[7:]), [1] + row[:2] + row[3:7])
+            context: str = chr(row[1]) + " at " + str(px) + " px"
+            assert expected.xs == new.xs and expected.ys == new.ys, "unexpected console outline: " + context
+            assert expected.on == new.on and expected.ends == new.ends, "unexpected console contours: " + context
+            verify_phase_topology(a, b, chr(row[1]), px)
+            count += 1
+    assert count == len(CONSOLE_CELL_INK)
+    print(str(count) + " console cells preserve advances, baseline and topology at four pixel phases")
+
+
 def verify_ui_letter_ink(before: str, after: str) -> None:
     """Check every changed optical outline and the four phase masks."""
     names: list[str] = ["Regular", "Semibold", "Bold"]
@@ -2117,6 +2169,14 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
         logs = ["[CẢNH BÁO] Không thể mở tệp cấu hình", "KẾT NỐI tới bộ nhớ đã sẵn sàng", "Đã gửi dữ liệu tới máy chủ",
                 "[ERRO] Falha na conexão: ação negada", "[INFO] Atualização concluída com êxito", "Já é possível abrir a página",
                 "[ERROR] Falló la conexión: sesión inválida", "[AVISO] No hay más espacio en el búfer", "Se guardó la configuración"]
+    elif mode == "console-render-holdout":
+        log_languages = ["en", "vi", "pt", "es"]
+        logs = [
+            "[INFO] Mounting the volume", "[WARN] Sample queue filled at 78%", "path=/var/tmp/render.log",
+            "Đã ghi thêm dữ liệu vào bộ đệm", "Không tìm thấy ảnh gốc để mở", "Hãy thử cập nhật tệp cấu hình",
+            "Saída gravada no cartão", "As prévias já estão prontas", "Há 12 cópias disponíveis",
+            "Añadidos 12 elementos a la cola", "La última copia se guardó", "No se pudo abrir la página",
+        ]
     elif mode == "console-content-holdout":
         log_languages = ["en", "vi", "pt", "es"]
         logs = [
@@ -2341,6 +2401,10 @@ def main() -> None:
         return
     if args[1] == "verify-console-noto":
         verify_console_noto(args[2], args[3], args[4])
+        return
+    if args[1] == "verify-console-cells":
+        assert len(args) == 6, "usage: verify-console-cells <before/fonts> <after/fonts> <Noto.ttf> <Cousine.ttf>"
+        verify_console_cells(args[2], args[3], args[4], args[5])
         return
     if args[1] == "verify-console-parts":
         verify_console_parts(args[2], args[3], args[4] if len(args) > 4 else "")
