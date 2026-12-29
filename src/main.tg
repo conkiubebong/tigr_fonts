@@ -14,7 +14,7 @@ from hangul import hangul
 from ui_pen import paint
 from ui_app import APP_ART
 from ui_more import OWN_ART
-from ui_new import NEW_ART
+from ui_new import NEW_ART, APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from intl import OWN, CYR, SAME, BARRED, lower_skel, M_DIAER, M_RING, M_CARON, M_MACRON, M_DOTUP, M_DACUTE, M_APOS, M_CEDILLA, M_OGONEK, M_COMMA
 from intl import ACUTE, GRAVE, CIRC, TILDE, DIAER, RING, CARON, MACRON, BREVE, DOTUP, DACUTE, APOS, CEDILLA, OGONEK, COMMA, CY_DIAER, CY_BREVE, CY_ACUTE, GK_TONOS
 
@@ -542,15 +542,32 @@ def app_icon(f: Font, cp: int, name: str, art: str, names: list[str], ppem: int)
     names.append(str(cp) + " " + name)
 
 
-def make_app_icons(names: list[str], ppem: int = 0) -> Font:
-    """Every icon with the metrics of lucide.ttf (1000 units per em, all above the baseline, centred):
-    a drop-in icon font for an application."""
-    family: str = "Tigr App Icons" if ppem == 0 else "Tigr App Icons " + str(ppem)
+def append_app_icon_set(f: Font, names: list[str], set_index: int, ppem: int) -> None:
+    """Add one theme in its reserved range, keeping the same codes in all faces."""
+    rows: list[str] = APP_ICON_SET_ART[set_index]
+    assert len(rows) <= 16
+    for i in range(len(rows)):
+        line: str = rows[i]
+        at: int = line.find("=")
+        cp: int = APP_ICON_SET_STARTS[set_index] + i
+        assert at > 0 and not (cp in f.cps)
+        app_icon(f, cp, line[0:at], line[at + 1:len(line)], names, ppem)
+
+
+def app_icon_face(family: str) -> Font:
     f: Font = Font(family, 400, False)
     f.ascent = 1000
     f.descent = 0
     f.add(0, 1000, Outline())
     f.add(32, 500, Outline())
+    return f
+
+
+def make_app_icons(names: list[str], ppem: int = 0) -> Font:
+    """Every icon with the metrics of lucide.ttf (1000 units per em, all above the baseline, centred):
+    a drop-in icon font for an application."""
+    family: str = "Tigr App Icons" if ppem == 0 else "Tigr App Icons " + str(ppem)
+    f: Font = app_icon_face(family)
     own: int = 61440
     lists: list[list[str]] = [APP_ART, OWN_ART]
     for line in all_icons():
@@ -576,6 +593,8 @@ def make_app_icons(names: list[str], ppem: int = 0) -> Font:
         at: int = line.find("=")
         app_icon(f, next_cp, line[0:at], line[at + 1:len(line)], names, ppem)
         next_cp += 1
+    for i in range(len(APP_ICON_SET_NAMES)):
+        append_app_icon_set(f, names, i, ppem)
     return f
 
 def emit(f: Font, path: str) -> None:
@@ -694,6 +713,15 @@ def main() -> None:
     for px in range(9, 21):
         icon_names: list[str] = []
         emit(make_app_icons(icon_names, px), "fonts\\app\\hint\\TigrApp-Icons-" + str(px) + ".ttf")
+    fs.create_dir_all("fonts\\app\\sets")
+    for i in range(len(APP_ICON_SET_NAMES)):
+        theme: str = APP_ICON_SET_NAMES[i]
+        themed: Font = app_icon_face("Tigr App Icons " + theme)
+        theme_names: list[str] = []
+        append_app_icon_set(themed, theme_names, i, 0)
+        stem: str = "fonts\\app\\sets\\TigrApp-Icons-" + theme
+        emit(themed, stem + ".ttf")
+        fs.write_text(stem + ".txt", "\n".join(theme_names) + "\n")
     if fs.exists("work\\icons-only"):
         return
     emit_ui_faces("Regular", "Tigr UI", 79, 84, 400)

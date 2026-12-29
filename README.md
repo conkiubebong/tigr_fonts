@@ -31,6 +31,7 @@ chữ Hán trong TigrCJK-SC.ttf / TigrCJK-JP.ttf. Vietnamese, Latin, Greek, Cyri
 **TigrUI (font giao diện / interface faces).** Chọn `TigrUI-Regular.ttf` cho mức 400,
 `TigrUI-Semibold.ttf` cho mức 600 và `TigrUI-Bold.ttf` cho mức 700. Ba bộ bề rộng
 ASCII lần lượt theo Segoe UI Regular, Semibold và Bold. Hình nét và dấu được vẽ bằng mã Tigr.
+Chữ `Q` tự vẽ của Tigr có một nhịp gấp nhẹ ở đuôi.
 Nếu DaoMaiUI từng nạp `TigrUI-Bold.ttf` để thay Segoe UI Semibold, hãy đổi sang
 `TigrUI-Semibold.ttf` để giữ độ đậm và bề rộng ASCII của bản cũ.
 
@@ -57,13 +58,27 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 
 ## TigrApp-Icons
 
-507 icon, tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
+543 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
 Cùng mã ký tự với các tên Lucide mà DaoMaiUI gọi; không chép đường vẽ của bộ icon nào.
 All drawn here on a 24 grid; code points match the Lucide names DaoMaiUI asks for, no artwork is taken from any icon set.
 Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và tên).
 
 32 icon ảnh, âm thanh, video và công cụ phát triển được nối tiếp ở U+F1D1–U+F1F0.
 Các ứng dụng dùng mã của 475 icon trước đó có thể nạp file mới trực tiếp.
+
+### Ba bộ icon theo chủ đề
+
+| Bộ | Phạm vi | Mã |
+|---|---|---|
+| Capture | Chụp màn hình, vùng chọn, lưới pixel và xử lý ảnh | U+F200–U+F20B |
+| Automation | Nút kích hoạt, rẽ nhánh, hàng đợi và chạy lại | U+F210–U+F21B |
+| Monitor | CPU, RAM, thời gian khung hình, mạng và trạng thái hệ thống | U+F220–U+F22B |
+
+Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
+Cả 36 icon cũng có trong `TigrApp-Icons.ttf` và các bản khớp pixel 9–20 px.
+Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
+`dui_icon_glyph`. Lệnh `readability.exe icon-sets <out_dir> fonts/app`
+kiểm bản riêng, bản tổng và dựng bảng mẫu ở 9, 12, 20 px.
 
 ### Bản tương thích Lucide
 

@@ -1,6 +1,7 @@
 """readability.exe out_dir regular.ttf bold.ttf ref_regular.ttf ref_bold.ttf
    readability.exe out_dir before_app_dir after_app_dir
    readability.exe icon-compat out_dir lucide.ttf fonts/app
+   readability.exe icon-sets out_dir fonts/app
    readability.exe canonical-labels out_dir fonts
    readability.exe unicode-nfc NormalizationTest.txt
    readability.exe unicode-graphemes GraphemeBreakTest.txt
@@ -29,6 +30,7 @@ from display_text import tigr_display_text
 from graphemes import tigr_grapheme_boundaries
 from label_layout import tigr_wrap_label, tigr_ellipsize_label
 from ui_font_family import tigr_ui_label_family
+from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 
@@ -314,6 +316,58 @@ def icon_compatibility(output: str, lucide: str, app: str) -> None:
         y += 108
     prepare_output(output)
     c.save(output + "/icon-compatibility.bmp")
+
+
+def icon_sets(output: str, app: str) -> None:
+    """Render and verify every themed glyph, including all pixel-fitted sizes."""
+    combined: DuiFace = load(app + "/TigrApp-Icons.ttf")
+    fitted: list[DuiFace] = []
+    for px in range(9, 21):
+        fitted.append(load(app + "/hint/TigrApp-Icons-" + str(px) + ".ttf"))
+    c: Canvas = Canvas(936, 480)
+    title: DuiFace = load(app + "/TigrUI-Semibold.ttf")
+    count: int = 0
+    for group in range(len(APP_ICON_SET_NAMES)):
+        theme: str = APP_ICON_SET_NAMES[group]
+        stem: str = app + "/sets/TigrApp-Icons-" + theme
+        face: DuiFace = load(stem + ".ttf")
+        assert face.font.err == 0 and face.font.units_per_em == 1000
+        assert face.font.ascent == combined.font.ascent and face.font.descent == combined.font.descent
+        names: list[str] = fs.read_text(stem + ".txt").strip().split("\n")
+        rows: list[str] = APP_ICON_SET_ART[group]
+        assert len(names) == len(rows)
+        top: int = group * 160
+        c.text(title, 14, top + 24, theme, 18, INK)
+        c.line(top + 31)
+        for i in range(len(rows)):
+            cp: int = APP_ICON_SET_STARTS[group] + i
+            name: str = rows[i][:rows[i].find("=")]
+            assert names[i] == str(cp) + " " + name
+            gid: int = dui_ttf_glyph_index(face.font, cp)
+            together: int = dui_ttf_glyph_index(combined.font, cp)
+            assert gid > 0 and together > 0
+            assert dui_ttf_advance(face.font, gid) == 1000 and dui_ttf_advance(combined.font, together) == 1000
+            standalone_pixels: Canvas = Canvas(32, 32)
+            combined_pixels: Canvas = Canvas(32, 32)
+            standalone_pixels.text(face, 5, 24, chr(cp), 20)
+            combined_pixels.text(combined, 5, 24, chr(cp), 20)
+            assert standalone_pixels.pix == combined_pixels.pix, "theme glyph differs: " + name
+            for px in range(9, 21):
+                sized: DuiFace = fitted[px - 9]
+                sized_id: int = dui_ttf_glyph_index(sized.font, cp)
+                assert sized_id > 0 and dui_ttf_advance(sized.font, sized_id) == 1000
+                coverage: list[int] = ink(sized, chr(cp), px)
+                assert coverage[1] >= 255 * px * px // 25, "themed icon loses ink: " + name
+            x: int = 20 + (i % 6) * 153
+            baseline: int = top + 65 + (i // 6) * 57
+            c.text(fitted[0], x, baseline, chr(cp), 9, INK)
+            c.text(fitted[3], x + 22, baseline, chr(cp), 12, INK)
+            c.text(fitted[11], x + 49, baseline, chr(cp), 20, INK)
+            c.text(title, x, baseline + 17, name[len(theme) + 1:], 11, INK)
+            count += 1
+    prepare_output(output)
+    c.save(output + "/icon-sets.bmp")
+    print(str(count) + " themed icons match their standalone faces and render at 9–20 px")
 
 
 def fixture_cp(token: str) -> int:
@@ -613,6 +667,9 @@ def main() -> None:
         return
     if out == "icon-compat":
         icon_compatibility(args[2], args[3], args[4])
+        return
+    if out == "icon-sets":
+        icon_sets(args[2], args[3])
         return
     if out == "unicode-nfc":
         unicode_fixture(args[2])
