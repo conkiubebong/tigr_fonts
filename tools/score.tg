@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese|kerning] [compatible-bold|optical] [per-size|placement]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese|kerning|horns] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir>
@@ -93,7 +93,8 @@ def optical_phases(system: str, app: str) -> None:
     weights: list[str] = ["Regular", "Semibold", "Bold"]
     regular: str = "segoeui.ttf" if fs.exists(system + "/segoeui.ttf") else "arial.ttf"
     refs: list[str] = [regular, "seguisb.ttf", "segoeuib.ttf"]
-    alphabets: list[str] = ["ADeghnOostx", "ẤầậắặẾểễịộởữỳỹự"]
+    groups: list[str] = ["Latin", "Vietnamese", "Vietnamese horns"]
+    alphabets: list[str] = ["ADeghnOostx", "ẤầậắặẾểễịộởữỳỹự", "ỚỜỞỠỢỨỪỬỮỰớờởỡợứừửữự"]
     for role in range(len(weights)):
         weight: str = weights[role]
         reference: DuiFace = load(system + "/" + refs[role])
@@ -108,7 +109,7 @@ def optical_phases(system: str, app: str) -> None:
                         expected: list[int] = phase_coverage(reference, ch, px, phase, False)
                         fitted_sum += coverage_similarity(expected, phase_coverage(candidate, ch, px, phase, False))
                         raw_sum += coverage_similarity(expected, phase_coverage(candidate, ch, px, phase, True))
-                    print(weight + " " + (["Latin", "Vietnamese"][group]) + " " + str(px) + "px phase " +
+                    print(weight + " " + groups[group] + " " + str(px) + "px phase " +
                           str(phase) + "/4 fitted " + pct(fitted_sum / float(len(chars))) +
                           " raw " + pct(raw_sum / float(len(chars))))
 
@@ -358,6 +359,11 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
                     "Chọn thư mục để lưu bộ ảnh đã sửa", "Không thể kết nối với thiết bị",
                     "Bật chế độ tiết kiệm bộ nhớ", "Thông báo lỗi khi mở tệp dữ liệu",
                     "Đã thêm khoảng trắng ở đầu dòng", "Xem kết quả rồi nhận xét thay đổi"]
+    elif mode == "horns":
+        texts[1] = ["Khôi phục những dữ liệu đã gỡ", "Gửi thư mới tới người dùng",
+                    "Từ chối kết nối tới máy chủ", "Mở tệp từ bộ nhớ thiết bị",
+                    "Tùy chọn ứng dụng và trợ giúp", "Thử lại hoặc trở về trang trước",
+                    "CHỮ KÝ ỨNG DỤNG VÀ BỘ NHỚ"]
     regular: str = "segoeui.ttf" if fs.exists(system + "/segoeui.ttf") else "arial.ttf"
     refs: list[str] = [regular, "seguisb.ttf", "segoeuib.ttf"]
     faces: list[str] = ["Regular", "Semibold", "Bold"]
@@ -587,6 +593,9 @@ def verify_optical_ui(root: str) -> None:
     interior_bodies: int = 0
     tones: int = 0
     detailed_marks: int = 0
+    horns: int = 0
+    horn_chars: str = "ỚỜỞỠỢỨỪỬỮỰớờởỡợứừửữự"
+    horn_bodies: str = "ƠƠƠƠƠƯƯƯƯƯơơơơơưưưưư"
     for role in range(len(weights)):
         name: str = weights[role]
         original_path: str = app + "/TigrUI-" + name + ".ttf"
@@ -646,18 +655,19 @@ def verify_optical_ui(root: str) -> None:
                 if not (row[0] in changed):
                     verify_vietnamese_fit(original_size, candidate, row)
                 accents += 1
-            for ch in "ỡữ":
-                a: TtfOutline = TtfOutline()
+            for i in range(len(horn_chars)):
+                ch: str = horn_chars[i]
+                cp: int = ord(ch)
+                parts: VietnameseParts = VietnameseParts(original_size, cp, ord(horn_bodies[i]))
+                a: TtfOutline = parts.shape
                 b: TtfOutline = TtfOutline()
-                ga: int = dui_ttf_glyph_index(original_size, ord(ch))
-                gb: int = dui_ttf_glyph_index(candidate, ord(ch))
-                assert ga > 0 and gb > 0
-                assert dui_ttf_outline(original_size, ga, a) and dui_ttf_outline(candidate, gb, b)
+                gb: int = dui_ttf_glyph_index(candidate, cp)
+                assert parts.body_count > 0 and gb > 0 and dui_ttf_outline(candidate, gb, b)
                 assert len(a.xs) == len(b.xs) and len(a.ends) == len(b.ends)
-                for j in range(len(a.xs)):
-                    assert a.xs[j] == b.xs[j] and a.ys[j] == b.ys[j] and a.on[j] == b.on[j], "Vietnamese outline changed: " + ch
-                for j in range(len(a.ends)):
-                    assert a.ends[j] == b.ends[j], "Vietnamese contours changed: " + ch
+                points: int = parts.body_count if cp in tone_moves else len(a.xs)
+                assert a.xs[:points] == b.xs[:points] and a.ys[:points] == b.ys[:points], "Vietnamese body or horn changed: " + ch
+                assert a.ends == b.ends and a.on == b.on, "Vietnamese contours changed: " + ch
+                horns += 1
         primary: int = dui_fonts_load_file(app + "/hint/TigrUI-Compatible-" + name + "-14.ttf")
         original: int = dui_fonts_load_file(original_path)
         mixed: int = tigr_ui_label_family(root, "ko", classes[role], 14, False, True)
@@ -672,7 +682,7 @@ def verify_optical_ui(root: str) -> None:
     print(str(interior_bodies) + " Vietnamese interior fits preserve the body box and detached marks")
     print(str(tones) + " Vietnamese tone fits preserve contour topology and avoid outline collisions")
     print(str(detailed_marks) + " detached Vietnamese mark fits retain the body box and mark clearance")
-    print("72 checks preserved the attached horns and tone points of ỡ and ữ")
+    print(str(horns) + " checks preserve the original contour topology and attached horns of Ơ/Ư forms")
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
 
 

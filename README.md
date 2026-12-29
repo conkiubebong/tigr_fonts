@@ -249,7 +249,8 @@ trong cùng một glyph. Bộ sinh chỉnh vị trí, tỷ lệ và độ dày n
 Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
 hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
 bề rộng ký tự, vị trí và đường nét của các dấu rời.
-Dấu móc dính thân của `ơ` và `ư` giữ nguyên nét Tigr. Fallback cho kana,
+Dấu móc dính thân của `ơ` và `ư` giữ nguyên từng điểm nét Tigr. Bản 9–20 px
+căn lại một số dấu thanh rời sau khi kiểm ở bốn vị trí ngang dưới pixel. Fallback cho kana,
 Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
 
 Regular, Semibold và Bold có hiệu chỉnh riêng ở từng cỡ 9–20 px. Phép đo

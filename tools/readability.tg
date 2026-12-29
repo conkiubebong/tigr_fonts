@@ -440,7 +440,8 @@ def canonical_labels(output: str, root: str) -> None:
     ]
     alternate: list[str] = [
         "Tie" + chr(0x302) + chr(0x301) + "ng Vie" + chr(0x323) + chr(0x302) + "t · Đa" +
-            chr(0x323) + chr(0x306) + "t te" + chr(0x302) + "n đường dẫn",
+            chr(0x323) + chr(0x306) + "t te" + chr(0x302) + "n đu" + chr(0x31B) +
+            "o" + chr(0x31B) + chr(0x300) + "ng dẫn",
         "Tiếng Viê" + chr(0x323) + "t · Đa" + chr(0x306) + chr(0x323) + "t tên đường dẫn",
         "한국어 · 한글 설정",
         "한국어 · 한글 설정",
