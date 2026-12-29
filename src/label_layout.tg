@@ -1,0 +1,203 @@
+"""Wrapping and truncation for normalized TigrUI labels in DaoMaiUI."""
+
+from daomaiui.text.labels import dui_text_width
+from display_text import tigr_display_text
+from graphemes import tigr_grapheme_boundaries
+
+KEEP: int = 0
+EMERGENCY: int = 1
+PREFERRED: int = 2
+OPEN: str = "([{（［｛〈《「『【〔〖〘〚“‘«¿¡｢"
+CLOSE: str = ")]}）］｝〉》」』】〕〗〙〛”’»、。，．！？：；,.!?:;…ฯๆ｡｣､"
+KANA_CONTINUATION: str = "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶーｰ々ヽヾゝゞｧｨｩｪｫｬｭｮｯ"
+GLUE: list[int] = [0x00A0, 0x2007, 0x2011, 0x202F, 0x2060, 0xFEFF]
+NEWLINES: list[int] = [10, 13, 0x85, 0x2028, 0x2029]
+
+
+def breakable_space(cp: int) -> bool:
+    return cp == 32 or cp == 0x3000
+
+
+def invisible(cp: int) -> bool:
+    return cp == 0x200B or cp == 0x2060 or cp == 0xFEFF
+
+
+def glue(cp: int) -> bool:
+    return cp in GLUE
+
+
+def east_asian(cp: int) -> bool:
+    return ((0x2E80 <= cp and cp <= 0x9FFF) or
+            (0xF900 <= cp and cp <= 0xFAFF) or (0xFF61 <= cp and cp <= 0xFF9F) or
+            (0x20000 <= cp and cp <= 0x323AF))
+
+
+def label_break(left: int, right: int, before: int, after: int) -> int:
+    if glue(left) or glue(right) or glue(before) or glue(after) or breakable_space(right):
+        return KEEP
+    if chr(before) in OPEN or chr(after) in CLOSE or chr(after) in KANA_CONTINUATION:
+        return KEEP
+    if 0x0E40 <= before and before <= 0x0E44 and 0x0E01 <= after and after <= 0x0E2E:
+        return KEEP
+    if (left == 45 or left == 0x2212) and 48 <= after and after <= 57:
+        return KEEP
+    if breakable_space(left) or left == 0x200B or left == 45 or left == 0x2010:
+        return PREFERRED
+    if east_asian(left) or east_asian(right):
+        return PREFERRED
+    return EMERGENCY
+
+
+class LabelClusters:
+    pieces: list[str]
+    first_cp: list[int]
+    breaks: list[int]     # kind of boundary before each cluster, plus the end
+
+    def __init__(self, text: str) -> None:
+        self.pieces = []
+        self.first_cp = []
+        self.breaks = [KEEP]
+        starts: list[int] = tigr_grapheme_boundaries(text)
+        for i in range(len(starts) - 1):
+            part: str = text[starts[i]:starts[i + 1]]
+            cp: int = ord(part[0])
+            self.first_cp.append(cp)
+            self.pieces.append("" if invisible(cp) else part)
+        count: int = len(self.pieces)
+        if count == 0:
+            return
+        ahead: list[int] = []
+        ahead.resize(count)
+        next_visible: int = 0
+        for i in range(count - 1, -1, -1):
+            cp: int = self.first_cp[i]
+            if not breakable_space(cp) and not invisible(cp):
+                next_visible = cp
+            ahead[i] = next_visible
+        prev_visible: int = 0
+        for i in range(1, count):
+            left: int = self.first_cp[i - 1]
+            if not breakable_space(left) and not invisible(left):
+                prev_visible = left
+            self.breaks.append(label_break(left, self.first_cp[i], prev_visible, ahead[i]))
+        self.breaks.append(PREFERRED)
+
+
+def label_paragraphs(text: str) -> list[str]:
+    paragraphs: list[str] = []
+    start: int = 0
+    i: int = 0
+    prev: int = 0
+    for ch in text:
+        cp: int = ord(ch)
+        if cp == 10 and prev == 13:
+            start = i + 1
+        elif cp in NEWLINES:
+            paragraphs.append(text[start:i])
+            start = i + 1
+        prev = cp
+        i += 1
+    paragraphs.append(text[start:])
+    return paragraphs
+
+
+def wrap_paragraph(out: list[str], paragraph: str, font: int, max_px: int) -> None:
+    clusters: LabelClusters = LabelClusters(paragraph)
+    count: int = len(clusters.pieces)
+    start: int = 0
+    while start < count and (breakable_space(clusters.first_cp[start]) or clusters.pieces[start] == ""):
+        start += 1
+    last: int = count
+    while last > start and (breakable_space(clusters.first_cp[last - 1]) or clusters.pieces[last - 1] == ""):
+        last -= 1
+    whole: str = "".join(clusters.pieces[start:last])
+    if whole == "" or dui_text_width(whole, font) <= max_px:
+        out.append(whole)
+        return
+    before: int = len(out)
+    while start < count:
+        while start < count and (breakable_space(clusters.first_cp[start]) or clusters.pieces[start] == ""):
+            start += 1
+        if start == count:
+            break
+        pieces: list[str] = []
+        visible_end: int = 0
+        preferred: int = start
+        emergency: int = start
+        preferred_text: str = ""
+        emergency_text: str = ""
+        for i in range(start, count):
+            piece: str = clusters.pieces[i]
+            pieces.append(piece)
+            if piece != "" and not breakable_space(clusters.first_cp[i]):
+                visible_end = len(pieces)
+            end: int = i + 1
+            kind: int = clusters.breaks[end]
+            if kind == KEEP:
+                continue
+            text: str = "".join(pieces[0:visible_end])
+            fits: bool = dui_text_width(text, font) <= max_px
+            if fits and end == count:
+                out.append(text)
+                start = end
+                break
+            if fits:
+                emergency = end
+                emergency_text = text
+                if kind == PREFERRED:
+                    preferred = end
+                    preferred_text = text
+            else:
+                if preferred > start:
+                    out.append(preferred_text)
+                    start = preferred
+                elif emergency > start:
+                    out.append(emergency_text)
+                    start = emergency
+                else:
+                    out.append(text)   # one indivisible group wider than the box
+                    start = end
+                break
+    if len(out) == before:
+        out.append("")
+
+
+def tigr_wrap_label(text: str, font: int, max_px: int) -> list[str]:
+    """Normalize and wrap a label, measuring each line with the draw font.
+
+    Prefer spaces and Han/kana boundaries, then whole grapheme clusters.
+    Protected groups can exceed the width in boxes narrower than one group.
+    """
+    lines: list[str] = []
+    for paragraph in label_paragraphs(tigr_display_text(text)):
+        wrap_paragraph(lines, paragraph, font, max_px)
+    return lines
+
+
+def tigr_ellipsize_label(text: str, font: int, max_px: int) -> str:
+    """Fit a single-line label and ASCII ellipsis without dividing a cluster."""
+    line: str = " ".join(label_paragraphs(tigr_display_text(text)))
+    clusters: LabelClusters = LabelClusters(line)
+    plain: str = "".join(clusters.pieces)
+    if dui_text_width(plain, font) <= max_px:
+        return plain
+    dots: str = "..."
+    while dots != "" and dui_text_width(dots, font) > max_px:
+        dots = dots[0:len(dots) - 1]
+    if len(dots) < 3:
+        return dots
+    best: str = dots
+    pieces: list[str] = []
+    visible_end: int = 0
+    for i in range(len(clusters.pieces) - 1):
+        piece: str = clusters.pieces[i]
+        pieces.append(piece)
+        if piece != "" and not breakable_space(clusters.first_cp[i]):
+            visible_end = len(pieces)
+        if clusters.breaks[i + 1] == KEEP:
+            continue
+        candidate: str = "".join(pieces[0:visible_end]) + dots
+        if dui_text_width(candidate, font) > max_px:
+            break
+        best = candidate
+    return best

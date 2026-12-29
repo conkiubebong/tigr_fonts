@@ -1,0 +1,87 @@
+"""Unicode 17 default extended grapheme boundaries (UAX #29)."""
+
+from grapheme_data import GCB_RANGES, INCB_RANGES, PICTOGRAPHIC_RANGES
+from grapheme_data import GCB_OTHER, GCB_CR, GCB_LF, GCB_CONTROL, GCB_EXTEND, GCB_ZWJ, GCB_REGIONAL_INDICATOR
+from grapheme_data import GCB_PREPEND, GCB_SPACINGMARK, GCB_L, GCB_V, GCB_T, GCB_LV, GCB_LVT
+from grapheme_data import INCB_CONSONANT, INCB_EXTEND, INCB_LINKER
+
+
+def range_value(ranges: list[int], cp: int) -> int:
+    lo: int = 0
+    hi: int = len(ranges) // 3
+    while lo < hi:
+        mid: int = (lo + hi) // 2
+        row: int = mid * 3
+        if cp < ranges[row]:
+            hi = mid
+        elif cp > ranges[row + 1]:
+            lo = mid + 1
+        else:
+            return ranges[row + 2]
+    return 0
+
+
+def grapheme_class(cp: int) -> int:
+    if 32 <= cp and cp < 127:
+        return GCB_OTHER
+    if 0xAC00 <= cp and cp <= 0xD7A3:
+        return GCB_LV if (cp - 0xAC00) % 28 == 0 else GCB_LVT
+    return range_value(GCB_RANGES, cp)
+
+
+def grapheme_control(value: int) -> bool:
+    return value == GCB_CR or value == GCB_LF or value == GCB_CONTROL
+
+
+def grapheme_break(left: int, right: int, indic_join: bool, emoji_join: bool, odd_ri: bool) -> bool:
+    if left == GCB_CR and right == GCB_LF:
+        return False
+    if grapheme_control(left) or grapheme_control(right):
+        return True
+    if left == GCB_L and (right == GCB_L or right == GCB_V or right == GCB_LV or right == GCB_LVT):
+        return False
+    if (left == GCB_LV or left == GCB_V) and (right == GCB_V or right == GCB_T):
+        return False
+    if (left == GCB_LVT or left == GCB_T) and right == GCB_T:
+        return False
+    if right == GCB_EXTEND or right == GCB_ZWJ or right == GCB_SPACINGMARK or left == GCB_PREPEND:
+        return False
+    if indic_join or emoji_join:
+        return False
+    return not (right == GCB_REGIONAL_INDICATOR and odd_ri)
+
+
+def tigr_grapheme_boundaries(text: str) -> list[int]:
+    """Return code-point offsets at the start, between clusters and at the end."""
+    starts: list[int] = [0]
+    i: int = 0
+    previous: int = GCB_OTHER
+    regional_count: int = 0
+    indic_chain: int = 0
+    pictographic_chain: bool = False
+    joined_emoji: bool = False
+    for ch in text:
+        cp: int = ord(ch)
+        current: int = grapheme_class(cp)
+        indic: int = range_value(INCB_RANGES, cp) if cp >= 0x300 else 0
+        pictographic: bool = cp >= 0xA9 and range_value(PICTOGRAPHIC_RANGES, cp) != 0
+        if i > 0 and grapheme_break(previous, current,
+                                    indic_chain == 2 and indic == INCB_CONSONANT,
+                                    joined_emoji and pictographic,
+                                    regional_count % 2 == 1):
+            starts.append(i)
+        if indic == INCB_CONSONANT:
+            indic_chain = 1
+        elif indic == INCB_LINKER and indic_chain > 0:
+            indic_chain = 2
+        elif indic != INCB_EXTEND:
+            indic_chain = 0
+        joined_emoji = current == GCB_ZWJ and pictographic_chain
+        if pictographic or current != GCB_EXTEND:
+            pictographic_chain = pictographic
+        regional_count = regional_count + 1 if current == GCB_REGIONAL_INDICATOR else 0
+        previous = current
+        i += 1
+    if i > 0:
+        starts.append(i)
+    return starts

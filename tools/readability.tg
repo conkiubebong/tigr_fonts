@@ -3,6 +3,8 @@
    readability.exe icon-compat out_dir lucide.ttf fonts/app
    readability.exe canonical-labels out_dir fonts
    readability.exe unicode-nfc NormalizationTest.txt
+   readability.exe unicode-graphemes GraphemeBreakTest.txt
+   readability.exe label-layout out_dir fonts
 Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
 uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
 lines.bmp / marks.bmp enlarged so every pixel can be judged, and ui.bmp at true size."""
@@ -15,9 +17,12 @@ from daomaiui.kit.icon_font import dui_icon_font_load, dui_icon_glyph, dui_icon_
 from daomaiui.render.raster import UiFramebuffer, dui_render
 from daomaiui.text.font_registry import dui_fonts_load_file, dui_fonts_size_px, dui_font_family_at, dui_font_family_handle, dui_font_family_len, dui_font_family_pick
 from daomaiui.text.font_registry_text import dui_fonts_draw_text
-from daomaiui.text.labels import dui_font_handle
+from daomaiui.text.labels import dui_font_handle, dui_text_width
+from daomaiui.text.layout import dui_text_wrap
 from canvas import Canvas, load
 from display_text import tigr_display_text
+from graphemes import tigr_grapheme_boundaries
+from label_layout import tigr_wrap_label, tigr_ellipsize_label
 from ui_font_family import tigr_ui_label_family
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
@@ -281,6 +286,14 @@ def icon_compatibility(output: str, lucide: str, app: str) -> None:
     c.save(output + "/icon-compatibility.bmp")
 
 
+def fixture_cp(token: str) -> int:
+    cp: int = 0
+    for ch in token:
+        n: int = ord(ch)
+        cp = 16 * cp + (n - 55 if n >= 65 else n - 48)
+    return cp
+
+
 def unicode_fixture(path: str) -> None:
     """Check the five NFC invariants in every row of the Unicode 17 test data."""
     contents: str = fs.read_text(path)
@@ -295,11 +308,7 @@ def unicode_fixture(path: str) -> None:
         for i in range(5):
             chars: list[str] = []
             for token in fields[i].strip().split(" "):
-                cp: int = 0
-                for ch in token:
-                    n: int = ord(ch)
-                    cp = 16 * cp + (n - 55 if n >= 65 else n - 48)
-                chars.append(chr(cp))
+                chars.append(chr(fixture_cp(token)))
             row.append("".join(chars))
         for i in range(5):
             expected: str = row[1] if i < 3 else row[3]
@@ -307,6 +316,31 @@ def unicode_fixture(path: str) -> None:
         cases += 1
     assert cases > 19000, "incomplete Unicode fixture"
     print("Unicode 17 NFC conformance rows " + str(cases) + ", assertions " + str(cases * 5))
+
+
+def grapheme_fixture(path: str) -> None:
+    contents: str = fs.read_text(path)
+    assert contents.startswith("# GraphemeBreakTest-17.0.0.txt")
+    cases: int = 0
+    for source in contents.split("\n"):
+        line: str = source.split("#")[0].strip()
+        if line == "":
+            continue
+        expected: list[int] = []
+        chars: list[str] = []
+        for token in line.replace("\t", " ").split(" "):
+            if token == "÷":
+                expected.append(len(chars))
+            elif token != "" and token != "×":
+                chars.append(chr(fixture_cp(token)))
+        result: list[int] = tigr_grapheme_boundaries("".join(chars))
+        assert len(result) == len(expected), "grapheme boundary count differs: " + line
+        for i in range(len(result)):
+            assert result[i] == expected[i], "grapheme boundary differs: " + line
+        cases += 1
+    assert cases > 700
+    assert len(tigr_grapheme_boundaries("")) == 1
+    print("Unicode 17 extended grapheme conformance rows " + str(cases))
 
 
 def canonical_labels(output: str, root: str) -> None:
@@ -374,6 +408,116 @@ def canonical_labels(output: str, root: str) -> None:
     print("identical canonical label rasters and advances " + str(checked) + " across 3 weights and 4 pixel sizes")
 
 
+def label_handle(root: str, locale: str, px: int) -> int:
+    family: int = tigr_ui_label_family(root, locale, 400, px)
+    assert family > 0, "cannot register label fonts for " + locale
+    return dui_font_family_handle(family, px)
+
+
+def without_break_spaces(text: str) -> str:
+    chars: list[str] = []
+    for ch in text:
+        if ord(ch) not in [32, 0x3000, 0x200B, 0x2060, 0xFEFF]:
+            chars.append(ch)
+    return "".join(chars)
+
+
+def label_layout_cases(root: str) -> None:
+    latin: int = label_handle(root, "en", 16)
+    thai: int = label_handle(root, "th", 16)
+    japanese: int = label_handle(root, "ja", 16)
+    korean: int = label_handle(root, "ko", 16)
+    nbsp: str = chr(0xA0)
+    narrow_nbsp: str = chr(0x202F)
+    joiner: str = chr(0x2060)
+    zws: str = chr(0x200B)
+    assert dui_text_width("A" + nbsp + "B", latin) == dui_text_width("A B", latin)
+    assert 0 < dui_text_width(narrow_nbsp, latin) and dui_text_width(narrow_nbsp, latin) < dui_text_width(" ", latin)
+    assert dui_text_width(chr(0x2007), latin) == dui_text_width("0", latin)
+    assert dui_text_width(joiner, latin) == 0 and dui_text_width(zws, latin) == 0
+    assert "\n".join(tigr_wrap_label("AA" + nbsp + "BB", latin, 1)) == "A\nA" + nbsp + "B\nB"
+    assert "\n".join(tigr_wrap_label("1" + narrow_nbsp + "2", latin, 1)) == "1" + narrow_nbsp + "2"
+    assert "\n".join(tigr_wrap_label("A" + joiner + "B", latin, 1)) == "AB"
+    assert "\n".join(tigr_wrap_label("AB" + zws + "AB", latin, dui_text_width("AB", latin))) == "AB\nAB"
+    assert "\n".join(tigr_wrap_label("one\r\n\r\ntwo" + chr(0x2028) + "end", latin, 100)) == "one\n\ntwo\nend"
+    assert tigr_wrap_label("ﾊﾟタ", japanese, 1)[0] == "ﾊﾟ"
+    assert tigr_wrap_label("｢ﾊﾟ｣", japanese, 1)[0] == "｢ﾊﾟ｣"
+    assert tigr_wrap_label("ปุ๋ย", thai, 1)[0] == "ปุ๋"
+    assert tigr_wrap_label("เริ่ม", thai, 1)[0] == "เริ่"
+    assert tigr_wrap_label("한글 설정, 저장합니다.", korean, dui_text_width("한글 설정, 저", korean))[0] == "한글 설정,"
+    assert tigr_wrap_label("A" + chr(0x0301) + "B", latin, 1)[0] == "Á"
+    assert tigr_ellipsize_label("AB" + nbsp + "12", latin, dui_text_width("A...", latin)) == "A..."
+    assert tigr_ellipsize_label("ﾊﾟタタタタ", japanese, dui_text_width("ﾊ...", japanese)) == "..."
+    assert tigr_ellipsize_label("WIDE", latin, 0) == ""
+    before: list[str] = dui_text_wrap("ﾊﾟタ", japanese, 1)
+    if before[0] == "ﾊ":
+        print("baseline splits halfwidth kana at 1 px; Tigr preserves ﾊﾟ")
+    print("verified NFC, CRLF, Thai vowel and tone groups, kana, NBSP, NNBSP, WJ, ZWSP and ellipsis")
+
+
+def label_layout(output: str, root: str) -> None:
+    label_layout_cases(root)
+    locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
+    texts: list[str] = [
+        "Save a copy of this file.",
+        "Đặt tên thư mục mới.",
+        "设置字体（简体），保存文件。",
+        "「設定」を保存、ﾊﾟｰﾃｨｰ。",
+        "한글 설정, 저장합니다.",
+        "เริ่มตั้งค่า ปุ๋ย น้ำ",
+        "Ajustar o tamanho da janela",
+        "¿Quieres guardar la aplicación?",
+    ]
+    checks: int = 0
+    overflows: int = 0
+    for i in range(len(locales)):
+        for px in [9, 12, 16, 20]:
+            font: int = label_handle(root, locales[i], px)
+            for width in [48, 73, 126]:
+                lines: list[str] = tigr_wrap_label(texts[i], font, width)
+                shortened: str = tigr_ellipsize_label(texts[i], font, width)
+                assert len(lines) > 0 and dui_text_width(shortened, font) <= width
+                assert without_break_spaces("".join(lines)) == without_break_spaces(tigr_display_text(texts[i]))
+                for line in lines:
+                    measured: int = dui_text_width(line, font)
+                    if measured > width:
+                        assert len(tigr_wrap_label(line, font, 1)) == 1, "unexpected overflow " + locales[i] + " " + line
+                        overflows += 1
+                    if locales[i] == "ja" or locales[i] == "zh":
+                        assert not (line[0] in "、。，。）」、ー" or line[len(line) - 1] in "「（"), "unexpected punctuation boundary " + line
+                    sample: Canvas = Canvas(max(width, measured) + 20, px * 3 + 4)
+                    dui_fonts_draw_text(sample.pix, sample.w, sample.h, 0, 0, sample.w, sample.h, 10, px // 2, line, font, INK)
+                    nonempty: bool = False
+                    for y in range(sample.h):
+                        for x in range(sample.w):
+                            if sample.pix[y * sample.w + x] != 0xFFFFFFFF:
+                                nonempty = True
+                                assert 0 < y and y + 1 < sample.h and 0 < x and x + 1 < sample.w, "ink reaches padded raster edge " + line
+                    assert nonempty
+                checks += 1
+
+    c: Canvas = Canvas(550, 680)
+    label: DuiFace = load(root + "/app/TigrUI-Regular.ttf")
+    c.text(label, 12, 21, "DaoMaiUI wrap", 14, INK)
+    c.text(label, 285, 21, "Tigr grapheme wrap", 14, INK)
+    c.vline(274)
+    for i in range(len(locales)):
+        font: int = label_handle(root, locales[i], 14)
+        y: int = 33 + i * 80
+        c.text(label, 12, y + 10, locales[i], 11, INK)
+        y += 12
+        baseline: list[str] = dui_text_wrap(texts[i], font, 104)
+        candidate: list[str] = tigr_wrap_label(texts[i], font, 104)
+        for j in range(len(baseline)):
+            dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 12, y + j * 17, baseline[j], font, INK)
+        for j in range(len(candidate)):
+            dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 285, y + j * 17, candidate[j], font, INK)
+    fs.create_dir_all(output)
+    c.save(output + "/label-layout.bmp")
+    print("verified " + str(checks) + " wrap/ellipsis cases with measured widths and padded render checks across eight languages")
+    print("indivisible groups wider than their boxes: " + str(overflows))
+
+
 def main() -> None:
     out: str = sys.argv[1]
     if out == "locales":
@@ -384,6 +528,12 @@ def main() -> None:
         return
     if out == "unicode-nfc":
         unicode_fixture(sys.argv[2])
+        return
+    if out == "unicode-graphemes":
+        grapheme_fixture(sys.argv[2])
+        return
+    if out == "label-layout":
+        label_layout(sys.argv[2], sys.argv[3])
         return
     if out == "canonical-labels":
         canonical_labels(sys.argv[2], sys.argv[3])

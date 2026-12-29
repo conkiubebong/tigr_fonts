@@ -227,6 +227,28 @@ Lệnh `readability.exe unicode-nfc <NormalizationTest.txt>` dùng bộ kiểm c
 cùng phiên bản. Lệnh `readability.exe canonical-labels <out_dir> fonts`
 so pixel và bề rộng của các nhãn tương đương qua DaoMaiUI.
 
+### Xuống dòng và rút gọn nhãn
+
+Truyền cùng font cho `tigr_wrap_label(text, font, max_px)` hoặc
+`tigr_ellipsize_label(text, font, max_px)` trong `src/label_layout.tg` và
+hàm vẽ. Hai hàm chuẩn hóa NFC và đo bằng bề rộng thực của DaoMaiUI.
+`max_px` là bề rộng khả dụng theo pixel vật lý.
+
+Xuống dòng ưu tiên khoảng trắng, dấu nối và ranh giới giữa chữ Hán hoặc kana.
+Khi phải chia từ dài, hàm giữ nguyên cụm Unicode, khoảng trắng không ngắt,
+kana halfwidth có dấu và cụm nguyên âm trước với phụ âm Thái. Dấu câu mở
+đi cùng phần sau, dấu câu đóng CJK và kana nhỏ đi cùng phần trước. Một nhóm
+bất khả phân có thể rộng hơn ô. Hàm rút gọn bỏ cả nhóm để dành chỗ cho dấu
+ba chấm. Cách ngắt tiếng Thái dựa trên cụm chữ và khoảng trắng.
+
+`readability.exe unicode-graphemes <GraphemeBreakTest.txt>` kiểm bảng phân
+cụm theo [UAX #29](https://www.unicode.org/reports/tr29/).
+`readability.exe label-layout <out_dir> fonts` kiểm xuống dòng và rút gọn
+trên tám ngôn ngữ, dùng quy tắc xuống dòng cho nhãn theo phạm vi ở trên.
+Bảng `src/grapheme_data.tg` có thể tạo lại bằng `tools/generate_graphemes.tg`
+từ ba tệp `GraphemeBreakProperty.txt`, `DerivedCoreProperties.txt` và
+`emoji-data.txt` của [Unicode 17.0.0](https://www.unicode.org/Public/17.0.0/ucd/).
+
 ## Build
 
 Windows, cần DaoMai (Tigr):

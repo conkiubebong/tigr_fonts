@@ -646,11 +646,23 @@ def add_ui_kerning(font: Font) -> None:
                         font.kern[key] = adjustment
 
 
+def add_label_spaces(font: Font, space: int, digit: int) -> None:
+    """Use the same whitespace advances in scalable and pixel-fitted faces."""
+    font.add(0x00A0, space, Outline())
+    font.add(0x2007, digit, Outline())
+    font.add(0x200B, 0, Outline())
+    font.add(0x202F, (space * 2 + 1) // 3, Outline())
+    font.add(0x2060, 0, Outline())
+
+
 def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, weight_class: int) -> None:
     st: Style = Style(base_weight, 100, 0, CAP_ROUND)
     st.fitted = True
     st.ui_weight = weight_class
     scalable: Font = make(family, st, weight_class)
+    space: int = scalable.advances[scalable.cps.index(32)]
+    digit: int = scalable.advances[scalable.cps.index(48)]
+    add_label_spaces(scalable, space, digit)
     add_ui_kerning(scalable)
     emit(scalable, "fonts\\app\\TigrUI-" + face + ".ttf")
     for px in range(9, 33):
@@ -658,6 +670,7 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
         hint.px = px
         hinted: Font = make("Tigr UI " + face + " " + str(px), hint, weight_class)
         fit_ui_variant(hinted, scalable, hint)
+        add_label_spaces(hinted, space, digit)
         add_ui_kerning(hinted)
         emit(hinted, "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
 
