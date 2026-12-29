@@ -55,11 +55,18 @@ def small_faces(output: str, before: str, after: str) -> None:
     sample: str = "Đã xác định một giới hạn bộ nhớ trong DaoMai v0.2.28."
     baseline_icons: DuiFace = load(before + "/TigrApp-Icons.ttf")
     names: str = fs.read_text(before + "/TigrApp-Icons.txt")
-    assert fs.read_text(after + "/TigrApp-Icons.txt") == names
+    candidate_names: str = fs.read_text(after + "/TigrApp-Icons.txt")
+    assert candidate_names.startswith(names)
     icon_codes: list[int] = []
     for line in names.split("\n"):
         if line != "":
             icon_codes.append(int(line[0:line.find(" ")]))
+    new_codes: list[int] = []
+    for line in candidate_names[len(names):len(candidate_names)].split("\n"):
+        if line != "":
+            cp: int = int(line[0:line.find(" ")])
+            assert cp not in icon_codes and cp not in new_codes
+            new_codes.append(cp)
     icons: str = "".join([chr(cp) for cp in [57456, 57420, 57665, 57632, 57778, 57448, 57688, 57685, 57625, 57564]])
     preview_sizes: list[int] = [10, 12, 14, 16, 18, 20]
     height: int = 34
@@ -87,6 +94,11 @@ def small_faces(output: str, before: str, after: str) -> None:
                     new_glyph: int = dui_ttf_glyph_index(new.font, cp)
                     assert old_glyph > 0 and new_glyph > 0
                     assert dui_ttf_advance(new.font, new_glyph) == dui_ttf_advance(old.font, old_glyph)
+                for cp in new_codes:
+                    gid: int = dui_ttf_glyph_index(new.font, cp)
+                    assert gid > 0 and dui_ttf_advance(new.font, gid) == 1000
+                    coverage: list[int] = ink(new, chr(cp), px)
+                    assert coverage[1] > 0
             for ch in text:
                 assert dui_ttf_glyph_index(new.font, ord(ch)) > 0
             old_ink: list[int] = ink(old, text, px)
@@ -99,6 +111,46 @@ def small_faces(output: str, before: str, after: str) -> None:
     c.vline(519)
     fs.create_dir_all(output)
     c.save(output + "/small-faces.bmp")
+
+
+def locale_faces(output: str, root: str) -> None:
+    samples: list[str] = [
+        "English · Settings, file 01: Il1 O0 rn m",
+        "Tiếng Việt · Đường dẫn, ứng dụng, Nguyễn",
+        "中文 · 设置与字体（简体），保存文件。",
+        "日本語 · 設定を保存：がっこう、パーティー、ﾊﾟ",
+        "한국어 · 글꼴 설정, 괜찮습니다.",
+        "ไทย · ตั้งค่า ปี่ ปุ๋ย น้ำ ญู ฐุ",
+        "Português · Configuração, ação, informações, pôr",
+        "Español · ¿Señor? ¡Sí! Pingüino, niño",
+    ]
+    zh: DuiFace = load(root + "/cjk/TigrCJK-SC.ttf")
+    ja: DuiFace = load(root + "/cjk/TigrCJK-JP.ttf")
+    c: Canvas = Canvas(960, 432)
+    for column in range(2):
+        weight: str = "Regular" if column == 0 else "Bold"
+        ui: DuiFace = load(root + "/app/TigrUI-" + weight + ".ttf")
+        thai: DuiFace = load(root + "/thai/TigrThai-" + weight + ".ttf")
+        for i in range(len(samples)):
+            faces: list[DuiFace] = [ui]
+            if i == 2:
+                faces.append(zh)
+            elif i == 3:
+                faces.append(ja)
+            elif i == 5:
+                faces.append(thai)
+            for ch in samples[i]:
+                found: bool = False
+                for face in faces:
+                    if dui_ttf_glyph_index(face.font, ord(ch)) > 0:
+                        found = True
+                assert found, "missing glyph " + ch + " in " + samples[i]
+            for j in range(3):
+                c.mixed(faces, 8 + column * 480, 15 + i * 53 + j * 16, samples[i], 10 + j * 2, INK)
+    c.vline(479)
+    fs.create_dir_all(output)
+    c.save(output + "/locales.bmp")
+    print("rendered eight locale samples at 10, 12 and 14 px in both weights")
 
 
 def draw(c: Canvas, x: int, y: int, s: str, face: int, px: int, color: int) -> int:
@@ -138,6 +190,9 @@ def sheet(path: str, texts: list[str], faces: list[int], sizes: list[int], color
 
 def main() -> None:
     out: str = sys.argv[1]
+    if out == "locales":
+        locale_faces(sys.argv[2], sys.argv[3])
+        return
     if len(sys.argv) == 4:
         small_faces(out, sys.argv[2], sys.argv[3])
         return

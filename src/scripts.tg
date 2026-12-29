@@ -30,6 +30,8 @@ PUNCT: list[str] = [
 
 DOT_ART: str = "80,6 85,15;90,3 95,12"
 RING_ART: str = "c:87,10,6.5"
+# Unicode width equivalents of U+FF61..U+FF9D, in order.
+HALFWIDTH: str = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン"
 
 
 def put(f: Font, cp: int, advance: int, o: Outline) -> None:
@@ -94,3 +96,22 @@ def punctuation(f: Font, weight: int) -> None:
             o: Outline = Outline()
             o.part(gid, (1000 - f.advances[gid]) // 2, 0, f.glyphs[gid])
             f.add(code, 1000, o)
+    for i in range(len(HALFWIDTH)):
+        cp: int = ord(HALFWIDTH[i])
+        if cp in f.cps:
+            source: Outline = f.glyphs[f.cps.index(cp)]
+            narrow: Outline = Outline()
+            for x in source.xs:
+                narrow.xs.append(x // 2)
+            narrow.ys.extend(source.ys)
+            narrow.ends.extend(source.ends)
+            narrow.on.extend(source.on)
+            put(f, 65377 + i, 500, narrow)
+    for i in range(2):
+        art: str = DOT_ART if i == 0 else RING_ART
+        wide_mark: Outline = Outline()
+        paint_map(wide_mark, art, weight, -340.0, 10.0, 830.0, -10.0)
+        put(f, 12443 + i, 1000, wide_mark)
+        narrow_mark: Outline = Outline()
+        paint_map(narrow_mark, art, weight, -172.0, 5.0, 830.0, -10.0)
+        put(f, 65438 + i, 500, narrow_mark)

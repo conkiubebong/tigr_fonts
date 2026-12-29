@@ -1,6 +1,8 @@
 """How close the new faces render to the old ones, on the applications' own renderer.
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
+    score.exe roles <system_font_dir> <generated_fonts_app_dir>
+    score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
 
 Each glyph is drawn by both faces from the same pen position and baseline. The score is
 1 - sum|a-b| / sum max(a,b) over ink coverage, so blank paper adds nothing."""
@@ -10,6 +12,7 @@ import tigrfs_windows as fs
 from canvas import Canvas, load
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 
 
 def number(s: str) -> int:
@@ -20,8 +23,7 @@ def number(s: str) -> int:
 
 
 def coverage(face: DuiFace, ch: str, px: int) -> list[int]:
-    side: int = px * 3
-    c: Canvas = Canvas(side, side)
+    c: Canvas = Canvas(px * (len(ch) + 2), px * 3)
     c.text(face, px // 2, px * 2, ch, px)
     out: list[int] = [255 - (v & 255) for v in c.pix]
     return out
@@ -50,7 +52,96 @@ def box(face: DuiFace, ch: str) -> str:
     return str((x0 - 48) * 10 // 4) + "," + str((y0 - 96) * 10 // 4) + "," + str((x1 - 48) * 10 // 4) + "," + str((y1 - 96) * 10 // 4)
 
 
+def score_role(label: str, reference: DuiFace, app: str, face: str, glyphs: str, line: str) -> None:
+    mean_glyphs: float = 0.0
+    mean_line: float = 0.0
+    for px in range(9, 21):
+        path: str = app + "/" + face + ".ttf"
+        if face == "TigrUI-Regular" or face == "TigrUI-Bold":
+            path = app + "/hint/" + face + "-" + str(px) + ".ttf"
+        candidate: DuiFace = load(path)
+        diff: int = 0
+        union: int = 0
+        for ch in glyphs:
+            a: list[int] = coverage(reference, ch, px)
+            b: list[int] = coverage(candidate, ch, px)
+            for i in range(len(a)):
+                diff += abs(a[i] - b[i])
+                union += max(a[i], b[i])
+        glyph_score: float = 1.0 - float(diff) / float(union)
+        a_line: list[int] = coverage(reference, line, px)
+        b_line: list[int] = coverage(candidate, line, px)
+        line_diff: int = 0
+        line_union: int = 0
+        for i in range(len(a_line)):
+            line_diff += abs(a_line[i] - b_line[i])
+            line_union += max(a_line[i], b_line[i])
+        line_score: float = 1.0 - float(line_diff) / float(line_union)
+        mean_glyphs += glyph_score
+        mean_line += line_score
+        old_width: int = dui_glyph_measure_text_fx(reference, line, px)
+        new_width: int = dui_glyph_measure_text_fx(candidate, line, px)
+        print(label + " " + str(px) + "px glyph " + pct(glyph_score) + " line " + pct(line_score) +
+              " advance(new/ref) " + pct(float(new_width) / float(old_width)))
+    print(label + " mean glyph " + pct(mean_glyphs / 12.0) + " mean line " + pct(mean_line / 12.0))
+
+
+def roles(system: str, app: str) -> None:
+    glyphs: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzĐđĂăƠơƯưấễộữệãñüç0123456789"
+    regular: str = "segoeui.ttf" if fs.exists(system + "/segoeui.ttf") else "arial.ttf"
+    score_role("regular/" + regular, load(system + "/" + regular), app, "TigrUI-Regular", glyphs, "Đường dẫn · Configuração · Inicio 123")
+    score_role("semibold/seguisb.ttf", load(system + "/seguisb.ttf"), app, "TigrUI-Bold", glyphs, "Thiết bị · Configuración · Edit 123")
+    score_role("bold/segoeuib.ttf", load(system + "/segoeuib.ttf"), app, "TigrUI-Bold", glyphs, "Tiếng Việt · Español · Settings 123")
+    numeric: str = "0123456789.,:+-%"
+    digits: DuiFace = load(system + "/bahnschrift.ttf")
+    console: DuiFace = load(system + "/consola.ttf")
+    for ch in numeric + " ":
+        gid: int = dui_ttf_glyph_index(digits.font, ord(ch))
+        print("Bahnschrift advance " + ch + " " + str(dui_ttf_advance(digits.font, gid)) + "/" + str(digits.font.units_per_em))
+    print("Consolas cell " + str(dui_ttf_advance(console.font, dui_ttf_glyph_index(console.font, 48))) + "/" + str(console.font.units_per_em))
+    number_face: str = "TigrDigits-Regular" if fs.exists(app + "/TigrDigits-Regular.ttf") else "TigrUI-Regular"
+    score_role("digits/bahnschrift.ttf", digits, app, number_face, numeric, "09:48 +12,34% -567.80")
+    score_role("console/consola.ttf", console, app, "TigrMono-Regular", glyphs + "[]():=-_",
+               "[INFO] id=01 task_ok := 37")
+
+
+def app_icons(reference: DuiFace, app: str) -> None:
+    cps: list[int] = []
+    for entry in fs.read_text(app + "/TigrApp-Icons.txt").split("\n"):
+        if entry != "":
+            cp: int = number(entry[0:entry.find(" ")])
+            # Tigr-only code points start at U+F000 in the app font.
+            if cp >= 61440:
+                continue
+            assert cp not in cps
+            assert dui_ttf_glyph_index(reference.font, cp) > 0, "Lucide mapping absent: " + entry
+            cps.append(cp)
+    total: float = 0.0
+    print("compatible code points " + str(len(cps)))
+    for px in range(9, 21):
+        candidate: DuiFace = load(app + "/hint/TigrApp-Icons-" + str(px) + ".ttf")
+        diff: int = 0
+        union: int = 0
+        for cp in cps:
+            assert dui_ttf_glyph_index(candidate.font, cp) > 0, "Tigr icon absent: " + str(cp)
+            a: list[int] = coverage(reference, chr(cp), px)
+            b: list[int] = coverage(candidate, chr(cp), px)
+            for i in range(len(a)):
+                diff += abs(a[i] - b[i])
+                union += max(a[i], b[i])
+        score: float = 1.0 - float(diff) / float(union)
+        total += score
+        print(str(px) + "px Lucide shape " + pct(score))
+    print("Lucide mean shape " + pct(total / 12.0))
+
+
 def main() -> None:
+    if sys.argv[1] == "roles":
+        roles(sys.argv[2], sys.argv[3])
+        return
+    if sys.argv[1] == "app-icons":
+        app_icons(load(sys.argv[2]), sys.argv[3])
+        return
     old: DuiFace = load(sys.argv[1])
     new: DuiFace = load(sys.argv[2])
     chars: list[str] = []

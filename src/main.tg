@@ -370,32 +370,48 @@ def all_icons() -> list[str]:
     return out
 
 
-def make_mono(family: str, st: Style, weight_class: int) -> Font:
-    """The interface face with one advance for every glyph: wide ones are narrowed, all are centred."""
-    f: Font = make(family, st, weight_class)
-    cell: int = 600
+def centre_in_cell(o: Outline, cell: int) -> None:
+    if len(o.xs) == 0:
+        return
     ink: int = cell - 60
+    x0: int = min(o.xs)
+    wide: int = max(o.xs) - x0
+    left: int = (cell - min(wide, ink)) // 2
+    for k in range(len(o.xs)):
+        offset: int = o.xs[k] - x0
+        if wide > ink:
+            offset = offset * ink // wide
+        o.xs[k] = left + offset
+
+
+def make_mono(family: str, st: Style, weight_class: int) -> Font:
+    """The interface face with Consolas-compatible cell width (1126/2048 em)."""
+    f: Font = make(family, st, weight_class)
+    cell: int = 550
     i: int = 0
     while i < len(f.glyphs):
-        o: Outline = f.glyphs[i]
-        if len(o.xs) > 0 and f.cps[i] < 57344:
-            x0: int = o.xs[0]
-            x1: int = o.xs[0]
-            for x in o.xs:
-                x0 = min(x0, x)
-                x1 = max(x1, x)
-            wide: int = x1 - x0
-            new: int = min(wide, ink)
-            left: int = (cell - new) // 2
-            k: int = 0
-            while k < len(o.xs):
-                if wide > ink:
-                    o.xs[k] = left + (o.xs[k] - x0) * ink // wide
-                else:
-                    o.xs[k] = left + o.xs[k] - x0
-                k += 1
+        if f.cps[i] < 57344:
+            centre_in_cell(f.glyphs[i], cell)
         f.advances[i] = cell
         i += 1
+    return f
+
+
+def make_digits() -> Font:
+    """Original Tigr outlines with proportional advances of default Bahnschrift."""
+    chars: str = "0123456789.,:+-%"
+    advances: list[int] = [552, 333, 517, 529, 569, 544, 513, 503, 563, 513, 227, 227, 227, 528, 479, 687]
+    f: Font = Font("Tigr Digits", 400, False)
+    f.ascent = 1079
+    f.descent = 251
+    f.add(0, 552, Outline())
+    f.add(32, 269, Outline())
+    st: Style = Style(79, 100, 0, CAP_ROUND)
+    for i in range(len(chars)):
+        o: Outline = Outline()
+        draw(o, skel_of(chars[i]), 0, 0, bearing(st), st)
+        centre_in_cell(o, advances[i])
+        f.add(ord(chars[i]), advances[i], o)
     return f
 
 
@@ -579,6 +595,7 @@ def main() -> None:
     emit(make("Tigr UI Bold", ui_b, 700), "fonts\\app\\TigrUI-Bold.ttf")
     mono: Style = Style(76, 92, 0, CAP_ROUND)
     emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
+    emit(make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
     for px in range(9, 33):
         for bold in [False, True]:
             face: str = "Regular"
