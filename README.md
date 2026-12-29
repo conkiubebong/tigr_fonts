@@ -225,6 +225,13 @@ hoặc Selawik. Phép đo Regular ở 9–12 px tính cả bước tăng độ p
 Font Segoe UI cài trên máy chỉ dùng để đo. Các tệp xuất ra giữ nguyên
 advance, baseline và kerning.
 
+Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
+Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
+Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang
+trắng kín tại ngưỡng phủ 50%. `score.exe verify-stroke-fit <before_fonts_dir>
+<after_fonts_dir>` kiểm hộp điểm điều khiển và cấu trúc contour của các
+glyph đã hiệu chỉnh.
+
 `score.exe verify-optical-ui fonts` kiểm cmap, advance, kerning và việc chọn
 font. `score.exe corpus <system_font_dir> fonts/app independent optical`
 đo nhóm nhãn kiểm độc lập ở 9–20 px. Thêm `per-size` ở cuối lệnh để xem

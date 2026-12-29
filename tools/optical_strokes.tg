@@ -1,0 +1,73 @@
+"""Small signed stroke-weight changes within the original control-point bounds."""
+
+from stroke import Outline, sqrt_of
+
+
+def signed_area(outline: Outline, first: int, last: int) -> int:
+    """Twice the signed area of one contour's control polygon."""
+    area: int = 0
+    previous: int = last
+    for j in range(first, last + 1):
+        area += outline.xs[previous] * outline.ys[j] - outline.xs[j] * outline.ys[previous]
+        previous = j
+    return area
+
+
+def nearest_unit(value: float) -> int:
+    if value < 0.0:
+        return -int(-value + 0.5)
+    return int(value + 0.5)
+
+
+def fit_stroke_weight(original: Outline, x_weight: int, y_weight: int) -> Outline:
+    """Move TrueType edges along the outward miter, then restore the original glyph bounds."""
+    if (x_weight == 0 and y_weight == 0) or len(original.xs) == 0:
+        return original
+    out: Outline = Outline()
+    out.ends.extend(original.ends)
+    out.on.extend(original.on)
+    first: int = 0
+    for last in original.ends:
+        previous: int = last
+        for i in range(first, last + 1):
+            following: int = first if i == last else i + 1
+            x: int = original.xs[i]
+            y: int = original.ys[i]
+            ax: int = x - original.xs[previous]
+            ay: int = y - original.ys[previous]
+            bx: int = original.xs[following] - x
+            by: int = original.ys[following] - y
+            a: float = sqrt_of(float(ax * ax + ay * ay))
+            b: float = sqrt_of(float(bx * bx + by * by))
+            if a < 1.0 or b < 1.0:
+                return original
+            # TrueType keeps ink to the right of both outside and inside contours.
+            dot: float = float(ax * bx + ay * by) / (a * b)
+            miter: float = max(0.5, 1.0 + dot)
+            nx: float = (-float(ay) / a - float(by) / b) / miter
+            ny: float = (float(ax) / a + float(bx) / b) / miter
+            out.xs.append(x + nearest_unit(nx * float(x_weight)))
+            out.ys.append(y + nearest_unit(ny * float(y_weight)))
+            previous = i
+        first = last + 1
+    x0: int = min(original.xs)
+    y0: int = min(original.ys)
+    w0: int = max(original.xs) - x0
+    h0: int = max(original.ys) - y0
+    x1: int = min(out.xs)
+    y1: int = min(out.ys)
+    w1: int = max(out.xs) - x1
+    h1: int = max(out.ys) - y1
+    if w0 == 0 or h0 == 0 or w1 <= 0 or h1 <= 0:
+        return original
+    for i in range(len(out.xs)):
+        out.xs[i] = x0 + ((out.xs[i] - x1) * w0 + w1 // 2) // w1
+        out.ys[i] = y0 + ((out.ys[i] - y1) * h0 + h1 // 2) // h1
+    first = 0
+    for last in original.ends:
+        a0: int = signed_area(original, first, last)
+        a1: int = signed_area(out, first, last)
+        if (a0 < 0) != (a1 < 0) or abs(a1) * 4 < abs(a0) or a1 == 0:
+            return original
+        first = last + 1
+    return out

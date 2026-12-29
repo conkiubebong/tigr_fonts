@@ -11,6 +11,8 @@ from stroke import Outline
 from ttf import Font, UNITS, build
 from ui_optical_metrics import REGULAR_OPTICAL, SEMIBOLD_OPTICAL, SEMIBOLD_OPTICAL_BY_SIZE, BOLD_OPTICAL
 from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
+from optical_strokes import fit_stroke_weight
+from optical_stroke_metrics import WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from vietnamese_optical import VietnameseParts, fit_vietnamese
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
@@ -62,7 +64,7 @@ def fit_outline(source: TtfFont, gid: int, metric: list[int]) -> Outline:
     return out
 
 
-def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]]) -> None:
+def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
     name: str = ROLES[role]
     tail: str = name + "-" + str(px) + ".ttf"
     fitted: TtfFont = dui_ttf_load(fs.read_file(app + "/hint/TigrUI-" + tail))
@@ -77,6 +79,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
     marks: dict[int, list[int]] = {}
     for row in mark_rows:
         marks[row[0]] = row
+    weights: dict[int, list[int]] = {}
+    for row in stroke_rows:
+        weights[row[0]] = row
 
     # The original full TigrUI still serves kana, Hangul and other high code
     # points as the family fallback. This face contains text through U+2FFF.
@@ -89,17 +94,17 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         if cp in marks:
             mark_row: list[int] = marks[cp]
             parts: VietnameseParts = VietnameseParts(fitted, cp, mark_row[1])
-            outline: Outline = fit_vietnamese(parts, mark_row[2:])
-            assert len(outline.xs) > 0, "invalid Vietnamese calibration " + chr(cp) + " at " + str(px) + " px"
-            font.add(cp, advance, outline)
+            shape: Outline = fit_vietnamese(parts, mark_row[2:])
+            assert len(shape.xs) > 0, "invalid Vietnamese calibration " + chr(cp) + " at " + str(px) + " px"
         elif cp in metrics:
             row: list[int] = metrics[cp]
-            if row[1] == 2:
-                font.add(cp, advance, fit_outline(selawik, dui_ttf_glyph_index(selawik, cp), row))
-            else:
-                font.add(cp, advance, fit_outline(base, gid, row))
+            shape = fit_outline(selawik, dui_ttf_glyph_index(selawik, cp), row) if row[1] == 2 else fit_outline(base, gid, row)
         else:
-            font.add(cp, advance, original_outline(base, fitted, cp, gid))
+            shape = original_outline(base, fitted, cp, gid)
+        if cp in weights:
+            adjustment: list[int] = weights[cp]
+            shape = fit_stroke_weight(shape, adjustment[1], adjustment[2])
+        font.add(cp, advance, shape)
     for i in range(base.kern_count):
         entry: int = base.kern_pairs + i * 6
         left: int = _dui_ttf_u16(base, entry)
@@ -126,6 +131,7 @@ def main() -> None:
     rows: list[list[int]] = REGULAR_OPTICAL if role == 0 else (SEMIBOLD_OPTICAL if role == 1 else BOLD_OPTICAL)
     by_size: list[list[list[int]]] = REGULAR_OPTICAL_BY_SIZE if role == 0 else (SEMIBOLD_OPTICAL_BY_SIZE if role == 1 else BOLD_OPTICAL_BY_SIZE)
     vietnamese: list[list[list[int]]] = VIETNAMESE_REGULAR if role == 0 else (VIETNAMESE_SEMIBOLD if role == 1 else VIETNAMESE_BOLD)
+    optical_weight: list[list[list[int]]] = WEIGHT_REGULAR if role == 0 else (WEIGHT_SEMIBOLD if role == 1 else [])
     assert len(by_size) == 12 and len(vietnamese) == 12, "expected calibration for every size from 9 to 20 px"
     for px in range(9, 21):
         metrics: dict[int, list[int]] = {}
@@ -133,7 +139,8 @@ def main() -> None:
             metrics[row[0]] = row
         for row in by_size[px - 9]:
             metrics[row[0]] = row
-        emit_size(app, role, px, base, source, metrics, vietnamese[px - 9])
+        strokes: list[list[int]] = optical_weight[px - 9] if len(optical_weight) > 0 else []
+        emit_size(app, role, px, base, source, metrics, vietnamese[px - 9], strokes)
     fs.write_file(app + "/OFL-Selawik.txt", license_text)
     print(ROLES[role] + " compatible sizes 9–20 px, shared calibration for " + str(len(rows)) + " glyphs")
 

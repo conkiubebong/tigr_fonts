@@ -5,6 +5,7 @@
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese] [compatible-bold|optical] [per-size]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
+    score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -27,6 +28,7 @@ from daomaiui.text.true_type_load import _dui_ttf_u16
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern, dui_ttf_text_advance
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
+from optical_stroke_metrics import WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from vietnamese_optical import VietnameseParts
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
@@ -422,6 +424,31 @@ def verify_optical_ui(root: str) -> None:
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
 
 
+def verify_stroke_fit(before: str, after: str) -> None:
+    """Check matching control bounds and contour structure in a before/after optical bundle."""
+    checked: int = 0
+    for weight in ["Regular", "Semibold"]:
+        sizes: list[list[list[int]]] = WEIGHT_REGULAR if weight == "Regular" else WEIGHT_SEMIBOLD
+        for px in range(9, 21):
+            tail: str = "/app/hint/TigrUI-Compatible-" + weight + "-" + str(px) + ".ttf"
+            original: TtfFont = load(before + tail).font
+            fitted: TtfFont = load(after + tail).font
+            for row in sizes[px - 9]:
+                cp: int = row[0]
+                old: TtfOutline = TtfOutline()
+                new: TtfOutline = TtfOutline()
+                go: int = dui_ttf_glyph_index(original, cp)
+                gn: int = dui_ttf_glyph_index(fitted, cp)
+                assert go > 0 and gn > 0
+                assert dui_ttf_outline(original, go, old) and dui_ttf_outline(fitted, gn, new)
+                assert old.ends == new.ends and old.on == new.on, "stroke contour changed: " + chr(cp)
+                assert min(old.xs) == min(new.xs) and max(old.xs) == max(new.xs), "stroke x bounds changed: " + chr(cp)
+                assert min(old.ys) == min(new.ys) and max(old.ys) == max(new.ys), "stroke y bounds changed: " + chr(cp)
+                assert old.xs != new.xs or old.ys != new.ys, "stroke calibration was not applied: " + chr(cp)
+                checked += 1
+    print(str(checked) + " stroke fittings preserve bounds and contour topology")
+
+
 def check_role_map(original: TtfFont, fitted: TtfFont, reference: TtfFont, mono: bool) -> None:
     assert fitted.err == 0 and reference.err == 0 and original.err == 0
     assert fitted.units_per_em == 2048 and fitted.units_per_em == reference.units_per_em
@@ -655,6 +682,9 @@ def main() -> None:
         return
     if args[1] == "verify-optical-ui":
         verify_optical_ui(args[2])
+        return
+    if args[1] == "verify-stroke-fit":
+        verify_stroke_fit(args[2], args[3])
         return
     if args[1] == "numeric-console":
         numeric_console(args[2], args[3], args[4] if len(args) > 4 else "", len(args) > 5 and args[5] == "optical")
