@@ -393,6 +393,35 @@ daomai run --native --mem-stats --features font-existing-output "${paths[@]}" \
     tools/readability.tg -- cjk-coverage release-check/preview release-check/fonts data
 ```
 
+### Kiểm gói font trên Android
+
+Với DaoMai 0.2.63 và DaoMaiUI 0.4.12, build `tools/score.tg` và
+`tools/readability.tg` với `--target android-arm64` hoặc `android-armv7`.
+Truyền cùng các đường dẫn module như ở phần Linux và bật
+`--features font-existing-output` cho `readability`. Bảng NFC được khởi tạo
+theo từng nhóm tối đa 128 dòng để bộ biên dịch ARM64 xử lý được toàn bộ dữ liệu.
+
+Trong thư mục làm việc ghi được trên thiết bị, giải nén gói và kiểm
+`SHA256SUMS`. Tạo thư mục `preview` trước khi chạy. Dùng tệp Lucide đã ghim
+trong phần tương thích ở trên và chép hai danh sách CJK từ `data/` vào
+`data/` trên thiết bị.
+
+```sh
+./score verify-optical-ui fonts
+./score verify-role-pixels fonts
+./score compatible-icons lucide.ttf fonts/app
+./readability locales preview fonts optical
+./readability canonical-labels preview fonts
+./readability label-layout preview fonts
+./readability cjk-coverage preview fonts data
+./readability icon-compat preview lucide.ttf fonts/app
+sha256sum preview/*.bmp
+```
+
+Đối chiếu SHA-256 của ảnh với lần dựng từ cùng gói trên máy đối chứng.
+`locales` dùng bộ vẽ CPU của DaoMaiUI để kiểm tám ngôn ngữ ở DPI 100%,
+125%, 150% và 200%.
+
 Các bản chữ nhỏ dùng cùng hình thân chữ và bề rộng với bản scalable TigrUI.
 Chúng căn đường cơ sở, x-height và cap height vào hàng pixel của cỡ danh định.
 Advance của các glyph UI trong vùng đến U+1FFF có thể kiểm lại bằng

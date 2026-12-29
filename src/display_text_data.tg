@@ -130,6 +130,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     345, 114, 780,
     346, 83, 769,
     347, 115, 769,
+]
+DECOMPOSITION.extend([
     348, 83, 770,
     349, 115, 770,
     350, 83, 807,
@@ -258,6 +260,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     833, 769, -1,
     835, 787, -1,
     836, 776, 769,
+])
+DECOMPOSITION.extend([
     884, 697, -1,
     894, 59, -1,
     901, 168, 769,
@@ -386,6 +390,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     3404, 3398, 3415,
     3546, 3545, 3530,
     3548, 3545, 3535,
+])
+DECOMPOSITION.extend([
     3549, 3548, 3530,
     3550, 3545, 3551,
     3907, 3906, 4023,
@@ -514,6 +520,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     7774, 82, 817,
     7775, 114, 817,
     7776, 83, 775,
+])
+DECOMPOSITION.extend([
     7777, 115, 775,
     7778, 83, 803,
     7779, 115, 803,
@@ -642,6 +650,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     7907, 417, 803,
     7908, 85, 803,
     7909, 117, 803,
+])
+DECOMPOSITION.extend([
     7910, 85, 777,
     7911, 117, 777,
     7912, 431, 769,
@@ -770,6 +780,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     8053, 942, -1,
     8054, 953, 768,
     8055, 943, -1,
+])
+DECOMPOSITION.extend([
     8056, 959, 768,
     8057, 972, -1,
     8058, 965, 768,
@@ -898,6 +910,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     8491, 197, -1,
     8602, 8592, 824,
     8603, 8594, 824,
+])
+DECOMPOSITION.extend([
     8622, 8596, 824,
     8653, 8656, 824,
     8654, 8660, 824,
@@ -1026,6 +1040,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     63766, 28889, -1,
     63767, 29662, -1,
     63768, 33853, -1,
+])
+DECOMPOSITION.extend([
     63769, 37226, -1,
     63770, 39409, -1,
     63771, 20098, -1,
@@ -1154,6 +1170,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     63894, 32244, -1,
     63895, 32879, -1,
     63896, 36646, -1,
+])
+DECOMPOSITION.extend([
     63897, 34030, -1,
     63898, 36899, -1,
     63899, 37706, -1,
@@ -1282,6 +1300,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     64027, 31119, -1,
     64028, 38742, -1,
     64029, 31934, -1,
+])
+DECOMPOSITION.extend([
     64030, 32701, -1,
     64032, 34322, -1,
     64034, 35576, -1,
@@ -1410,6 +1430,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     64164, 30237, -1,
     64165, 30239, -1,
     64166, 30410, -1,
+])
+DECOMPOSITION.extend([
     64167, 30427, -1,
     64168, 30452, -1,
     64169, 30538, -1,
@@ -1538,6 +1560,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     119227, 119225, 119141,
     119228, 119226, 119141,
     119229, 119227, 119150,
+])
+DECOMPOSITION.extend([
     119230, 119228, 119150,
     119231, 119227, 119151,
     119232, 119228, 119151,
@@ -1666,6 +1690,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     194682, 23693, -1,
     194683, 138724, -1,
     194684, 23875, -1,
+])
+DECOMPOSITION.extend([
     194685, 138726, -1,
     194686, 23918, -1,
     194687, 23915, -1,
@@ -1794,6 +1820,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     194810, 27726, -1,
     194811, 146620, -1,
     194812, 27839, -1,
+])
+DECOMPOSITION.extend([
     194813, 27853, -1,
     194814, 27751, -1,
     194815, 27926, -1,
@@ -1922,6 +1950,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     194938, 32773, -1,
     194939, 156890, -1,
     194940, 156963, -1,
+])
+DECOMPOSITION.extend([
     194941, 32864, -1,
     194942, 157096, -1,
     194943, 32880, -1,
@@ -2050,6 +2080,8 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     195066, 38880, -1,
     195067, 168970, -1,
     195068, 19122, -1,
+])
+DECOMPOSITION.extend([
     195069, 169110, -1,
     195070, 38923, -1,
     195071, 38923, -1,
@@ -2083,7 +2115,7 @@ DECOMPOSITION: list[int] = [  # code point, first, second or -1
     195099, 40726, -1,
     195100, 40763, -1,
     195101, 173568, -1,
-]
+])
 
 CCC: list[int] = [  # code point, canonical combining class
     768, 230,
@@ -2214,6 +2246,8 @@ CCC: list[int] = [  # code point, canonical combining class
     1434, 222,
     1435, 220,
     1436, 230,
+]
+CCC.extend([
     1437, 230,
     1438, 230,
     1439, 230,
@@ -2342,6 +2376,8 @@ CCC: list[int] = [  # code point, canonical combining class
     2033, 230,
     2034, 220,
     2035, 230,
+])
+CCC.extend([
     2045, 220,
     2070, 230,
     2071, 230,
@@ -2470,6 +2506,8 @@ CCC: list[int] = [  # code point, canonical combining class
     3786, 122,
     3787, 122,
     3864, 220,
+])
+CCC.extend([
     3865, 220,
     3893, 220,
     3895, 220,
@@ -2598,6 +2636,8 @@ CCC: list[int] = [  # code point, canonical combining class
     7382, 220,
     7383, 220,
     7384, 220,
+])
+CCC.extend([
     7385, 220,
     7386, 230,
     7387, 230,
@@ -2726,6 +2766,8 @@ CCC: list[int] = [  # code point, canonical combining class
     11756, 230,
     11757, 230,
     11758, 230,
+])
+CCC.extend([
     11759, 230,
     11760, 230,
     11761, 230,
@@ -2854,6 +2896,8 @@ CCC: list[int] = [  # code point, canonical combining class
     69375, 220,
     69446, 220,
     69447, 220,
+])
+CCC.extend([
     69448, 230,
     69449, 230,
     69450, 230,
@@ -2982,6 +3026,8 @@ CCC: list[int] = [  # code point, canonical combining class
     122881, 230,
     122882, 230,
     122883, 230,
+])
+CCC.extend([
     122884, 230,
     122885, 230,
     122886, 230,
@@ -3054,7 +3100,7 @@ CCC: list[int] = [  # code point, canonical combining class
     125256, 230,
     125257, 230,
     125258, 7,
-]
+])
 
 COMPOSITION: list[int] = [  # left, right, composite
     60, 824, 8814,
@@ -3185,6 +3231,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     82, 783, 528,
     82, 785, 530,
     82, 803, 7770,
+]
+COMPOSITION.extend([
     82, 807, 342,
     82, 817, 7774,
     83, 769, 346,
@@ -3313,6 +3361,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     105, 770, 238,
     105, 771, 297,
     105, 772, 299,
+])
+COMPOSITION.extend([
     105, 774, 301,
     105, 776, 239,
     105, 777, 7881,
@@ -3441,6 +3491,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     194, 769, 7844,
     194, 771, 7850,
     194, 777, 7848,
+])
+COMPOSITION.extend([
     196, 772, 478,
     197, 769, 506,
     198, 769, 508,
@@ -3569,6 +3621,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     921, 776, 938,
     921, 787, 7992,
     921, 788, 7993,
+])
+COMPOSITION.extend([
     927, 768, 8184,
     927, 769, 908,
     927, 787, 8008,
@@ -3697,6 +3751,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     1575, 1619, 1570,
     1575, 1620, 1571,
     1575, 1621, 1573,
+])
+COMPOSITION.extend([
     1608, 1620, 1572,
     1610, 1620, 1574,
     1729, 1620, 1730,
@@ -3825,6 +3881,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     7985, 834, 7991,
     7992, 768, 7994,
     7992, 769, 7996,
+])
+COMPOSITION.extend([
     7992, 834, 7998,
     7993, 768, 7995,
     7993, 769, 7997,
@@ -3953,6 +4011,8 @@ COMPOSITION: list[int] = [  # left, right, composite
     12408, 12442, 12410,
     12411, 12441, 12412,
     12411, 12442, 12413,
+])
+COMPOSITION.extend([
     12445, 12441, 12446,
     12454, 12441, 12532,
     12459, 12441, 12460,
@@ -4018,7 +4078,7 @@ COMPOSITION: list[int] = [  # left, right, composite
     93539, 93543, 93545,
     93543, 93543, 93544,
     93545, 93543, 93546,
-]
+])
 
 NFC_NON_YES: list[int] = [  # inclusive ranges, sorted by start
     768, 772,
