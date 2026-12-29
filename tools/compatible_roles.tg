@@ -9,7 +9,7 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
@@ -20,6 +20,7 @@ from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_horned_body
 ROLE_UPEM: int = 2048
 MONO_CELL: int = 1126
 DINISH_SHA256: str = "38f559a314c89acf900e390a57c653e079b9e50fb0b184aa819c478fd26652dc"
+NOTO_MONO_SHA256: str = "2cb2adb378a8f574213e23df697050b83c54c27df465a2015552740b2769a081"
 COUSINE_SHA256: str = "1da22250675fc4c42fcf3a9736c44bc0570516105331443b663fd5cfbd1412fe"
 
 
@@ -407,7 +408,7 @@ def refine_console_parts(font: Font, source: TtfFont, px: int, rows: list[list[i
         assert len(shape.xs) > 0, "invalid console contour fit: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[gid] = shape
 
-def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
+def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font: TtfFont, noto: TtfFont, with_noto: bool, path: str, by_size: list[list[list[int]]]) -> None:
     """Preserve the scalable face's glyph order and metrics at every fitted size."""
     assert len(by_size) == 12
     source: TtfFont = dui_ttf_load(data)
@@ -539,13 +540,23 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                 assert gid > 0 and font.cps[gid] == cp
                 font.glyphs[gid] = fit_role_alignment(font.glyphs[gid], [role] + row)
             refine_console_parts(font, source, px, CONSOLE_FINISH_FITS)
+            if with_noto:
+                for row in CONSOLE_NOTO_DONORS:
+                    if row[0] != px:
+                        continue
+                    cp: int = row[1]
+                    gid: int = dui_ttf_glyph_index(source, cp)
+                    assert gid > 0 and font.cps[gid] == cp
+                    assert row[2] >= 0 and row[4] <= font.advances[gid]
+                    assert row[3] >= -font.descent and row[5] <= font.ascent
+                    font.glyphs[gid] = fitted_glyph(noto, cp, [cp, font.advances[gid]] + row[2:])
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
 
 def main() -> None:
     args: list[str] = sys.argv
-    assert len(args) == 4, "usage: compatible_roles <digits|console> <open.ttf> <fonts/app>"
+    assert len(args) == 4 or len(args) == 5, "usage: compatible_roles <digits|console> <open.ttf> <fonts/app> [NotoSansMono.ttf]"
     role: str = args[1]
     assert role == "digits" or role == "console"
     mono: bool = role == "console"
@@ -554,6 +565,14 @@ def main() -> None:
     assert sha256_hex(input) == hash, "unexpected source font; use the pinned " + role + " font"
     open_font: TtfFont = dui_ttf_load(input)
     assert open_font.err == 0
+    noto: TtfFont = TtfFont()
+    with_noto: bool = len(args) == 5
+    if with_noto:
+        assert mono, "Noto Sans Mono is only used for console"
+        noto_bytes: list[int] = fs.read_file(args[4])
+        assert sha256_hex(noto_bytes) == NOTO_MONO_SHA256, "unexpected Noto Sans Mono input"
+        noto = dui_ttf_load(noto_bytes)
+        assert noto.err == 0
     app: str = args[3]
     prefix: str = "TigrMono" if mono else "TigrDigits"
     original: TtfFont = dui_ttf_load(fs.read_file(app + "/" + prefix + "-Regular.ttf"))
@@ -592,7 +611,13 @@ def main() -> None:
     fs.write_file(app + "/" + prefix + "-Compatible.ttf", data)
     fs.write_file(app + "/" + license_name, license_text)
     print(family + ": " + str(measured) + " measured glyph slots, " + str(len(font.cps) - 1) + " mapped code points")
-    write_pixel_roles(font, data, original, open_font, app + "/hint", MONO_BY_SIZE if mono else DIGITS_BY_SIZE)
+    if with_noto:
+        noto_license: list[int] = fs.read_file("data/OFL-NotoSansMono.txt")
+        assert len(noto_license) > 0
+        fs.write_file(app + "/OFL-NotoSansMono.txt", noto_license)
+        font.notice += " Copyright 2022 The Noto Project Authors; selected outlines adapted from Noto Sans Mono."
+        font.licence = "SIL Open Font License, Version 1.1 (OFL-Cousine.txt and OFL-NotoSansMono.txt)"
+    write_pixel_roles(font, data, original, open_font, noto, with_noto, app + "/hint", MONO_BY_SIZE if mono else DIGITS_BY_SIZE)
 
 
 main()

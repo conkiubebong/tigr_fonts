@@ -61,12 +61,6 @@ if ($DINishMedium) {
     & $daomai run --native @paths --path tools tools\compatible_roles.tg -- digits $DINishMedium fonts/app
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-if ($CousineRegular) {
-    & $daomai run --native @paths --path tools tools\compatible_roles.tg -- console $CousineRegular fonts/app
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-if (-not $AppOnly) { & "$PSScriptRoot\tools\preview.ps1" }
-
 function Get-VerifiedNotoFont([string]$Path, [string]$Uri, [string]$Sha256) {
     if ((Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Sha256) {
         return
@@ -92,6 +86,17 @@ function Get-VerifiedNotoFont([string]$Path, [string]$Uri, [string]$Sha256) {
         if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary }
     }
 }
+
+if ($CousineRegular) {
+    New-Item -ItemType Directory -Force $NotoCache | Out-Null
+    $monoRevision = 'd50d12f162efc7bde4ce60f64b03949c56c9f317'
+    $notoMono = Join-Path $NotoCache 'NotoSansMono-console.ttf'
+    $monoUri = "https://raw.githubusercontent.com/google/fonts/$monoRevision/ofl/notosansmono/NotoSansMono%5Bwdth%2Cwght%5D.ttf"
+    Get-VerifiedNotoFont $notoMono $monoUri '2CB2ADB378A8F574213E23DF697050B83C54C27DF465A2015552740B2769A081'
+    & $daomai run --native @paths --path tools tools\compatible_roles.tg -- console $CousineRegular fonts/app $notoMono
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if (-not $AppOnly) { & "$PSScriptRoot\tools\preview.ps1" }
 
 # Han outlines are derived from the pinned Noto Sans CJK Sans2.004 sources (SIL OFL 1.1).
 $cjkRevision = '523d033d6cb47f4a80c58a35753646f5c3608a78'

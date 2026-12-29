@@ -576,8 +576,10 @@ daomai install -y tigr_daomaiui
 ```
 
 Gói ứng dụng dùng lại tệp nguồn Noto trong `work/noto/`. Bản dựng kiểm tra SHA-256 của
-cả bốn tệp nguồn Trung, Nhật và Thái trước khi tạo font. Các URL tải trỏ tới commit
+các tệp nguồn Trung, Nhật, Thái và Noto Sans Mono trước khi tạo font. Các URL tải trỏ tới commit
 cố định của upstream.
+
+Các glyph console được chọn từ [Noto Sans Mono](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosansmono) giữ độ rộng ô Tigr và mang theo giấy phép SIL OFL 1.1 trong gói.
 
 Trên Linux hoặc macOS, chuẩn bị `tigr_fs` và `tigr_daomaiui` trong `modules/`
 rồi chạy từ thư mục mã nguồn. Với DaoMai 0.2.64, dùng Windows hoặc Linux x64

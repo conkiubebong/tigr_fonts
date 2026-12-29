@@ -18,7 +18,8 @@
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-role-ink <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-console-parts <baseline_fonts_dir> <fitted_fonts_dir> [alignment|finish]
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout] [optical]
+    score.exe verify-console-noto <baseline_fonts_dir> <fitted_fonts_dir> <system_font_dir>
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -50,7 +51,7 @@ from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIB
 from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_role_ink, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
@@ -1649,6 +1650,53 @@ def verify_console_parts(before: str, after: str, stage: str) -> None:
     else:
         print(str(parts) + " body or accent fits and " + str(donors) + " new donor outlines preserve advances and four-phase topology")
 
+def verify_console_noto(before: str, after: str, system: str) -> None:
+    """Check selected OFL glyph bounds and compare four horizontal raster phases."""
+    ref: DuiFace = load(system + "/consola.ttf")
+    count: int = 0
+    changed_topologies: int = 0
+    for px in range(9, 21):
+        path: str = "/app/hint/TigrMono-Compatible-" + str(px) + ".ttf"
+        previous: DuiFace = load(before + path)
+        candidate: DuiFace = load(after + path)
+        check_role_map(previous.font, candidate.font, previous.font, True)
+        target: list[int] = []
+        for row in CONSOLE_NOTO_DONORS:
+            if row[0] != px:
+                continue
+            cp: int = row[1]
+            gid: int = dui_ttf_glyph_index(candidate.font, cp)
+            assert gid > 0 and not (gid in target)
+            target.append(gid)
+            detail: str = chr(cp) + " at " + str(px) + " px"
+            shape: TtfOutline = TtfOutline()
+            assert dui_ttf_outline(candidate.font, gid, shape)
+            assert [min(shape.xs), min(shape.ys), max(shape.xs), max(shape.ys)] == row[2:], "Noto donor bounds differ: " + detail
+            for phase in range(4):
+                a: list[int] = phase_coverage(previous, chr(cp), px, phase, False)
+                b: list[int] = phase_coverage(candidate, chr(cp), px, phase, False)
+                gold: list[int] = phase_coverage(ref, chr(cp), px, phase, False)
+                assert sum(b) > 0, "Noto donor missing ink: " + detail
+                same_ink: bool = phase_regions(a, True) == phase_regions(b, True)
+                same_gaps: bool = phase_regions(a, False) == phase_regions(b, False)
+                if not (same_ink and same_gaps):
+                    assert phase_regions(b, True) == phase_regions(gold, True), "Noto donor regions differ: " + detail + ", phase " + str(phase)
+                    assert phase_regions(b, False) == phase_regions(gold, False), "Noto donor counters differ: " + detail + ", phase " + str(phase)
+                    changed_topologies += 1
+            count += 1
+        assert previous.font.num_glyphs == candidate.font.num_glyphs
+        for gid in range(candidate.font.num_glyphs):
+            if gid in target:
+                continue
+            old_shape: TtfOutline = TtfOutline()
+            new_shape: TtfOutline = TtfOutline()
+            exists: bool = dui_ttf_outline(previous.font, gid, old_shape)
+            assert dui_ttf_outline(candidate.font, gid, new_shape) == exists
+            assert old_shape.xs == new_shape.xs and old_shape.ys == new_shape.ys and old_shape.on == new_shape.on and old_shape.ends == new_shape.ends
+    assert count == len(CONSOLE_NOTO_DONORS)
+    print(str(count) + " Noto-derived monochrome glyph fits keep console advances and leave other outlines untouched")
+    print(str(changed_topologies) + " of " + str(count * 4) + " raster phases change to the reference topology")
+
 def verify_role_pixels(root: str) -> None:
     app: str = root + "/app"
     roles: list[str] = ["digits", "console"]
@@ -1826,6 +1874,14 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
         logs = ["[CẢNH BÁO] Không thể mở tệp cấu hình", "KẾT NỐI tới bộ nhớ đã sẵn sàng", "Đã gửi dữ liệu tới máy chủ",
                 "[ERRO] Falha na conexão: ação negada", "[INFO] Atualização concluída com êxito", "Já é possível abrir a página",
                 "[ERROR] Falló la conexión: sesión inválida", "[AVISO] No hay más espacio en el búfer", "Se guardó la configuración"]
+    elif mode == "console-donor-holdout":
+        log_languages = ["en", "vi", "pt", "es"]
+        logs = [
+            "Restored configuration from disk", "Transfer resumed: 26 blocks", "Retry queue has 4 entries",
+            "Đã kết nối tới bộ điều khiển", "Hiện không đủ bộ nhớ để xử lý", "Kiểm tra phiên bản và mã lỗi",
+            "Não há espaço suficiente", "Sessão retomada com êxito", "Cópia de segurança indisponível",
+            "No se encontró la configuración", "Sesión recuperada después del error", "El tamaño del búfer cambió"
+        ]
     elif mode == "console-align-holdout":
         log_languages = ["en", "vi", "pt", "es"]
         logs = [
@@ -2031,6 +2087,9 @@ def main() -> None:
         return
     if args[1] == "verify-role-alignment":
         verify_role_alignment(args[2], args[3])
+        return
+    if args[1] == "verify-console-noto":
+        verify_console_noto(args[2], args[3], args[4])
         return
     if args[1] == "verify-console-parts":
         verify_console_parts(args[2], args[3], args[4] if len(args) > 4 else "")
