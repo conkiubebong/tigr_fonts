@@ -33,6 +33,14 @@ def fit_optical_position(original: Outline, shift_x: int, scale_x: int, scale_y:
     return out
 
 
+def fit_role_alignment(original: Outline, row: list[int]) -> Outline:
+    """Adjust ink in a numeric or console cell without changing its advance."""
+    out: Outline = fit_optical_position(original, row[3], row[5], row[6])
+    for i in range(len(out.ys)):
+        out.ys[i] += row[4]
+    return out
+
+
 def fit_interior_axis(points: list[int], fraction: int, shift: int) -> list[int]:
     """Move one interior axis position, interpolating to fixed outside bounds."""
     if shift == 0:

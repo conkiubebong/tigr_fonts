@@ -8,7 +8,8 @@
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent] [optical]
+    score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -35,8 +36,8 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index,
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
 from optical_stroke_metrics import OPTICAL_POSITIONS, STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
-from optical_strokes import fit_optical_position, signed_area
-from role_metrics import ROLE_STROKE_FITS
+from optical_strokes import fit_optical_position, fit_role_alignment, signed_area
+from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
@@ -769,6 +770,34 @@ def verify_stroke_fit(before: str, after: str, mode: str) -> None:
     print(str(checked) + " stroke fittings preserve bounds and contour topology")
 
 
+def verify_role_alignment(before: str, after: str) -> None:
+    """Verify measured positions and compare their contours with the previous face."""
+    stems: list[str] = ["TigrDigits-Compatible", "TigrMono-Compatible"]
+    for row in ROLE_ALIGNMENT:
+        suffix: str = "/app/hint/" + stems[row[0]] + "-" + str(row[1]) + ".ttf"
+        old: TtfFont = load(before + suffix).font
+        new: TtfFont = load(after + suffix).font
+        cp: int = row[2]
+        go: int = dui_ttf_glyph_index(old, cp)
+        gn: int = dui_ttf_glyph_index(new, cp)
+        old_ink: TtfOutline = TtfOutline()
+        new_ink: TtfOutline = TtfOutline()
+        assert go > 0 and gn > 0 and dui_ttf_outline(old, go, old_ink) and dui_ttf_outline(new, gn, new_ink)
+        advance: int = dui_ttf_advance(old, go)
+        assert advance == dui_ttf_advance(new, gn)
+        assert old.ascent == new.ascent and old.descent == new.descent
+        assert min(new_ink.xs) >= min(0, min(old_ink.xs)) and max(new_ink.xs) <= max(advance, max(old_ink.xs))
+        original: Outline = Outline()
+        original.xs.extend(old_ink.xs)
+        original.ys.extend(old_ink.ys)
+        original.ends.extend(old_ink.ends)
+        original.on.extend(old_ink.on)
+        expected: Outline = fit_role_alignment(original, row)
+        assert expected.xs == new_ink.xs and expected.ys == new_ink.ys, "role outline placement differs: " + chr(cp)
+        assert old_ink.ends == new_ink.ends and old_ink.on == new_ink.on, "role contour topology differs: " + chr(cp)
+    print(str(len(ROLE_ALIGNMENT)) + " numeric and console glyph fits preserve advances and topology")
+
+
 def check_role_map(original: TtfFont, fitted: TtfFont, reference: TtfFont, mono: bool) -> None:
     assert fitted.err == 0 and reference.err == 0 and original.err == 0
     assert fitted.units_per_em == 2048 and fitted.units_per_em == reference.units_per_em
@@ -901,6 +930,10 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
                 "[WARN] Đường dẫn rỗng: /tmp/ảnh", "0O / _- : l1I [] {} != <="]
     elif mode == "percent":
         numbers = ["+6.25%  -0,18%", "12.345%  76,54", "001,05%  +24.04%", "7:08:09  -135,79%"]
+    elif mode == "punctuation":
+        numbers = ["+7,340.50 -9.75%", "03:46:17", "7.641.329", "-76,34 +13.04"]
+        logs = ["[DEBUG] file `<cache>` was written!", "sum = count * width + left;", "warning: disk quota >= 73%",
+                "Kiểm tra kết nối, cổng 443?", "[INFO] column 19 > column 15"]
     pixels_digits: list[DuiFace] = []
     pixels_console: list[DuiFace] = []
     if optical:
@@ -1044,6 +1077,9 @@ def main() -> None:
         return
     if args[1] == "verify-stroke-fit":
         verify_stroke_fit(args[2], args[3], args[4] if len(args) > 4 else "")
+        return
+    if args[1] == "verify-role-alignment":
+        verify_role_alignment(args[2], args[3])
         return
     if args[1] == "numeric-console":
         numeric_console(args[2], args[3], args[4] if len(args) > 4 else "", len(args) > 5 and args[5] == "optical")

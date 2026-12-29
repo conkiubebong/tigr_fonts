@@ -8,7 +8,8 @@ from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
-from optical_strokes import fit_stroke_interior, fit_stroke_weight
+from role_metrics import ROLE_ALIGNMENT
+from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 
@@ -130,7 +131,8 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
     glyphs: list[Outline] = font.glyphs[:]
     family: str = font.family
     stem: str = path + ("/TigrMono" if font.fixed_pitch else "/TigrDigits") + "-Compatible-"
-    stroke_fits: list[list[list[int]]] = ROLE_STROKE_FITS[1 if font.fixed_pitch else 0]
+    role: int = 1 if font.fixed_pitch else 0
+    stroke_fits: list[list[list[int]]] = ROLE_STROKE_FITS[role]
     percent_id: int = dui_ttf_glyph_index(source, ord("%"))
     fs.create_dir_all(path)
     for px in range(9, 21):
@@ -155,6 +157,14 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
             shape: Outline = percent_outline(DIGITS_PERCENT[px - 9], font.advances[percent_id])
             assert len(shape.xs) > 0, "invalid percent outline at " + str(px) + " px"
             font.glyphs[percent_id] = shape
+        for row in ROLE_ALIGNMENT:
+            if row[0] != role or row[1] != px:
+                continue
+            cp: int = row[2]
+            gid: int = dui_ttf_glyph_index(source, cp)
+            assert gid > 0 and font.cps[gid] == cp and cp != ord("H") and cp != ord("x")
+            assert not (font.fixed_pitch and cp == ord("0")) and not (role == 0 and cp == ord("%"))
+            font.glyphs[gid] = fit_role_alignment(font.glyphs[gid], row)
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 

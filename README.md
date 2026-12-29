@@ -313,9 +313,9 @@ cùng một bề rộng cho từng ký tự và có gạch chéo bên trong số
 Mỗi vai trò có thêm bản khớp pixel 9–20 px trong `fonts/app/hint`. Truyền
 cỡ pixel sau DPI vào `tigr_ui_role_font` và dùng cùng cỡ để tạo handle.
 Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồi bản Regular.
-Các bản khớp pixel căn thêm độ dày nét và vị trí thanh ngang hoặc lòng chữ
-ở những glyph được chọn qua bốn pha ngang. Bộ sinh giữ khung glyph và
-bề rộng ký tự. Dấu chéo của số `0` console giữ nguyên.
+Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
+glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
+pha ngang. Bề rộng ký tự, baseline và dấu chéo của số `0` console giữ nguyên.
 Ở 9–20 px, dấu `%` của bộ chữ số dùng hai vòng và nét chéo do Tigr vẽ.
 Bộ sinh căn từng phần, giữ hai lòng vòng, khe giữa vòng và nét chéo, cùng
 bề rộng ký tự của bản scalable.
@@ -333,7 +333,10 @@ baseline, ô console và dấu gạch ở `0`. Lệnh
 `score.exe numeric-console <system_font_dir> fonts/app independent optical`
 đo chuỗi số, log và độ lệch cột trên tập độc lập với các bản theo cỡ.
 `score.exe verify-stroke-fit <before_fonts_dir> <after_fonts_dir> roles`
-đối chiếu khung ngoài, contour và advance trước và sau khi căn nét.
+đối chiếu khung ngoài, contour và advance ngay sau bước căn nét.
+`score.exe verify-role-alignment <before_fonts_dir> <after_fonts_dir>` kiểm
+vị trí vùng mực, contour và advance của bước căn vị trí sau đó. Chế độ
+`punctuation optical` của `numeric-console` đo thêm các dòng có dấu câu và toán tử.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
 số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.
