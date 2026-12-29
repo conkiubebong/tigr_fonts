@@ -6,7 +6,7 @@
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements]
-    score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir> [grave]
+    score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir> [grave|hook]
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
@@ -54,7 +54,7 @@ from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned
 from vietnamese_optical import console_body_prefix
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -902,7 +902,11 @@ def verify_optical_ui(root: str) -> None:
             details: dict[int, list[list[int]]] = {}
             changed: dict[int, int] = {}
             fits: dict[int, list[int]] = ui_horn_body_fits(role, px)
-            refinements: dict[int, list[list[int]]] = group_mark_refinements(UI_MARK_REFINEMENTS[role][px - 9] + ui_grave_stack_refinements(role, px))
+            hooks: list[list[int]] = ui_hook_refinements(role, px)
+            refinements: dict[int, list[list[int]]] = group_mark_refinements(UI_MARK_REFINEMENTS[role][px - 9] + ui_grave_stack_refinements(role, px) + hooks)
+            for hook in hooks:
+                for phase in range(4):
+                    assert phase_regions(phase_coverage(face, chr(hook[0]), px, phase, False), True) == 2, "Regular hook touches its base or fragments"
             if role == 1 and px == 11:
                 verify_grave_stack(face)
             for cp in fits:
@@ -1050,7 +1054,7 @@ def verify_local_interiors(before: str, after: str) -> None:
     print(str(count * 4) + " phase comparisons preserve ink components and counters")
 
 
-def verify_mark_refinements(before: str, after: str, grave_only: bool) -> None:
+def verify_mark_refinements(before: str, after: str, scope: str) -> None:
     """Compare the final detached mark fits against the immediately prior optical faces."""
     weights: list[str] = ["Regular", "Semibold", "Bold"]
     count: int = 0
@@ -1058,7 +1062,13 @@ def verify_mark_refinements(before: str, after: str, grave_only: bool) -> None:
     for role in range(len(weights)):
         for px in range(9, 21):
             graves: list[list[int]] = ui_grave_stack_refinements(role, px)
-            groups: dict[int, list[list[int]]] = group_mark_refinements(graves if grave_only else UI_MARK_REFINEMENTS[role][px - 9] + graves)
+            hooks: list[list[int]] = ui_hook_refinements(role, px)
+            rows: list[list[int]] = UI_MARK_REFINEMENTS[role][px - 9] + graves + hooks
+            if scope == "grave":
+                rows = graves
+            elif scope == "hook":
+                rows = hooks
+            groups: dict[int, list[list[int]]] = group_mark_refinements(rows)
             if len(groups) == 0:
                 continue
             suffix: str = weights[role] + "-" + str(px) + ".ttf"
@@ -1067,14 +1077,14 @@ def verify_mark_refinements(before: str, after: str, grave_only: bool) -> None:
             original: DuiFace = load(app + "TigrUI-Compatible-" + suffix)
             fitted: DuiFace = load(after + "/app/hint/TigrUI-Compatible-" + suffix)
             grave_codepoints: list[int] = [row[0] for row in graves]
+            hook_codepoints: list[int] = [row[0] for row in hooks]
             for cp in groups:
                 group: list[list[int]] = groups[cp]
                 old_id: int = dui_ttf_glyph_index(original.font, cp)
                 new_id: int = dui_ttf_glyph_index(fitted.font, cp)
-                parts: VietnameseParts = VietnameseParts(raw, cp, group[0][1])
                 old: TtfOutline = TtfOutline()
                 new: TtfOutline = TtfOutline()
-                assert old_id > 0 and new_id > 0 and parts.body_count > 0
+                assert old_id > 0 and new_id > 0
                 assert dui_ttf_outline(original.font, old_id, old) and dui_ttf_outline(fitted.font, new_id, new)
                 assert dui_ttf_advance(original.font, old_id) == dui_ttf_advance(fitted.font, new_id)
                 base: Outline = Outline()
@@ -1082,20 +1092,28 @@ def verify_mark_refinements(before: str, after: str, grave_only: bool) -> None:
                 base.ys.extend(old.ys)
                 base.on.extend(old.on)
                 base.ends.extend(old.ends)
-                marks: int = len(parts.shape.xs) - parts.body_count
+                body_count: int = 0
+                if group[0][1] == 0:
+                    assert cp == ord("ỉ") and len(old.ends) == 2
+                    body_count = old.ends[0] + 1
+                else:
+                    parts: VietnameseParts = VietnameseParts(raw, cp, group[0][1])
+                    assert parts.body_count > 0
+                    body_count = len(base.xs) - (len(parts.shape.xs) - parts.body_count)
                 for row in group:
-                    base = with_vietnamese_mark(base, len(base.xs) - marks, fitted.font.descent, fitted.font.ascent, row)
+                    base = with_vietnamese_mark(base, body_count, fitted.font.descent, fitted.font.ascent, row)
                     assert len(base.xs) > 0
                 assert new.ends == old.ends and new.on == old.on
                 assert new.xs == base.xs and new.ys == base.ys, "detached mark outline differs: " + chr(cp)
                 if role == 1 and px == 11 and cp == ord("ề"):
                     verify_grave_stack(fitted)
-                elif cp in grave_codepoints:
+                elif cp in grave_codepoints or cp in hook_codepoints:
                     for phase in range(4):
                         a: list[int] = phase_coverage(original, chr(cp), px, phase, False)
                         b: list[int] = phase_coverage(fitted, chr(cp), px, phase, False)
-                        assert phase_regions(b, True) >= 2, "grave stack has no detached ink: " + chr(cp)
-                        assert phase_regions(a, False) == phase_regions(b, False), "grave stack openings changed: " + chr(cp)
+                        regions: int = phase_regions(b, True)
+                        assert regions >= 2 and (not (cp in hook_codepoints) or regions == 2), "detached tone touches body or fragments: " + chr(cp)
+                        assert phase_regions(a, False) == phase_regions(b, False), "detached tone openings changed: " + chr(cp)
                 else:
                     verify_phase_topology(original, fitted, chr(cp), px)
                 count += len(group)
@@ -1680,7 +1698,7 @@ def main() -> None:
         verify_optical_position(args[2], args[3], len(args) > 4 and args[4] == "refinements")
         return
     if args[1] == "verify-mark-refinements":
-        verify_mark_refinements(args[2], args[3], len(args) > 4 and args[4] == "grave")
+        verify_mark_refinements(args[2], args[3], args[4] if len(args) > 4 else "")
         return
     if args[1] == "verify-local-interior":
         verify_local_interiors(args[2], args[3])

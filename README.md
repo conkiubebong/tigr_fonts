@@ -299,6 +299,11 @@ trong khoảng 9–20 px. Thêm `grave` vào cuối lệnh `verify-mark-refineme
 để kiểm riêng các hiệu chỉnh này với gói ngay trước đó. Công cụ kiểm tọa độ
 thân chữ, advance, thứ tự contour và khoảng âm trong ảnh ở bốn pha ngang.
 
+Regular có 24 hiệu chỉnh dấu hỏi ở các cỡ 9–20 px, gồm `ỉ` ở mọi cỡ
+trong khoảng này. Thêm `hook` vào cuối lệnh `verify-mark-refinements`
+để kiểm riêng các thay đổi với gói trước. Phép kiểm yêu cầu dấu hỏi và thân
+tạo thành hai vùng mực rời ở cả bốn pha ngang tại ngưỡng phủ 50%.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang
