@@ -9,7 +9,7 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
@@ -232,6 +232,57 @@ def redraw_role_glyph(cp: int, target: Outline, p: list[int], advance: int) -> O
     return result
 
 
+def console_shoulder_r(stem: int, weight: int, crest: int, end: int, reach: int) -> Outline:
+    out: Outline = Outline()
+    out.xs = [0, 0, stem, stem, crest - 170, crest, 1000, 1000, 1000 - weight, 1000 - weight,
+              crest, stem + reach, stem, stem]
+    out.ys = [0, 960, 960, 745, 1000, 1000, 1000, end, end, end + 105,
+              1000 - weight, 1000 - weight, 596, 0]
+    out.on = [1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1]
+    out.ends = [13]
+    return out
+
+
+def console_hook_f(stem: int, weight: int, rise: int, bar_y: int, bar_w: int, bar_end: int) -> Outline:
+    out: Outline = Outline()
+    out.xs = [stem, stem, stem, 1000 - 260, 1000, 1000, 1000 - 270,
+              stem + weight, stem + weight, stem + weight]
+    out.ys = [0, rise, 1000, 1000, 1000, 1000 - weight // 2, 1000 - weight // 2,
+              1000 - weight // 2, rise - 36, 0]
+    out.on = [1, 1, 0, 1, 1, 1, 1, 0, 1, 1]
+    out.ends = [9]
+    role_polygon(out, [0, bar_end, bar_end, 0], [bar_y + bar_w, bar_y + bar_w, bar_y, bar_y])
+    return out
+
+
+def console_curve_s(weight: int, terminal: int, waist: int, top: int, lower: int) -> Outline:
+    out: Outline = Outline()
+    out.xs = [0, terminal, 300, 530, 1000 - weight, 1000 - weight, 1000 - weight, 460,
+              25, 25, 25, top, 775, 970, 970 - terminal, 700, top, weight + 25,
+              weight + 25, weight + 25, 565, 1000, 1000, 990, lower, 200]
+    out.ys = [95, 95 + terminal, 90, weight, weight, 275, 365, waist - weight // 2,
+              waist + 15, 720, 1000, 1000, 1000, 900, 900 - terminal, 870, 1000 - weight,
+              1000 - weight, 730, 610, waist + weight // 2, 480, 240, 0, 0, 0]
+    out.on = [1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]
+    out.ends = [25]
+    return out
+
+
+def redraw_console_curve(cp: int, target: Outline, p: list[int], advance: int) -> Outline:
+    out: Outline = Outline()
+    if cp == ord("r"):
+        out = console_shoulder_r(p[0], p[1], p[2], p[3], p[4])
+    elif cp == ord("f"):
+        out = console_hook_f(p[0], p[1], p[2], p[3], p[4], p[5])
+    else:
+        assert cp == ord("s") or cp == ord("S")
+        out = console_curve_s(p[0], p[1], p[2], p[3], p[4])
+    fitted: Outline = ink_in_box(out, target)
+    result: Outline = fit_role_alignment(fitted, [1, 0, cp, p[6], p[7], p[8], p[9]])
+    assert min(result.xs) >= min(0, min(target.xs)) and max(result.xs) <= max(advance, max(target.xs)), "redrawn console curve leaves its cell"
+    return result
+
+
 def percent_outline(profile: list[int], advance: int) -> Outline:
     """Draw two independent Tigr rings and a diagonal with flat ends."""
     out: Outline = Outline()
@@ -393,6 +444,14 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
             assert len(adjusted.xs) > 0, "invalid role interior fit for " + chr(cp)
             font.glyphs[gid] = adjusted
         if font.fixed_pitch:
+            for row in CONSOLE_CURVE_FITS:
+                if row[0] != px:
+                    continue
+                cp: int = row[1]
+                gid: int = dui_ttf_glyph_index(source, cp)
+                assert gid > 0 and font.cps[gid] == cp
+                settings: list[int] = row[2:]
+                font.glyphs[gid] = redraw_console_curve(cp, font.glyphs[gid], settings, font.advances[gid])
             fit_console_accents(font, source, original, px)
             fit_console_horns(font, source, original, px)
             size_bit: int = 1 << (px - 9)

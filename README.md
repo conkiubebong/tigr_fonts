@@ -405,6 +405,8 @@ Mỗi vai trò có thêm bản khớp pixel 9–20 px trong `fonts/app/hint`. Tr
 cỡ pixel sau DPI vào `tigr_ui_role_font` và dùng cùng cỡ để tạo handle.
 Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồi bản Regular.
 Ở 12 px và 15–20 px, bản console dùng `g` hai tầng do Tigr vẽ.
+Ở các cỡ được chọn qua phép đo, console dùng nét Tigr cho vai của `r`,
+móc và thanh ngang của `f`, cùng đường cong của `s` và `S`.
 Một số cỡ cũng dùng nét riêng cho `W` và `?`. Bản số có số `7` với nét móc
 ngắn ở đầu thanh ngang tại những cỡ có kết quả đo tốt hơn. Các thiết kế này
 giữ bề rộng ký tự và được kiểm tra ở bốn vị trí dưới pixel.

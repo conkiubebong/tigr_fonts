@@ -456,6 +456,7 @@ def canonical_labels(output: str, root: str) -> None:
         "Português · Atualização, ação",
         "Español · Señor, Pingüino",
         "がっこう · パーティー · ﾊﾟ",
+        "R1 · 값과 읽기",
     ]
     alternate: list[str] = [
         "Tie" + chr(0x302) + chr(0x301) + "ng Vie" + chr(0x323) + chr(0x302) + "t · Đa" +
@@ -468,9 +469,10 @@ def canonical_labels(output: str, root: str) -> None:
             chr(0x327) + "a" + chr(0x303) + "o",
         "Espan" + chr(0x303) + "ol · Sen" + chr(0x303) + "or, Pingu" + chr(0x308) + "ino",
         "か" + chr(0x3099) + "っこう · ハ" + chr(0x309A) + "ーティー · ﾊﾟ",
+        "R1 · 값과 읽기",
     ]
-    samples: list[str] = ["vi NFD", "vi reordered", "ko Jamo", "ko LV + T", "pt NFD", "es NFD", "ja marks"]
-    locales: list[str] = ["vi", "vi", "ko", "ko", "pt", "es", "ja"]
+    samples: list[str] = ["vi NFD", "vi reordered", "ko Jamo", "ko LV + T", "pt NFD", "es NFD", "ja marks", "ko final clusters"]
+    locales: list[str] = ["vi", "vi", "ko", "ko", "pt", "es", "ja", "ko"]
     c: Canvas = Canvas(900, 634)
     app: str = root + "/app"
     labels: DuiFace = load(app + "/TigrUI-Regular.ttf")
@@ -487,6 +489,9 @@ def canonical_labels(output: str, root: str) -> None:
                 if i == 2 or i == 3 or i == 6:
                     probe: str = "한" if i < 6 else "が"
                     assert dui_font_family_pick(family, ord(probe)) == dui_font_family_at(family, 1)
+                elif i == 7:
+                    assert dui_font_family_pick(family, ord("값")) == dui_font_family_at(family, 1)
+                    assert dui_font_family_pick(family, ord("R")) == dui_font_family_at(family, 0)
                 input: str = alternate[i]
                 label: str = tigr_display_text(input)
                 assert input != plain[i] and label == plain[i], "unexpected label " + samples[i]
@@ -501,6 +506,10 @@ def canonical_labels(output: str, root: str) -> None:
                     if a.pix[k] != 0xFFFFFFFF:
                         any_ink = True
                 assert any_ink
+                if i == 7:
+                    boundary: int = dui_text_width("R1 · 값과", handle)
+                    assert tigr_wrap_label(input, handle, boundary) == ["R1 · 값과", "읽기"]
+                    assert tigr_ellipsize_label(input, handle, boundary) == tigr_ellipsize_label(label, handle, boundary)
                 if px == 16:
                     row: int = checked // (len(plain) * 4) * 200 + i * 25 + 34
                     dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 8, row, input, handle, INK)
@@ -657,13 +666,27 @@ def label_layout(output: str, root: str) -> None:
     print("indivisible groups wider than their boxes: " + str(overflows))
 
 
+def regional_han_pixels(root: str, locale: str, ch: str, px: int) -> list[int]:
+    """Draw a Han glyph through the registered regional fallback."""
+    family: int = tigr_ui_label_family(root, locale, 400, px)
+    extra: int = dui_font_family_at(family, 2)
+    assert extra > 0 and dui_font_family_pick(family, ord(ch)) == extra, "wrong regional fallback for " + ch
+    handle: int = dui_font_family_handle(family, px)
+    glyph: Canvas = Canvas(40, 40)
+    assert dui_fonts_draw_text(glyph.pix, glyph.w, glyph.h, 0, 0, glyph.w, glyph.h, 5, 5, ch, handle, INK) > 0
+    assert min(glyph.pix) != 0xFFFFFFFF, "missing ink for " + ch
+    return glyph.pix
+
+
 def cjk_coverage(output: str, root: str, data: str) -> None:
     regions: list[str] = ["SC", "JP"]
     locales: list[str] = ["zh-CN", "ja-JP"]
     samples: list[str] = ["骨骼与黏膜检查", "骨格と粘膜を検査する"]
     level_two: list[str] = ["亍", "弌"]
     minimum: list[int] = [6763, 6355]
-    sheet: Canvas = Canvas(520, 130)
+    regional: str = "骨直令返器"
+    controls: str = "雪雨"
+    sheet: Canvas = Canvas(520, 142)
     for i in range(len(regions)):
         face: DuiFace = load(root + "/cjk/TigrCJK-" + regions[i] + ".ttf")
         range_path: str = data + "/cjk-" + ("sc" if i == 0 else "jp") + ".txt"
@@ -683,32 +706,18 @@ def cjk_coverage(output: str, root: str, data: str) -> None:
             family: int = tigr_ui_label_family(root, locales[i], 400, px)
             extra: int = dui_font_family_at(family, 2)
             assert extra > 0 and dui_font_family_pick(family, ord(level_two[i])) == extra
-            assert dui_font_family_pick(family, ord("骨")) == extra
             handle: int = dui_font_family_handle(family, px)
             assert dui_fonts_draw_text(sheet.pix, sheet.w, sheet.h, 0, 0, sheet.w, sheet.h,
                 i * 260 + 10, 5 + 42 * row, samples[i] + " · " + level_two[i], handle, INK) > 0
+            assert dui_fonts_draw_text(sheet.pix, sheet.w, sheet.h, 0, 0, sheet.w, sheet.h,
+                i * 260 + 10, 6 + px + 42 * row, regional + " · " + controls, handle, INK) > 0
         print(regions[i] + ": " + str(checks) + " glyphs with positive advance")
-    for px in [12, 16, 20]:
-        sc: Canvas = Canvas(40, 40)
-        jp: Canvas = Canvas(40, 40)
-        for i in range(2):
-            glyph: Canvas = sc if i == 0 else jp
-            family: int = tigr_ui_label_family(root, locales[i], 400, px)
-            handle: int = dui_font_family_handle(family, px)
-            assert dui_fonts_draw_text(glyph.pix, glyph.w, glyph.h, 0, 0, glyph.w, glyph.h,
-                5, 5, "骨", handle, INK) > 0
-        differences: int = 0
-        sc_ink: int = 0
-        jp_ink: int = 0
-        for p in range(len(sc.pix)):
-            if sc.pix[p] != jp.pix[p]:
-                differences += 1
-            if sc.pix[p] != 4294967295:
-                sc_ink += 1
-            if jp.pix[p] != 4294967295:
-                jp_ink += 1
-        assert differences > 0 and sc_ink > 0 and jp_ink > 0, "regional forms not rendered at " + str(px)
-        print("U+9AA8 " + str(px) + " px: " + str(differences) + " differing pixels")
+    for px in [9, 12, 16, 20]:
+        for ch in regional + controls:
+            sc: list[int] = regional_han_pixels(root, locales[0], ch, px)
+            jp: list[int] = regional_han_pixels(root, locales[1], ch, px)
+            assert (sc != jp) == (ch in regional), "unexpected SC/JP forms for " + ch + " at " + str(px) + " px"
+    print("verified distinct SC/JP forms for " + regional + " and shared forms for " + controls + " at 9, 12, 16 and 20 px")
     sheet.vline(259)
     prepare_output(output)
     sheet.save(output + "/cjk-coverage.bmp")
