@@ -276,6 +276,8 @@ thân theo hình hiển thị DaoMaiUI. Bốn pha đều giữ lòng chữ mở;
 kiểm độc lập không giảm điểm. `ớ` còn được căn lại chiều ngang mà vẫn giữ
 khe chữ và dấu rời ở bốn pha. Nhãn tiếng Việt tăng từ 83,5% lên 84,1%; bảy
 tập câu thử không giảm điểm so với bản trước. Mức này vẫn dưới mục tiêu 95%.
+Chữ `h` Semibold 11 px dùng nét Selawik OFL đã căn theo hộp chữ Tigr;
+thử riêng bảy tập câu không giảm điểm, còn nét Selawik cho `n` bị loại.
 Dấu móc của `ơ` và `ư` giữ hình nét Tigr. Ở một số cỡ 9–20 px, bộ sinh
 lấy thân `O/U/o/u` tương ứng đã căn nét và dời móc tới vai chữ mới. Dấu
 thanh rời được căn theo thân, còn advance và baseline giữ nguyên. Kiểm
