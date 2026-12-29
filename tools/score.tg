@@ -66,7 +66,7 @@ from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks, fit_console_horn_join
 from vietnamese_optical import console_body_prefix, fit_console_part, with_native_console_body
-from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS, SEMIBOLD_HORN_11
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
 from vietnamese_body_metrics import ui_final_mark_fits
 from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits, ui_stack_mark_fits
@@ -972,6 +972,10 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                     mark: list[int] = refinement[:2] + refinement[3:]
                     expected = with_vietnamese_mark(expected, refinement[2], candidate.descent, candidate.ascent, mark)
                     assert len(expected.xs) > 0, "invalid optical horn tone replay: " + ch
+            if role == 1 and px == 11 and cp == SEMIBOLD_HORN_11[0]:
+                center_x: int = (min(expected.xs) + max(expected.xs)) // 2
+                for i in range(len(expected.xs)):
+                    expected.xs[i] = center_x + (expected.xs[i] - center_x) * SEMIBOLD_HORN_11[1] // 1000 + SEMIBOLD_HORN_11[2]
             if cp in fits or cp in positions or cp in tips or cp in final_tones:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
@@ -1141,6 +1145,7 @@ def verify_optical_ui(root: str) -> None:
     print(str(horns) + " checks preserve attached horns, detached tones and counters of Ơ/Ư forms")
     verify_plain_vi_bodies(root)
     verify_semibold_a11(root)
+    verify_semibold_horn11(root)
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
 
 
@@ -1217,6 +1222,32 @@ def verify_semibold_a11(root: str) -> None:
                 assert phase_regions(ink, True) >= 2, "Semibold 11 px mark touched body: " + detail
                 count += 1
     print(str(count) + " Semibold 11 px a-accent rasters keep open counters and detached marks")
+
+
+def verify_semibold_horn11(root: str) -> None:
+    """Check the ớ horn and acute in every 11 px UI variant and pen phase."""
+    stem: str = root + "/app/hint/TigrUI-Compatible-Semibold-11"
+    standard: DuiFace = load(stem + ".ttf")
+    cp: int = SEMIBOLD_HORN_11[0]
+    standard_id: int = dui_ttf_glyph_index(standard.font, cp)
+    assert standard_id > 0
+    reference: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(standard.font, standard_id, reference)
+    count: int = 0
+    for variant in ["", "-es", "-vi"]:
+        face: DuiFace = standard if variant == "" else load(stem + variant + ".ttf")
+        gid: int = dui_ttf_glyph_index(face.font, cp)
+        actual: TtfOutline = TtfOutline()
+        assert gid > 0 and dui_ttf_outline(face.font, gid, actual)
+        assert actual.xs == reference.xs and actual.ys == reference.ys
+        assert actual.on == reference.on and actual.ends == reference.ends
+        assert dui_ttf_advance(face.font, gid) == dui_ttf_advance(standard.font, standard_id)
+        for phase in range(4):
+            ink: list[int] = phase_coverage(face, chr(cp), 11, phase, False)
+            assert phase_regions(ink, True) == 2, "Semibold 11 px ớ horn or tone joined"
+            assert phase_regions(ink, False) == 2, "Semibold 11 px ớ counter closed"
+            count += 1
+    print(str(count) + " Semibold 11 px ớ rasters keep horn, tone and counter")
 
 
 def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int, cutoff: int = 128) -> None:
