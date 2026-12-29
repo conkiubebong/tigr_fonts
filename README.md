@@ -592,7 +592,9 @@ và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng b�
 ### Tạo và kiểm gói font ứng dụng
 
 Trên Windows, cài các module cần cho DaoMai rồi tạo gói ZIP mới từ các bản
-font đầu vào đã ghim. Lệnh in SHA-256 của gói sau khi build.
+font đầu vào đã ghim. Lệnh in SHA-256 của gói sau khi build. ZIP dùng thứ tự
+tệp và dấu thời gian cố định. Giấy phép trong gói dùng UTF-8 và xuống dòng
+LF. Artifact `app-fonts` trên GitHub Actions đi kèm `app-fonts.zip.sha256`.
 
 ```powershell
 daomai install -y tigr_fs

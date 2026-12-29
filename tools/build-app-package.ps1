@@ -43,6 +43,7 @@ $argsApp = @{
     NotoCache = Join-Path (Get-Location).Path 'work/noto'
 }
 $staging = (New-Item -ItemType Directory ("work/package-" + [Guid]::NewGuid())).FullName
+$temporaryArchive = "$Archive.$([Guid]::NewGuid().ToString('N')).tmp"
 try {
     $source = (New-Item -ItemType Directory (Join-Path $staging 'source')).FullName
     $package = (New-Item -ItemType Directory (Join-Path $staging 'package')).FullName
@@ -59,13 +60,44 @@ try {
     Copy-Item -LiteralPath LICENSE -Destination $package
     Copy-Item -LiteralPath data/OFL-NotoSansThai.txt -Destination (Join-Path $packFonts 'thai')
     Copy-Item -LiteralPath data/OFL-NotoSansCJK.txt -Destination (Join-Path $packFonts 'cjk')
-    $lines = foreach ($file in (Get-ChildItem -LiteralPath $package -File -Recurse | Sort-Object FullName)) {
-        $name = $file.FullName.Substring($package.Length + 1).Replace('\','/')
-        "$((Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant())  $name"
+    # Checkout newline settings must not affect notices or package hashes.
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    [string[]]$names = foreach ($file in (Get-ChildItem -LiteralPath $package -File -Recurse)) {
+        if ($file.Name -eq 'LICENSE' -or $file.Name -match '^(LICENSE|OFL)-.+\.txt$') {
+            $notice = [IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n").Replace("`r", "`n")
+            [IO.File]::WriteAllText($file.FullName, $notice, $utf8)
+        }
+        $file.FullName.Substring($package.Length + 1).Replace('\','/')
     }
-    [IO.File]::WriteAllText((Join-Path $package 'SHA256SUMS'), ($lines -join [char]10) + [char]10)
-    [IO.Compression.ZipFile]::CreateFromDirectory($package, $Archive)
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $lines = foreach ($name in $names) {
+        "$((Get-FileHash -LiteralPath (Join-Path $package $name)).Hash.ToLowerInvariant())  $name"
+    }
+    [IO.File]::WriteAllText((Join-Path $package 'SHA256SUMS'), ($lines -join [char]10) + [char]10, $utf8)
+
+    $names += 'SHA256SUMS'
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $zip = [IO.Compression.ZipFile]::Open($temporaryArchive, [IO.Compression.ZipArchiveMode]::Create, $utf8)
+    try {
+        $zipTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+        foreach ($name in $names) {
+            $entry = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::Optimal)
+            $entry.LastWriteTime = $zipTime
+            $entry.ExternalAttributes = 0
+            $sourceFile = [IO.File]::OpenRead((Join-Path $package $name))
+            try {
+                $destination = $entry.Open()
+                try { $sourceFile.CopyTo($destination) } finally { $destination.Dispose() }
+            } finally {
+                $sourceFile.Dispose()
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+    [IO.File]::Move($temporaryArchive, $Archive)
 } finally {
+    if ([IO.File]::Exists($temporaryArchive)) { [IO.File]::Delete($temporaryArchive) }
     Set-Location (Split-Path $PSScriptRoot)
     $work = (Resolve-Path -LiteralPath 'work').Path
     $folder = Get-Item -LiteralPath $staging

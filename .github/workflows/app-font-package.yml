@@ -55,6 +55,7 @@ jobs:
         run: |
           ./tools/build-app-package.ps1 -Archive "$env:RUNNER_TEMP/app-fonts.zip"
           $hash = (Get-FileHash -LiteralPath "$env:RUNNER_TEMP/app-fonts.zip").Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP/app-fonts.zip.sha256", "$hash  app-fonts.zip" + [char]10, [Text.Encoding]::ASCII)
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           $snapshot = "$env:RUNNER_TEMP/font-modules.tar.gz"
           tar -czf "$snapshot" modules tigr.modules.lock
@@ -64,7 +65,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: app-fonts
-          path: ${{ runner.temp }}/app-fonts.zip
+          path: |
+            ${{ runner.temp }}/app-fonts.zip
+            ${{ runner.temp }}/app-fonts.zip.sha256
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
