@@ -32,6 +32,80 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 ![Chữ](preview/sample.png)
 ![Icon](preview/icons.png)
 
+## TigrApp-Icons
+
+475 icon, tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
+Cùng mã ký tự với các tên Lucide mà DaoMaiUI gọi; không chép đường vẽ của bộ icon nào.
+All drawn here on a 24 grid; code points match the Lucide names DaoMaiUI asks for, no artwork is taken from any icon set.
+Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và tên).
+
+### 209 icon mới / new icons (U+F100+)
+
+`phone-rotate-left` U+F100 · `phone-rotate-right` U+F101 · `phone-screenshot` U+F102 · `phone-record` U+F103  
+`phone-off` U+F104 · `phone-check` U+F105 · `phone-x` U+F106 · `phone-plus` U+F107  
+`phone-download` U+F108 · `phone-upload` U+F109 · `phone-lock` U+F10A · `phone-unlock` U+F10B  
+`phone-charging` U+F10C · `phone-wifi` U+F10D · `phone-usb` U+F10E · `phone-cast` U+F10F  
+`phone-mirror` U+F110 · `phone-fold` U+F111 · `phone-landscape` U+F112 · `phone-pair` U+F113  
+`nav-back` U+F114 · `nav-home` U+F115 · `nav-recents` U+F116 · `nav-drawer` U+F117  
+`volume-up` U+F118 · `volume-down` U+F119 · `power-button` U+F11A · `tap` U+F11B  
+`swipe-up` U+F11C · `swipe-down` U+F11D · `swipe-left` U+F11E · `swipe-right` U+F11F  
+`pinch` U+F120 · `screen-off` U+F121 · `screen-on` U+F122 · `screen-record` U+F123  
+`screen-share` U+F124 · `cast` U+F125 · `aspect-ratio` U+F126 · `rotate-screen` U+F127  
+`brightness-up` U+F128 · `brightness-down` U+F129 · `contrast` U+F12A · `play-pause` U+F12B  
+`stop` U+F12C · `record` U+F12D · `step-back` U+F12E · `step-forward` U+F12F  
+`rewind-10` U+F130 · `forward-10` U+F131 · `repeat-one` U+F132 · `mic-off` U+F133  
+`video-off` U+F134 · `camera-off` U+F135 · `camera-switch` U+F136 · `headphones` U+F137  
+`speaker` U+F138 · `image-plus` U+F139 · `images` U+F13A · `film` U+F13B  
+`subtitles` U+F13C · `file-download` U+F13D · `file-upload` U+F13E · `file-check` U+F13F  
+`file-x` U+F140 · `file-search` U+F141 · `file-code` U+F142 · `file-image` U+F143  
+`file-audio` U+F144 · `file-video` U+F145 · `file-archive` U+F146 · `file-lock` U+F147  
+`file-apk` U+F148 · `folder-download` U+F149 · `folder-upload` U+F14A · `folder-check` U+F14B  
+`folder-x` U+F14C · `folder-minus` U+F14D · `folder-search` U+F14E · `folder-lock` U+F14F  
+`folder-sync` U+F150 · `folder-tree` U+F151 · `clipboard-check` U+F152 · `clipboard-list` U+F153  
+`select-all` U+F154 · `sort-ascending` U+F155 · `sort-descending` U+F156 · `package-check` U+F157  
+`package-x` U+F158 · `drive` U+F159 · `sd-card` U+F15A · `cloud-download` U+F15B  
+`cloud-upload` U+F15C · `cloud-off` U+F15D · `cloud-check` U+F15E · `ethernet` U+F15F  
+`router` U+F160 · `hotspot` U+F161 · `antenna` U+F162 · `signal-off` U+F163  
+`signal-weak` U+F164 · `airplane` U+F165 · `bluetooth-connected` U+F166 · `bluetooth-off` U+F167  
+`vpn` U+F168 · `proxy` U+F169 · `dns` U+F16A · `globe-off` U+F16B  
+`sync` U+F16C · `sync-off` U+F16D · `link-off` U+F16E · `qr-code` U+F16F  
+`scan` U+F170 · `fingerprint` U+F171 · `shield-off` U+F172 · `shield-alert` U+F173  
+`shield-x` U+F174 · `chip` U+F175 · `memory` U+F176 · `desktop` U+F177  
+`television-off` U+F178 · `watch-off` U+F179 · `plug-off` U+F17A · `battery-charging` U+F17B  
+`battery-medium` U+F17C · `battery-warning` U+F17D · `thermometer` U+F17E · `gauge` U+F17F  
+`fan` U+F180 · `circle-arrow-down` U+F181 · `circle-arrow-left` U+F182 · `circle-arrow-right` U+F183  
+`square-minus` U+F184 · `square-dashed` U+F185 · `circle-dashed` U+F186 · `circle-slash` U+F187  
+`square-alert` U+F188 · `square-help` U+F189 · `square-info` U+F18A · `badge-check` U+F18B  
+`bell-off` U+F18C · `bell-plus` U+F18D · `star-off` U+F18E · `star-half` U+F18F  
+`heart-off` U+F190 · `eye-check` U+F191 · `lock-open` U+F192 · `hourglass-done` U+F193  
+`corner-up-left` U+F194 · `corner-up-right` U+F195 · `corner-down-left` U+F196 · `corner-down-right` U+F197  
+`arrow-left-right` U+F198 · `arrow-up-down` U+F199 · `arrow-left-to-line` U+F19A · `arrow-up-to-line` U+F19B  
+`arrow-down-to-line` U+F19C · `arrow-down-from-line` U+F19D · `arrow-big-up` U+F19E · `arrow-big-down` U+F19F  
+`arrow-big-left` U+F1A0 · `arrow-big-right` U+F1A1 · `expand` U+F1A2 · `shrink` U+F1A3  
+`split-horizontal` U+F1A4 · `split-vertical` U+F1A5 · `panel-left` U+F1A6 · `panel-right` U+F1A7  
+`panel-bottom` U+F1A8 · `picture-in-picture` U+F1A9 · `layout-list` U+F1AA · `layout-rows` U+F1AB  
+`message-plus` U+F1AC · `message-check` U+F1AD · `message-x` U+F1AE · `message-text` U+F1AF  
+`message-dots` U+F1B0 · `messages` U+F1B1 · `reply` U+F1B2 · `forward` U+F1B3  
+`send-horizontal` U+F1B4 · `at-sign` U+F1B5 · `smile` U+F1B6 · `frown` U+F1B7  
+`mail-open` U+F1B8 · `notification` U+F1B9 · `megaphone` U+F1BA · `rss-off` U+F1BB  
+`translate` U+F1BC · `keyboard-off` U+F1BD · `text-size` U+F1BE · `wand` U+F1BF  
+`tool` U+F1C0 · `wrench-screwdriver` U+F1C1 · `flask` U+F1C2 · `puzzle` U+F1C3  
+`key-square` U+F1C4 · `user-check` U+F1C5 · `user-minus` U+F1C6 · `user-x` U+F1C7  
+`user-circle` U+F1C8 · `log` U+F1C9 · `console` U+F1CA · `speedometer` U+F1CB  
+`calendar-check` U+F1CC · `calendar-x` U+F1CD · `clock-alert` U+F1CE · `bookmark-plus` U+F1CF  
+`map-pin-dot` U+F1D0
+
+![Icon mới](preview/app-icons-new-1.png)
+![Icon mới](preview/app-icons-new-2.png)
+
+## So với font cũ / Closeness to the replaced faces
+
+`tools/score.tg` vẽ cũ và mới bằng renderer tigr_daomaiui, điểm = 1 - Σ|a-b| / Σmax(a,b) trên mực (6–48 px).
+Trung bình: chữ Regular ~68%, Bold ~69% so với Segoe UI / Semibold; icon ~77% so với Lucide. Độ đậm lệch vài %, bề rộng ASCII trùng.
+Chưa có chữ Hán, kana, Hangul, Thái. No CJK, kana, Hangul or Thai yet.
+
+![Tiếng Việt](preview/vietnamese.png)
+
 ## Build
 
 Windows, cần DaoMai (Tigr):

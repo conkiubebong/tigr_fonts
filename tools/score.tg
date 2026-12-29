@@ -1,0 +1,95 @@
+"""How close the new faces render to the old ones, on the applications' own renderer.
+
+    score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
+
+Each glyph is drawn by both faces from the same pen position and baseline. The score is
+1 - sum|a-b| / sum max(a,b) over ink coverage, so blank paper adds nothing."""
+
+import sys
+import tigrfs_windows as fs
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
+
+
+def number(s: str) -> int:
+    v: int = 0
+    for c in s:
+        v = v * 10 + ord(c) - 48
+    return v
+
+
+def coverage(face: DuiFace, ch: str, px: int) -> list[int]:
+    side: int = px * 3
+    c: Canvas = Canvas(side, side)
+    c.text(face, px // 2, px * 2, ch, px)
+    out: list[int] = [255 - (v & 255) for v in c.pix]
+    return out
+
+
+def pct(v: float) -> str:
+    n: int = int(v * 1000.0 + 0.5)
+    return str(n // 10) + "." + str(n % 10) + "%"
+
+
+def main() -> None:
+    old: DuiFace = load(sys.argv[1])
+    new: DuiFace = load(sys.argv[2])
+    chars: list[str] = []
+    names: list[str] = []
+    for line in fs.read_text(sys.argv[3]).split("\n"):
+        t: str = line.strip()
+        if t == "":
+            continue
+        if sys.argv[4] == "icons":
+            kv: list[str] = t.split(" ")
+            chars.append(chr(number(kv[0])))
+            names.append(kv[1])
+        else:
+            for ch in t:
+                chars.append(ch)
+                names.append(ch)
+    sizes: list[int] = [6, 8, 10, 12, 14, 18, 24, 32, 48]
+    per_glyph: list[float] = [0.0] * len(chars)
+    total: float = 0.0
+    for px in sizes:
+        diff: int = 0
+        union: int = 0
+        ink_a: int = 0
+        ink_b: int = 0
+        for i in range(len(chars)):
+            a: list[int] = coverage(old, chars[i], px)
+            b: list[int] = coverage(new, chars[i], px)
+            d: int = 0
+            u: int = 0
+            for k in range(len(a)):
+                d += abs(a[k] - b[k])
+                u += max(a[k], b[k])
+                ink_a += a[k]
+                ink_b += b[k]
+            diff += d
+            union += u
+            if u > 0:
+                per_glyph[i] += 1.0 - float(d) / float(u)
+            else:
+                per_glyph[i] += 1.0
+        s: float = 1.0 - float(diff) / float(union)
+        total += s
+        print(str(px) + "px  shape " + pct(s) + "   ink new/old " + pct(float(ink_b) / float(ink_a)))
+    adv: float = 0.0
+    for ch in chars:
+        wa: int = dui_glyph_measure_text_fx(old, ch, 100)
+        wb: int = dui_glyph_measure_text_fx(new, ch, 100)
+        adv += float(min(wa, wb)) / float(max(wa, wb))
+    print("mean shape " + pct(total / float(len(sizes))) + "   advance " + pct(adv / float(len(chars))))
+    order: list[int] = []
+    for i in range(len(chars)):
+        order.append(int(per_glyph[i] * 10000.0 / float(len(sizes))) * 10000 + i)
+    order.sort()
+    worst: str = "lowest:"
+    for k in range(min(20, len(order))):
+        worst += " " + names[order[k] % 10000] + "=" + str(order[k] // 10000 // 100)
+    print(worst)
+
+
+main()

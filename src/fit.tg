@@ -6,13 +6,16 @@ ADVANCE: list[int] = [284, 392, 591, 539, 818, 800, 230, 302, 302, 417, 684, 217
 ADVANCE_BOLD: list[int] = [304, 438, 591, 555, 840, 715, 258, 332, 332, 434, 694, 241, 402, 241, 414, 555, 402, 555, 555, 576, 555, 558, 536, 555, 558, 241, 241, 694, 694, 694, 444, 955, 671, 604, 621, 717, 518, 502, 697, 735, 292, 396, 611, 489, 924, 767, 756, 584, 756, 623, 544, 552, 703, 642, 966, 619, 577, 587, 332, 405, 332, 694, 415, 289, 522, 603, 470, 603, 531, 345, 603, 582, 261, 261, 525, 261, 886, 583, 597, 603, 603, 370, 431, 361, 583, 507, 756, 501, 508, 464, 332, 278, 332, 694]
 SPACE: int = 274
 SPACE_BOLD: int = 275
-XHEIGHT: int = 530
-CAPHEIGHT: int = 740
+XHEIGHT: int = 500
+CAPHEIGHT: int = 700
 
 STEM_LEFT: str = "BDEFHIKLMNPRbhiklmnpru"
 ROUND_LEFT: str = "CGOQSacdeoqs0123456789"
 STEM_RIGHT: str = "HIMNadhilmnqu"
 ROUND_RIGHT: str = "BCDGOQSbcoeps0123456789"
+
+
+NARROW: str = "rtfJ"                  # open on the right: no bearing is added there
 
 
 def bearing_of(c: str, stem: str, round_: str) -> int:

@@ -5,7 +5,7 @@ appends an arc (degrees, multiples of 15, counter-clockwise when to > from). A p
 dot. Baseline y=0, x-height 500, capitals and digits 700, descender -200."""
 
 from fit import XHEIGHT, CAPHEIGHT
-from stroke import Style, Outline, stroke, cos_of, sin_of
+from stroke import Style, Outline, stroke, blob, cos_of, sin_of
 
 CHARS: list[str] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", ":", "!", "?", "-", "'", "(", ")", "/", "+", "=", "ı", "\"", "#", "$", "%", "&", "*", ";", "<", ">", "@", "[", "\\", "]", "^", "_", "`", "{", "|", "}", "~", "·"]
 SKEL: list[str] = [
@@ -88,17 +88,17 @@ SKEL: list[str] = [
     "460|120,60 200,640|300,60 380,640|40,450 460,450|0,250 420,250",
     "440|@220,475,210,150,30,270 @220,175,220,150,90,-150|220,720 220,-20",
     "520|60,0 460,700|@100,580,100,110,0,360|@420,120,100,110,0,360",
-    "480|480,0 @230,570,110,130,225,-45 120,310 @210,155,190,155,120,315 480,300",
+    "440|440,0 @190,560,110,140,215,-30 @180,180,180,180,120,320 440,330",
     "300|150,660 150,400|40,595 260,465|40,465 260,595",
     "40|40,440|40,30 0,-110",
     "360|360,520 0,310 360,100",
     "360|0,520 360,310 0,100",
     "620|@320,300,130,150,0,360|450,450 450,220 @530,220,80,70,180,360 610,320 @310,320,300,340,0,300",
-    "180|180,740 0,740 0,-60 180,-60",
+    "180|180,740 0,740 0,-140 180,-140",
     "340|0,740 340,-60",
-    "180|0,740 180,740 180,-60 0,-60",
+    "180|0,740 180,740 180,-140 0,-140",
     "360|0,480 180,700 360,480",
-    "420|0,-80 420,-80",
+    "420|0,-150 420,-150",
     "100|0,720 100,580",
     "240|240,740 160,700 120,640 120,420 0,340 120,260 120,40 160,-20 240,-60",
     "0|0,740 0,-60",
@@ -359,10 +359,90 @@ def draw_hinted(out: Outline, skel: str, dx: int, dy: int, st: Style, lift: int)
         i += 1
 
 
+def _curve(xs: list[float], ys: list[float], cx: float, cy: float, rx: float, ry: float, start: int, stop: int) -> None:
+    step: int = 5
+    if stop < start:
+        step = -5
+    d: int = start
+    while True:
+        xs.append(cx + rx * sin_fine(d + 90))
+        ys.append(cy + ry * sin_fine(d))
+        if d == stop:
+            break
+        d += step
+
+
+def accent(out: Outline, kind: int, x: float, capital: bool, shape: str, st: Style) -> None:
+    """An accent of the interface faces, placed in font units. `kind` follows mark_kind; `shape` is
+    "circ" or "breve" when the letter already carries that mark, so the tone goes beside or above it."""
+    thin: int = 82
+    if st.weight > 90:
+        thin = 72
+    pen: Style = Style(st.weight * thin // 100, 100, st.slant, st.cap)
+    xs: list[float] = []
+    ys: list[float] = []
+    lo: float = 592.0
+    tall: float = 1.0
+    if capital:
+        lo = 778.0
+        tall = 0.84
+    if kind == 4:                                        # dot below
+        blob(out, x, -128.0, float(st.weight) * 0.68, 24, st)
+        return
+    if kind == 7:                                        # horn, leaving the right shoulder
+        up: float = 200.0 if capital else 0.0
+        xs = [x - 20.0]
+        ys = [436.0 + up]
+        _curve(xs, ys, x - 5.0, 510.0 + up, 70.0, 68.0, -80, 0)
+        xs.append(x + 62.0)
+        ys.append(578.0 + up)
+    elif kind == 5:                                      # circumflex
+        xs = [x - 112.0, x, x + 112.0]
+        ys = [lo, lo + 108.0 * tall, lo]
+    elif kind == 6:                                      # breve
+        _curve(xs, ys, x, lo + 112.0 * tall, 112.0, 108.0 * tall, 195, 345)
+    elif kind == 3:                                      # tilde
+        base: float = lo + 58.0
+        amp: float = 64.0
+        half: float = 68.0
+        if shape != "":
+            base = lo + 190.0 * tall
+            amp = 46.0
+            half = 58.0
+        _curve(xs, ys, x - half, base - 8.0, half, amp, 165, 0)
+        _curve(xs, ys, x + half, base - 8.0, half, amp, 180, 345)
+    else:
+        at: float = x
+        y0: float = lo
+        h: float = 165.0 * tall
+        if shape == "circ":
+            at = x + 158.0
+            y0 = lo + 62.0 * tall
+            h = 148.0 * tall
+        elif shape == "breve":
+            y0 = lo + 172.0 * tall
+            h = 128.0 * tall
+        if kind == 0:                                    # acute
+            xs = [at - h * 0.27, at + h * 0.36]
+            ys = [y0, y0 + h]
+        elif kind == 1:                                  # grave
+            xs = [at + h * 0.27, at - h * 0.36]
+            ys = [y0, y0 + h]
+        else:                                            # hook above
+            rx: float = h * 0.34
+            _curve(xs, ys, at, y0 + h * 0.70, rx, h * 0.30, 165, -90)
+            xs.append(at)
+            ys.append(y0)
+    stroke(out, xs, ys, pen)
+
+
 def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: int = 100, ox: int = 0, oy: int = 0, lift: int = 0) -> None:
     """Stroke every path of `skel`, moved by (dx, dy) on the design grid; `left` is the side bearing."""
     if st.px > 0:
         draw_hinted(out, skel, dx, dy, st, lift)
+        return
+    if st.fitted and mark_kind(skel) >= 0:
+        accent(out, mark_kind(skel), st.fit_left + float(dx) * st.fit_sx, dy >= 200, "", st)
         return
     parts: list[str] = skel.split("|")
     sx: float = float(st.width) / 100.0 * float(sc) / 100.0

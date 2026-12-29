@@ -1,0 +1,74 @@
+"""A white canvas drawn on with tigr_daomaiui's own text engine, saved as BMP."""
+
+import tigrfs_windows as fs
+from daomaiui.text.glyph_cache_face import DuiFace, dui_face_load_file, dui_face_ok
+from daomaiui.text.glyph_cache_text import dui_glyph_draw_text
+
+
+class Canvas:
+    w: int
+    h: int
+    pix: list[int]
+
+    def __init__(self, w: int, h: int) -> None:
+        self.w = w
+        self.h = h
+        self.pix = [4294967295] * (w * h)
+
+    def text(self, face: DuiFace, x: int, base: int, s: str, px: int, color: int = 4278190080) -> int:
+        return dui_glyph_draw_text(face, self.pix, self.w, self.h, 0, 0, self.w, self.h, x, base, s, px, color)
+
+    def zoom(self, face: DuiFace, x: int, y: int, s: str, px: int, k: int, baseline: int = 0) -> None:
+        """Draw s at px pixels, then enlarge every pixel k times: what the screen shows, made visible."""
+        side_w: int = px * 2
+        side_h: int = px + px // 2
+        small: Canvas = Canvas(side_w, side_h)
+        base: int = baseline
+        if base == 0:
+            base = px
+        small.text(face, 0, base, s, px)
+        for j in range(side_h * k):
+            for i in range(side_w * k):
+                v: int = small.pix[(j // k) * side_w + i // k]
+                if v != 4294967295 and x + i < self.w and y + j < self.h:
+                    self.pix[(y + j) * self.w + x + i] = v
+
+    def line(self, y: int) -> None:
+        for i in range(self.w):
+            self.pix[y * self.w + i] = 4292467161
+
+    def vline(self, x: int) -> None:
+        for j in range(self.h):
+            self.pix[j * self.w + x] = 4292467161
+
+    def save(self, path: str) -> None:
+        row: int = (self.w * 3 + 3) // 4 * 4
+        out: list[int] = [66, 77]
+        for v in [54 + row * self.h, 0, 54, 40, self.w, self.h]:
+            le(out, v, 4)
+        le(out, 1, 2)
+        le(out, 24, 2)
+        for v in [0, row * self.h, 2835, 2835, 0, 0]:
+            le(out, v, 4)
+        for j in range(self.h):
+            y: int = self.h - 1 - j
+            for i in range(self.w):
+                c: int = self.pix[y * self.w + i]
+                out.append(c & 255)
+                out.append((c >> 8) & 255)
+                out.append((c >> 16) & 255)
+            for i in range(row - self.w * 3):
+                out.append(0)
+        fs.write_file(path, out)
+
+
+def le(out: list[int], v: int, n: int) -> None:
+    for i in range(n):
+        out.append((v >> (8 * i)) & 255)
+
+
+def load(path: str) -> DuiFace:
+    face: DuiFace = dui_face_load_file(path)
+    if not dui_face_ok(face):
+        print("cannot load " + path)
+    return face

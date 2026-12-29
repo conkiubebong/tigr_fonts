@@ -1,0 +1,176 @@
+"""Round-pen icons on a 24 x 24 grid, y down: every line is 2 units wide with round ends and joins.
+
+"name=path;path". A path is a list of tokens:
+    x,y                 a point
+    ~r                  round the following corners with radius r
+    q:cx,cy,x,y         a quadratic curve from the last point
+    a:cx,cy,r,from,to   an arc, degrees (multiples of 5), 0 = right, 90 = down
+    r:x,y,w,h,radius    a rounded rectangle
+    c:cx,cy,r           a circle
+    e:cx,cy,rx,ry       an ellipse
+    d:x,y               a dot"""
+
+from stroke import Style, Outline, stroke, blob, sqrt_of, CAP_ROUND
+from glyphs import sin_fine
+
+GRID: float = 24.0
+PEN: int = 84            # 2 of 24 units on a 1000 unit em
+
+
+def number(s: str) -> float:
+    sign: float = 1.0
+    v: float = 0.0
+    scale: float = 0.0
+    for c in s:
+        if c == "-":
+            sign = -1.0
+        elif c == ".":
+            scale = 1.0
+        else:
+            v = v * 10.0 + float(ord(c) - 48)
+            scale *= 10.0
+    if scale > 0.0:
+        v /= scale
+    return v * sign
+
+
+def numbers(s: str) -> list[float]:
+    out: list[float] = []
+    for part in s.split(","):
+        out.append(number(part))
+    return out
+
+
+def sine(deg: float) -> float:
+    """Sine of an angle in degrees, between the 5 degree steps of the table."""
+    d: float = deg
+    while d < 0.0:
+        d += 360.0
+    lo: int = int(d / 5.0)
+    f: float = d / 5.0 - float(lo)
+    return sin_fine(lo * 5) * (1.0 - f) + sin_fine(lo * 5 + 5) * f
+
+
+class Path:
+    xs: list[float]
+    ys: list[float]
+    rad: list[float]         # corner radius of each point, 0 for the points of a curve
+
+    def __init__(self) -> None:
+        self.xs = []
+        self.ys = []
+        self.rad = []
+
+    def add(self, x: float, y: float, r: float = 0.0) -> None:
+        self.xs.append(x)
+        self.ys.append(y)
+        self.rad.append(r)
+
+    def arc(self, cx: float, cy: float, rx: float, ry: float, start: int, stop: int) -> None:
+        n: int = max(1, (abs(stop - start) + 4) // 5)
+        for i in range(n + 1):
+            d: float = float(start) + float(stop - start) * float(i) / float(n)
+            self.add(cx + rx * sine(d + 90.0), cy + ry * sine(d))
+    def quad(self, cx: float, cy: float, x: float, y: float) -> None:
+        px: float = self.xs[len(self.xs) - 1]
+        py: float = self.ys[len(self.ys) - 1]
+        for i in range(1, 13):
+            t: float = float(i) / 12.0
+            u: float = 1.0 - t
+            self.add(u * u * px + 2.0 * u * t * cx + t * t * x, u * u * py + 2.0 * u * t * cy + t * t * y)
+
+    def rect(self, x: float, y: float, w: float, h: float, r: float) -> None:
+        r = min(r, min(w, h) * 0.5)
+        if r <= 0.0:
+            self.add(x, y)
+            self.add(x + w, y)
+            self.add(x + w, y + h)
+            self.add(x, y + h)
+            self.add(x, y)
+            return
+        self.arc(x + w - r, y + r, r, r, -90, 0)
+        self.arc(x + w - r, y + h - r, r, r, 0, 90)
+        self.arc(x + r, y + h - r, r, r, 90, 180)
+        self.arc(x + r, y + r, r, r, 180, 270)
+        self.add(x + w - r, y)
+
+    def rounded(self) -> Path:
+        """The path with every corner that asks for it turned into a curve."""
+        n: int = len(self.xs)
+        out: Path = Path()
+        closed: bool = n > 3 and abs(self.xs[0] - self.xs[n - 1]) < 0.01 and abs(self.ys[0] - self.ys[n - 1]) < 0.01
+        for i in range(n):
+            r: float = self.rad[i]
+            before: int = i - 1
+            after: int = i + 1
+            if closed and i == 0:
+                before = n - 2
+            if closed and i == n - 1:
+                after = 1
+                r = self.rad[0]
+            if r <= 0.0 or before < 0 or after >= n:
+                out.add(self.xs[i], self.ys[i])
+                continue
+            x: float = self.xs[i]
+            y: float = self.ys[i]
+            ax: float = self.xs[before] - x
+            ay: float = self.ys[before] - y
+            bx: float = self.xs[after] - x
+            by: float = self.ys[after] - y
+            al: float = sqrt_of(ax * ax + ay * ay)
+            bl: float = sqrt_of(bx * bx + by * by)
+            if al < 0.01 or bl < 0.01:
+                out.add(x, y)
+                continue
+            ta: float = min(r, al * 0.5)
+            tb: float = min(r, bl * 0.5)
+            sx: float = x + ax / al * ta
+            sy: float = y + ay / al * ta
+            out.add(sx, sy)
+            out.quad(x, y, x + bx / bl * tb, y + by / bl * tb)
+        if closed and self.rad[0] > 0.0 and len(out.xs) > 2:
+            out.add(out.xs[0], out.ys[0])
+            # the first curve began before the start point: drop the straight lead-in
+        return out
+
+
+def emit(out: Outline, p: Path, st: Style, scale: float, ox: float, oy: float) -> None:
+    xs: list[float] = []
+    ys: list[float] = []
+    for i in range(len(p.xs)):
+        xs.append((ox + p.xs[i] * scale) * 1000.0 / GRID)
+        ys.append((GRID - oy - p.ys[i] * scale) * 1000.0 / GRID)
+    stroke(out, xs, ys, st)
+
+
+def paint(out: Outline, art: str, weight: int = PEN, scale: float = 1.0, ox: float = 0.0, oy: float = 0.0) -> None:
+    """Draw the paths of `art`; scale and offset (grid units) make room for a badge."""
+    st: Style = Style(weight, 100, 0, CAP_ROUND)
+    for path in art.split(";"):
+        p: Path = Path()
+        corner: float = 0.0
+        for tok in path.split(" "):
+            if tok == "":
+                continue
+            head: str = tok[0]
+            if head == "~":
+                corner = number(tok[1:len(tok)])
+            elif len(tok) > 1 and tok[1] == ":":
+                v: list[float] = numbers(tok[2:len(tok)])
+                if head == "a":
+                    p.arc(v[0], v[1], v[2], v[2], int(v[3]), int(v[4]))
+                elif head == "q":
+                    p.quad(v[0], v[1], v[2], v[3])
+                elif head == "r":
+                    p.rect(v[0], v[1], v[2], v[3], v[4])
+                elif head == "c":
+                    p.arc(v[0], v[1], v[2], v[2], 0, 360)
+                elif head == "e":
+                    p.arc(v[0], v[1], v[2], v[3], 0, 360)
+                elif head == "d":
+                    blob(out, (ox + v[0] * scale) * 1000.0 / GRID, (GRID - oy - v[1] * scale) * 1000.0 / GRID, float(weight) * 0.62, 24, st)
+            else:
+                v: list[float] = numbers(tok)
+                p.add(v[0], v[1], corner)
+        if len(p.xs) > 0:
+            emit(out, p.rounded(), st, scale, ox, oy)

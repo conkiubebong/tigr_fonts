@@ -1,0 +1,141 @@
+"""Comparison sheets, drawn by the renderer the applications use.
+
+    compare.exe icons <old.ttf> <new.ttf> <list.txt "cp name"> <label.ttf> <out-prefix>
+    compare.exe sheet <new.ttf> <list.txt> <label.ttf> <out-prefix>
+    compare.exe text  <old-regular> <old-bold> <new-regular> <new-bold> <out.bmp>
+"""
+
+import sys
+import tigrfs_windows as fs
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+
+
+def number(s: str) -> int:
+    v: int = 0
+    for c in s:
+        v = v * 10 + ord(c) - 48
+    return v
+
+
+def entries(path: str) -> list[str]:
+    out: list[str] = []
+    for line in fs.read_text(path).split("\n"):
+        t: str = line.strip()
+        if t != "":
+            out.append(t)
+    return out
+
+
+def pairs(old: DuiFace, new: DuiFace, items: list[str], label: DuiFace, prefix: str) -> None:
+    per: int = 36
+    cell_w: int = 560
+    cell_h: int = 66
+    page: int = 0
+    start: int = 0
+    while start < len(items):
+        c: Canvas = Canvas(cell_w * 2, cell_h * (per // 2) + 20)
+        c.text(label, 8, 14, "old (lucide) 14 16 20 ×2 / 56        |        new 14 16 20 ×2 / 56", 11, 4290000000)
+        n: int = min(per, len(items) - start)
+        for i in range(n):
+            kv: list[str] = items[start + i].split(" ")
+            ch: str = chr(number(kv[0]))
+            x: int = (i // (per // 2)) * cell_w
+            y: int = 20 + (i % (per // 2)) * cell_h
+            c.line(y)
+            c.text(label, x + 6, y + 11, kv[1], 11, 4286000000)
+            side: int = 0
+            for face in [old, new]:
+                at: int = x + 6 + side * 278
+                for px in [14, 16, 20]:
+                    c.zoom(face, at, y + 16, ch, px, 2)
+                    at += px * 2 + 10
+                c.text(face, at + 30, y + 60, ch, 56)
+                side += 1
+            c.vline(x + 278)
+        c.save(prefix + str(page) + ".bmp")
+        page += 1
+        start += per
+
+
+def sheet(new: DuiFace, items: list[str], label: DuiFace, prefix: str) -> None:
+    cols: int = 8
+    cell_w: int = 150
+    cell_h: int = 76
+    per: int = 128
+    page: int = 0
+    start: int = 0
+    while start < len(items):
+        n: int = min(per, len(items) - start)
+        c: Canvas = Canvas(cell_w * cols, cell_h * ((n + cols - 1) // cols))
+        for i in range(n):
+            kv: list[str] = items[start + i].split(" ")
+            ch: str = chr(number(kv[0]))
+            x: int = (i % cols) * cell_w
+            y: int = (i // cols) * cell_h
+            c.line(y)
+            c.text(new, x + 12, y + 48, ch, 40)
+            c.zoom(new, x + 70, y + 10, ch, 16, 2)
+            c.text(new, x + 112, y + 36, ch, 16)
+            c.text(label, x + 6, y + 68, kv[1], 11, 4284000000)
+        c.save(prefix + str(page) + ".bmp")
+        page += 1
+        start += per
+
+
+def glyphs(old: DuiFace, new: DuiFace, chars: str, label: DuiFace, prefix: str) -> None:
+    """Every character of `chars`, old (grey) beside new, large, on a common baseline."""
+    cols: int = 10
+    rows: int = 10
+    page: int = 0
+    start: int = 0
+    while start < len(chars):
+        n: int = min(cols * rows, len(chars) - start)
+        c: Canvas = Canvas(cols * 130, ((n + cols - 1) // cols) * 92)
+        for i in range(n):
+            x: int = (i % cols) * 130
+            y: int = (i // cols) * 92
+            c.line(y)
+            c.line(y + 72)
+            c.vline(x)
+            c.text(old, x + 6, y + 72, chars[start + i], 56, 4288256409)
+            c.text(new, x + 68, y + 72, chars[start + i], 56)
+        c.save(prefix + str(page) + ".bmp")
+        page += 1
+        start += cols * rows
+
+
+def words(faces: list[DuiFace], path: str) -> None:
+    lines: list[str] = ["Thiết bị đã sẵn sàng: Ấn Nạp để cài lại. Hà Nội, Đắk Lắk, Bến Tre", "ĂẮẰẲẴẶ ÂẤẦẨẪẬ ÊẾỀỂỄỆ ỒỐỔỖỘ ỚỜỞỠỢ ỨỪỬỮỰ ỲỴỶỸ ưỡng người đường", "Settings  Screenshot  File manager 0123456789 & @ agty 69 {}[]()", "The quick brown fox jumps over the lazy dog. ¿Señor? Ação, coração, José", "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz"]
+    sizes: list[int] = [12, 13, 14, 16, 20, 28]
+    c: Canvas = Canvas(1700, 1560)
+    y: int = 8
+    for px in sizes:
+        for bold in range(2):
+            if bold == 1 and px != 13 and px != 20:
+                continue
+            for s in lines:
+                if px == 28 and s != lines[0] and s != lines[2]:
+                    continue
+                y += px * 3 // 2
+                c.text(faces[bold], 8, y, s, px)
+                c.text(faces[2 + bold], 860, y, s, px, 4278190080)
+            y += 10
+            c.line(y)
+    c.vline(850)
+    c.save(path)
+
+
+def main() -> None:
+    a: list[str] = sys.argv
+    if a[1] == "icons":
+        pairs(load(a[2]), load(a[3]), entries(a[4]), load(a[5]), a[6])
+    elif a[1] == "sheet":
+        sheet(load(a[2]), entries(a[3]), load(a[4]), a[5])
+    elif a[1] == "glyphs":
+        glyphs(load(a[2]), load(a[3]), fs.read_text(a[4]).strip(), load(a[5]), a[6])
+    else:
+        words([load(a[2]), load(a[3]), load(a[4]), load(a[5])], a[6])
+
+
+main()
