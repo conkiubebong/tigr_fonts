@@ -287,6 +287,10 @@ riêng, các dấu kết hợp và khoảng trắng đặc biệt đều giữ n
 Thêm `vi` vào cuối lệnh `verify-spacing-refinements` khi gói đối chiếu
 đã có hiệu chỉnh chung và bản tiếng Tây Ban Nha.
 
+Ở Semibold tương thích 11 px, chữ `ề` dùng dấu mũ hẹp hơn và dấu huyền
+đặt về bên trái. Phép kiểm ở bốn pha ngang yêu cầu thân chữ và hai dấu
+tạo thành ba vùng mực rời tại ngưỡng phủ 50%. Thân chữ và advance giữ nguyên.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang
@@ -538,6 +542,16 @@ daomai run --native --mem-stats --features font-existing-output "${paths[@]}" \
 daomai run --native --mem-stats --features font-existing-output "${paths[@]}" \
     tools/readability.tg -- cjk-coverage release-check/preview release-check/fonts data
 ```
+
+Để phân tích vùng mực của chữ nhỏ, chạy `score ink-profile <thư_mục_font_Windows> <fonts/app>`
+với DaoMaiUI. Công cụ dùng cùng gốc vẽ và baseline cho bốn pha ngang ở các cỡ
+9–20 px của Regular, Semibold và Bold, rồi in hai bảng phân biệt bằng cột đầu
+`glyph` và `stem`. Hàng `glyph` báo điểm chồng mực và tổng alpha của từng font
+cho toàn chữ và ba dải. Biên của các dải lấy theo chữ cơ sở trong font đối chứng.
+Dải giữa có thể gồm một phần dấu. Dấu dưới thân được đo cả trong dải dưới.
+Hàng `stem` báo độ rộng theo tổng alpha của nét trái chữ H (đơn vị 1/100 px)
+và số pixel có alpha 10–90% trên cùng một hàng cắt nét. Số pixel trung gian
+mô tả mép nét thẳng tại hàng đó. Điểm chồng mực của cả nhãn vẫn lấy từ `score corpus`.
 
 ### Kiểm gói font trên Android
 

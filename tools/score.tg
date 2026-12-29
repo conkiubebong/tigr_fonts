@@ -10,6 +10,7 @@
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
+    score.exe ink-profile <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs] [optical]
@@ -76,6 +77,10 @@ def pct(v: float) -> str:
     return str(n // 10) + "." + str(n % 10) + "%"
 
 
+PHASE_WIDTH: int = 36
+PHASE_BASELINE: int = 28
+
+
 def phase_coverage(face: DuiFace, ch: str, px: int, phase: int, raw: bool) -> list[int]:
     """Draw one glyph at a fixed origin and baseline with independent hint control."""
     cp: int = ord(ch)
@@ -83,9 +88,9 @@ def phase_coverage(face: DuiFace, ch: str, px: int, phase: int, raw: bool) -> li
     assert gid > 0, "missing glyph: " + ch
     hint: bool = dui_hint_wanted(face, cp, px * 64)
     entry: int = _dui_glyph_get_64(face, gid, px * 64, phase, hint and not raw)
-    c: Canvas = Canvas(36, 40)
+    c: Canvas = Canvas(PHASE_WIDTH, 40)
     _dui_glyph_blit(face, entry, c.pix, c.w, 0, 0, c.w, c.h,
-                    6 + face.e_left[entry], 28 - face.e_top[entry],
+                    6 + face.e_left[entry], PHASE_BASELINE - face.e_top[entry],
                     0xFF000000, False, hint and face.light_face and px <= 12)
     return [255 - (pixel & 255) for pixel in c.pix]
 
@@ -125,6 +130,88 @@ def optical_phases(system: str, app: str) -> None:
                     print(weight + " " + groups[group] + " " + str(px) + "px phase " +
                           str(phase) + "/4 fitted " + pct(fitted_sum / float(len(chars))) +
                           " raw " + pct(raw_sum / float(len(chars))))
+
+
+def ink_band(a: list[int], b: list[int], start: int, end: int) -> str:
+    """Report overlap and signed coverage independently in one raster band."""
+    union: int = 0
+    diff: int = 0
+    reference: int = 0
+    candidate: int = 0
+    for i in range(start, end):
+        union += max(a[i], b[i])
+        diff += abs(a[i] - b[i])
+        reference += a[i]
+        candidate += b[i]
+    similarity: str = pct(1.0 - float(diff) / float(union)) if union > 0 else "empty"
+    return similarity + "," + str(reference) + "," + str(candidate)
+
+
+def ink_bounds(ink: list[int]) -> list[int]:
+    start: int = 0
+    while start < len(ink) and ink[start] == 0:
+        start += 1
+    assert start < len(ink), "empty base glyph"
+    end: int = len(ink) - 1
+    while ink[end] == 0:
+        end -= 1
+    return [(start // PHASE_WIDTH) * PHASE_WIDTH, (end // PHASE_WIDTH + 1) * PHASE_WIDTH]
+
+
+def stem_pixels(ink: list[int], row: int) -> str:
+    """Measure the left H stem above the bar, in pixel coverage and edge counts."""
+    first: int = row * PHASE_WIDTH
+    limit: int = first + PHASE_WIDTH
+    start: int = first
+    while start < limit and ink[start] == 0:
+        start += 1
+    end: int = start
+    mass: int = 0
+    soft: int = 0
+    while end < limit and ink[end] > 0:
+        mass += ink[end]
+        if ink[end] < 230 and ink[end] > 25:
+            soft += 1
+        end += 1
+    assert end > start and end < limit, "missing or clipped H stem"
+    right: int = end
+    while right < limit and ink[right] == 0:
+        right += 1
+    assert right < limit, "H measurement row must separate both stems"
+    return str((mass * 100 + 127) // 255) + "," + str(soft)
+
+
+def ink_profile(system: str, app: str) -> None:
+    """Compare fixed-phase masks without measuring advances or copying contours."""
+    regular: str = "segoeui.ttf" if fs.exists(system + "/segoeui.ttf") else "arial.ttf"
+    refs: list[str] = [regular, "seguisb.ttf", "segoeuib.ttf"]
+    weights: list[str] = ["Regular", "Semibold", "Bold"]
+    bases: str = "aaaaeeeeooouuuiıi"
+    glyphs: str = "aấầậeềễệoớợuữựiỉị"
+    assert len(bases) == len(glyphs)
+    print("glyph,role,px,phase,char,base,whole_similarity,whole_ref_alpha,whole_app_alpha," +
+          "above_similarity,above_ref_alpha,above_app_alpha,body_band_similarity,body_band_ref_alpha,body_band_app_alpha," +
+          "below_similarity,below_ref_alpha,below_app_alpha")
+    print("stem,role,px,phase,char,ref_width_centipx,ref_edge_pixels,app_width_centipx,app_edge_pixels")
+    for role in range(len(weights)):
+        weight: str = weights[role]
+        reference: DuiFace = load(system + "/" + refs[role])
+        for px in range(9, 21):
+            candidate: DuiFace = load(tigr_ui_optical_label_path(app, "vi", weight, px))
+            for phase in range(4):
+                label: str = weight + "," + str(px) + "," + str(phase)
+                row: int = PHASE_BASELINE - (px * 3 + 4) // 5
+                print("stem," + label + ",H," + stem_pixels(phase_coverage(reference, "H", px, phase, False), row) +
+                      "," + stem_pixels(phase_coverage(candidate, "H", px, phase, False), row))
+                for i in range(len(glyphs)):
+                    ch: str = glyphs[i]
+                    base: str = bases[i]
+                    ref_ink: list[int] = phase_coverage(reference, ch, px, phase, False)
+                    app_ink: list[int] = phase_coverage(candidate, ch, px, phase, False)
+                    bounds: list[int] = ink_bounds(phase_coverage(reference, base, px, phase, False))
+                    print("glyph," + label + "," + ch + "," + base + "," + ink_band(ref_ink, app_ink, 0, len(ref_ink)) +
+                          "," + ink_band(ref_ink, app_ink, 0, bounds[0]) + "," + ink_band(ref_ink, app_ink, bounds[0], bounds[1]) +
+                          "," + ink_band(ref_ink, app_ink, bounds[1], len(ref_ink)))
 
 
 def line_similarity(reference: DuiFace, candidate: DuiFace, line: str, px: int) -> float:
@@ -649,7 +736,20 @@ def verify_vietnamese_fit(original: TtfFont, candidate: TtfFont, row: list[int])
         assert min(body_y) - lower >= min(35, parts.body_box[1] - parts.below[1])
 
 
-def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int], mark_row: list[int], tone: list[int], details: list[list[int]], refinements: dict[int, list[int]], position: list[int] = []) -> None:
+def group_mark_refinements(role: int, px: int) -> dict[int, list[list[int]]]:
+    groups: dict[int, list[list[int]]] = {}
+    for row in UI_MARK_REFINEMENTS[role][px - 9]:
+        cp: int = row[0]
+        if not (cp in groups):
+            groups[cp] = []
+        group: list[list[int]] = groups[cp]
+        for prior in group:
+            assert prior[1] == row[1] and prior[2] != row[2], "inconsistent detached mark fit"
+        group.append(row)
+    return groups
+
+
+def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int], mark_row: list[int], tone: list[int], details: list[list[int]], refinements: dict[int, list[list[int]]], position: list[int] = []) -> None:
     cp: int = row[0]
     parts: VietnameseParts = VietnameseParts(original, cp, row[1])
     delta: list[int] = mark_row[2:] if len(mark_row) > 0 else [0] * 7
@@ -663,8 +763,9 @@ def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int]
     if len(position) > 0:
         before = fit_optical_position(before, position[2], position[3], position[4])
     if cp in refinements:
-        before = with_vietnamese_mark(before, parts.body_count, candidate.descent, candidate.ascent, refinements[cp])
-        assert len(before.xs) > 0, "invalid final detached mark: " + chr(cp)
+        for refinement in refinements[cp]:
+            before = with_vietnamese_mark(before, parts.body_count, candidate.descent, candidate.ascent, refinement)
+            assert len(before.xs) > 0, "invalid final detached mark: " + chr(cp)
     actual: TtfOutline = TtfOutline()
     gid: int = dui_ttf_glyph_index(candidate, cp)
     assert gid > 0 and parts.body_count > 0 and dui_ttf_outline(candidate, gid, actual)
@@ -712,7 +813,7 @@ def verify_accented_pairs(base: TtfFont, fitted: TtfFont, role: int) -> None:
         assert dui_ttf_text_advance(fitted, reverse) == dui_ttf_text_advance(base, reverse), "reverse pair width differs: " + reverse
 
 
-def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[int]], fits: dict[int, list[int]], refinements: dict[int, list[int]], role: int, px: int) -> int:
+def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[int]], fits: dict[int, list[int]], refinements: dict[int, list[list[int]]], role: int, px: int) -> int:
     candidate: TtfFont = face.font
     weights: dict[int, list[int]] = {}
     for row in VIETNAMESE_HORN_WEIGHTS:
@@ -753,8 +854,9 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                 expected = fit_horned_body(expected, donor, parent.body_count, horn_end, blend[0], blend[1])
             if cp in refinements:
                 tone_points: int = len(parts.shape.xs) - horn_end
-                expected = with_vietnamese_mark(expected, len(expected.xs) - tone_points, candidate.descent, candidate.ascent, refinements[cp])
-                assert len(expected.xs) > 0, "invalid final tone on horned letter: " + ch
+                for refinement in refinements[cp]:
+                    expected = with_vietnamese_mark(expected, len(expected.xs) - tone_points, candidate.descent, candidate.ascent, refinement)
+                    assert len(expected.xs) > 0, "invalid final tone on horned letter: " + ch
             if cp in fits:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
@@ -799,10 +901,9 @@ def verify_optical_ui(root: str) -> None:
             details: dict[int, list[list[int]]] = {}
             changed: dict[int, int] = {}
             fits: dict[int, list[int]] = ui_horn_body_fits(role, px)
-            refinements: dict[int, list[int]] = {}
-            for row in UI_MARK_REFINEMENTS[role][px - 9]:
-                assert not (row[0] in refinements), "duplicate final mark fit"
-                refinements[row[0]] = row
+            refinements: dict[int, list[list[int]]] = group_mark_refinements(role, px)
+            if role == 1 and px == 11:
+                verify_grave_stack(face)
             for cp in fits:
                 changed[cp] = 1
             for row in fitted_marks[px - 9]:
@@ -901,6 +1002,13 @@ def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int) -> 
         assert phase_regions(a, False) == phase_regions(b, False), "counters changed: " + ch
 
 
+def verify_grave_stack(face: DuiFace) -> None:
+    for phase in range(4):
+        ink: list[int] = phase_coverage(face, "ề", 11, phase, False)
+        assert phase_regions(ink, True) == 3, "11 px Semibold ề must rasterize as the body and two intact marks"
+        assert phase_regions(ink, False) == 1, "11 px Semibold ề must keep its openings"
+
+
 def verify_local_interiors(before: str, after: str) -> None:
     """Verify the selected local stroke fits against the prior optical faces."""
     weights: list[str] = ["Regular", "Semibold", "Bold"]
@@ -940,6 +1048,7 @@ def verify_mark_refinements(before: str, after: str) -> None:
     """Compare the final detached mark fits against the immediately prior optical faces."""
     weights: list[str] = ["Regular", "Semibold", "Bold"]
     count: int = 0
+    phase_checks: int = 0
     for role in range(len(weights)):
         for px in range(9, 21):
             suffix: str = weights[role] + "-" + str(px) + ".ttf"
@@ -947,11 +1056,12 @@ def verify_mark_refinements(before: str, after: str) -> None:
             raw: TtfFont = load(app + "TigrUI-" + suffix).font
             original: DuiFace = load(app + "TigrUI-Compatible-" + suffix)
             fitted: DuiFace = load(after + "/app/hint/TigrUI-Compatible-" + suffix)
-            for row in UI_MARK_REFINEMENTS[role][px - 9]:
-                cp: int = row[0]
+            groups: dict[int, list[list[int]]] = group_mark_refinements(role, px)
+            for cp in groups:
+                group: list[list[int]] = groups[cp]
                 old_id: int = dui_ttf_glyph_index(original.font, cp)
                 new_id: int = dui_ttf_glyph_index(fitted.font, cp)
-                parts: VietnameseParts = VietnameseParts(raw, cp, row[1])
+                parts: VietnameseParts = VietnameseParts(raw, cp, group[0][1])
                 old: TtfOutline = TtfOutline()
                 new: TtfOutline = TtfOutline()
                 assert old_id > 0 and new_id > 0 and parts.body_count > 0
@@ -963,14 +1073,20 @@ def verify_mark_refinements(before: str, after: str) -> None:
                 base.on.extend(old.on)
                 base.ends.extend(old.ends)
                 marks: int = len(parts.shape.xs) - parts.body_count
-                expected: Outline = with_vietnamese_mark(base, len(base.xs) - marks, fitted.font.descent, fitted.font.ascent, row)
-                assert len(expected.xs) > 0 and new.ends == old.ends and new.on == old.on
-                assert new.xs == expected.xs and new.ys == expected.ys, "detached mark outline differs: " + chr(cp)
-                verify_phase_topology(original, fitted, chr(cp), px)
-                count += 1
+                for row in group:
+                    base = with_vietnamese_mark(base, len(base.xs) - marks, fitted.font.descent, fitted.font.ascent, row)
+                    assert len(base.xs) > 0
+                assert new.ends == old.ends and new.on == old.on
+                assert new.xs == base.xs and new.ys == base.ys, "detached mark outline differs: " + chr(cp)
+                if role == 1 and px == 11 and cp == ord("ề"):
+                    verify_grave_stack(fitted)
+                else:
+                    verify_phase_topology(original, fitted, chr(cp), px)
+                count += len(group)
+                phase_checks += 4
     assert count > 0
-    print(str(count) + " Vietnamese glyph fits preserve the body, other marks, advance and contour order")
-    print(str(count * 4) + " phase comparisons preserve the numbers of ink regions and counters")
+    print(str(count) + " Vietnamese mark fits preserve the body, unadjusted marks, advance and contour order")
+    print(str(phase_checks) + " phase comparisons check ink regions and openings")
 
 
 def verify_optical_position(before: str, after: str, refinements: bool) -> None:
@@ -1104,7 +1220,7 @@ def check_role_map(original: TtfFont, fitted: TtfFont, reference: TtfFont, mono:
 
 def phase_regions(coverage: list[int], ink: bool) -> int:
     """Count four-connected ink regions or eight-connected background regions."""
-    width: int = 36
+    width: int = PHASE_WIDTH
     assert len(coverage) == width * 40
     remaining: list[bool] = [(pixel >= 128) == ink for pixel in coverage]
     count: int = 0
@@ -1558,6 +1674,9 @@ def main() -> None:
         return
     if args[1] == "optical-phases":
         optical_phases(args[2], args[3])
+        return
+    if args[1] == "ink-profile":
+        ink_profile(args[2], args[3])
         return
     if args[1] == "verify-stroke-fit":
         verify_stroke_fit(args[2], args[3], args[4] if len(args) > 4 else "")
