@@ -296,6 +296,9 @@ Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồ
 Các bản khớp pixel căn thêm độ dày nét và vị trí thanh ngang hoặc lòng chữ
 ở những glyph được chọn qua bốn pha ngang. Bộ sinh giữ khung glyph và
 bề rộng ký tự. Dấu chéo của số `0` console giữ nguyên.
+Ở 9–20 px, dấu `%` của bộ chữ số dùng hai vòng và nét chéo do Tigr vẽ.
+Bộ sinh căn từng phần, giữ hai lòng vòng, khe giữa vòng và nét chéo, cùng
+bề rộng ký tự của bản scalable.
 
 ```tigr
 from daomaiui.text.labels import dui_font_handle
@@ -311,6 +314,9 @@ baseline, ô console và dấu gạch ở `0`. Lệnh
 đo chuỗi số, log và độ lệch cột trên tập độc lập với các bản theo cỡ.
 `score.exe verify-stroke-fit <before_fonts_dir> <after_fonts_dir> roles`
 đối chiếu khung ngoài, contour và advance trước và sau khi căn nét.
+`score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
+trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
+số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.
 Khi phân phối, kèm OFL của
 [DINish](data/OFL-DINish.txt), [Cousine](data/OFL-Cousine.txt) và giấy phép MIT
 của Tigr.

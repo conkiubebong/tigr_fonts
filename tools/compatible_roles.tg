@@ -7,9 +7,9 @@ from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
-from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS
+from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from optical_strokes import fit_stroke_interior, fit_stroke_weight
-from stroke import CAP_ROUND, Outline, Style, stroke
+from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 
 ROLE_UPEM: int = 2048
@@ -70,6 +70,58 @@ def distinguish_zero(out: Outline, bounds: list[int]) -> None:
         out.on.append(1)
 
 
+def percent_ellipse(out: Outline, cx: int, cy: int, rx: int, ry: int, hole: bool) -> None:
+    """Draw an eight-arc quadratic ellipse in the direction required by TrueType."""
+    x: list[int] = [1000,1000,707,414,0,-414,-707,-1000,-1000,-1000,-707,-414,0,414,707,1000]
+    y: list[int] = [0,414,707,1000,1000,1000,707,414,0,-414,-707,-1000,-1000,-1000,-707,-414]
+    for i in range(16):
+        point: int = i if hole else (16 - i) % 16
+        out.xs.append(cx + (x[point] * rx + 500) // 1000)
+        out.ys.append(cy + (y[point] * ry + 500) // 1000)
+        out.on.append(1 - point % 2)
+    out.ends.append(len(out.xs) - 1)
+
+
+def percent_outline(profile: list[int], advance: int) -> Outline:
+    """Draw two independent Tigr rings and a diagonal with flat ends."""
+    out: Outline = Outline()
+    x0: int = profile[12]
+    y0: int = profile[13]
+    x1: int = profile[14]
+    y1: int = profile[15]
+    width: int = profile[16]
+    dx: int = x1 - x0
+    dy: int = y1 - y0
+    if width <= 0 or dx <= 0 or dy <= 0:
+        return out
+    length: float = sqrt_of(float(dx * dx + dy * dy))
+    for i in [0, 6]:
+        cx: int = profile[i]
+        cy: int = profile[i + 1]
+        rx: int = profile[i + 2]
+        ry: int = profile[i + 3]
+        tx: int = profile[i + 4]
+        ty: int = profile[i + 5]
+        if tx <= 0 or ty <= 0 or rx <= tx or ry <= ty:
+            return Outline()
+        lx: int = dy * rx
+        ly: int = dx * ry
+        clearance: float = float(abs(dy * (cx - x0) - dx * (cy - y0))) - sqrt_of(float(lx * lx + ly * ly))
+        if clearance < (float(width) * 0.5 + 16.0) * length:
+            return Outline()
+        percent_ellipse(out, cx, cy, rx, ry, False)
+        percent_ellipse(out, cx, cy, rx - tx, ry - ty, True)
+    if profile[1] - profile[3] <= profile[7] + profile[9]:
+        return Outline()
+    start: int = len(out.xs)
+    stroke(out, [float(x0), float(x1)], [float(y0), float(y1)], Style(width, 100, 0, CAP_BUTT))
+    for i in range(start, len(out.xs)):
+        out.on.append(1)
+    if min(out.xs) < 0 or max(out.xs) > advance or min(out.ys) < -110 or max(out.ys) > 1620:
+        return Outline()
+    return out
+
+
 def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
     """Preserve the scalable face's glyph order and metrics at every fitted size."""
     assert len(by_size) == 12
@@ -79,6 +131,7 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
     family: str = font.family
     stem: str = path + ("/TigrMono" if font.fixed_pitch else "/TigrDigits") + "-Compatible-"
     stroke_fits: list[list[list[int]]] = ROLE_STROKE_FITS[1 if font.fixed_pitch else 0]
+    percent_id: int = dui_ttf_glyph_index(source, ord("%"))
     fs.create_dir_all(path)
     for px in range(9, 21):
         font.glyphs = glyphs[:]
@@ -97,6 +150,11 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
                 shape = fit_stroke_interior(shape, row[3], row[4], row[5], row[6])
             assert len(shape.xs) > 0, "invalid role stroke fit " + chr(cp) + " at " + str(px) + " px"
             font.glyphs[gid] = shape
+        if not font.fixed_pitch:
+            assert percent_id > 0 and font.cps[percent_id] == ord("%")
+            shape: Outline = percent_outline(DIGITS_PERCENT[px - 9], font.advances[percent_id])
+            assert len(shape.xs) > 0, "invalid percent outline at " + str(px) + " px"
+            font.glyphs[percent_id] = shape
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
