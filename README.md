@@ -263,6 +263,15 @@ Các hiệu chỉnh dấu rời Semibold có thể kiểm bằng
 `score.exe verify-final-vietnamese-marks <fonts_trước> <fonts_sau> semibold`.
 Chế độ `corpus <system_font_dir> fonts/app semibold-mark-holdout optical placement`
 đo trên nhãn độc lập và đối chiếu riêng sai khác do vị trí đặt glyph.
+Để tìm glyph gây sai khác nhiều nhất trong một tệp nhãn UTF-8, dùng
+`score.exe glyph-profile <reference.ttf> <candidate.ttf> <px> <labels.txt>`.
+Công cụ in điểm cả dòng rồi xếp từng mã ký tự theo tổng sai khác vùng mực
+nhân với số lần xuất hiện ở bốn pha DaoMaiUI. Cột `weighted_error_share_bp`
+là phần vạn của tổng lỗi glyph riêng lẻ; nó giúp chọn nét cần sửa, không
+phải phép phân rã cộng được của điểm ảnh cả dòng. Các cột vùng mực, lòng
+chữ và advance giúp phân biệt lệch hình với lệch cách chữ.
+Hai face phải có đủ glyph cho tệp nhãn; với font chữ số hãy dùng nhãn chỉ
+gồm số và dấu. Kiểm fallback tám ngôn ngữ vẫn dùng bộ kiểm gói ứng dụng.
 Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
 hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
 bề rộng ký tự, vị trí và đường nét của các dấu rời.

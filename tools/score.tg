@@ -14,6 +14,7 @@
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir> [latin]
     score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
+    score.exe glyph-profile <reference.ttf> <candidate.ttf> <9..20 px> <UTF-8 label_file>
     score.exe ink-profile <system_font_dir> <generated_fonts_app_dir> [console]
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
@@ -145,6 +146,82 @@ def optical_phases(system: str, app: str) -> None:
                     print(weight + " " + groups[group] + " " + str(px) + "px phase " +
                           str(phase) + "/4 fitted " + pct(fitted_sum / float(len(chars))) +
                           " raw " + pct(raw_sum / float(len(chars))))
+
+
+def glyph_profile(reference_path: str, candidate_path: str, px: int, labels_path: str) -> None:
+    """Rank character ink errors over labels at four subpixel phases.
+
+    Occurrence weights expose high-impact glyphs. Isolated glyph error is not
+    an additive decomposition of the separate line-similarity measurement.
+    """
+    assert 9 <= px and px <= 20, "glyph-profile supports physical sizes 9–20 px"
+    reference: DuiFace = load(reference_path)
+    candidate: DuiFace = load(candidate_path)
+    labels: list[str] = [line.strip() for line in fs.read_text(labels_path).split("\n") if line.strip() != ""]
+    assert len(labels) > 0, "glyph-profile needs at least one label"
+    counts: dict[int, int] = {}
+    line_mean: float = 0.0
+    line_worst: float = 1.0
+    for label in labels:
+        for ch in label:
+            cp: int = ord(ch)
+            counts[cp] = counts.get(cp, 0) + 1
+    for cp in counts:
+        assert dui_ttf_glyph_index(reference.font, cp) > 0, "glyph-profile reference lacks " + str(cp)
+        assert dui_ttf_glyph_index(candidate.font, cp) > 0, "glyph-profile candidate lacks " + str(cp)
+    for label in labels:
+        similarity: float = line_similarity(reference, candidate, label, px)
+        line_mean += similarity
+        line_worst = min(line_worst, similarity)
+    # cp, occurrences, difference, union, reference ink, app ink,
+    # ink-region mismatches, counter mismatches, signed advance difference.
+    rows: list[list[int]] = []
+    weighted_total: int = 0
+    for cp in counts:
+        old_id: int = dui_ttf_glyph_index(reference.font, cp)
+        new_id: int = dui_ttf_glyph_index(candidate.font, cp)
+        assert old_id > 0 and new_id > 0, "glyph-profile missing code point " + str(cp)
+        difference: int = 0
+        union: int = 0
+        reference_ink: int = 0
+        candidate_ink: int = 0
+        ink_mismatches: int = 0
+        counter_mismatches: int = 0
+        for phase in range(4):
+            before: list[int] = phase_coverage(reference, chr(cp), px, phase, False)
+            after: list[int] = phase_coverage(candidate, chr(cp), px, phase, False)
+            for i in range(len(before)):
+                difference += abs(before[i] - after[i])
+                union += max(before[i], after[i])
+                reference_ink += before[i]
+                candidate_ink += after[i]
+            if phase_regions(before, True) != phase_regions(after, True):
+                ink_mismatches += 1
+            if phase_regions(before, False) != phase_regions(after, False):
+                counter_mismatches += 1
+        if union == 0:
+            continue
+        old_advance: int = dui_ttf_advance(reference.font, old_id) * 1000 // reference.font.units_per_em
+        new_advance: int = dui_ttf_advance(candidate.font, new_id) * 1000 // candidate.font.units_per_em
+        rows.append([cp, counts[cp], difference, union, reference_ink, candidate_ink,
+                     ink_mismatches, counter_mismatches, new_advance - old_advance])
+        weighted_total += difference * counts[cp]
+    assert len(rows) > 0, "glyph-profile found no visible glyphs"
+    print("labels=" + str(len(labels)) + " line_mean=" + pct(line_mean / float(len(labels))) +
+          " line_worst=" + pct(line_worst) + " px=" + str(px))
+    print("codepoint,occurrences,ink_similarity_permille,weighted_error_share_bp,reference_alpha,app_alpha,ink_phase_mismatches,counter_phase_mismatches,advance_delta_per_1000_em")
+    while len(rows) > 0:
+        best: int = 0
+        for i in range(1, len(rows)):
+            if rows[i][2] * rows[i][1] > rows[best][2] * rows[best][1] or (
+                    rows[i][2] * rows[i][1] == rows[best][2] * rows[best][1] and rows[i][0] < rows[best][0]):
+                best = i
+        row: list[int] = rows.pop(best)
+        similarity_permille: int = ((row[3] - row[2]) * 1000 + row[3] // 2) // row[3]
+        share_bp: int = (row[2] * row[1] * 10000 + weighted_total // 2) // weighted_total if weighted_total > 0 else 0
+        print(str(row[0]) + "," + str(row[1]) + "," + str(similarity_permille) + "," +
+              str(share_bp) + "," + str(row[4]) + "," + str(row[5]) + "," +
+              str(row[6]) + "," + str(row[7]) + "," + str(row[8]))
 
 
 def ink_band(a: list[int], b: list[int], start: int, end: int) -> str:
@@ -2587,6 +2664,10 @@ def main() -> None:
         return
     if args[1] == "optical-phases":
         optical_phases(args[2], args[3])
+        return
+    if args[1] == "glyph-profile":
+        assert len(args) == 6, "usage: glyph-profile <reference.ttf> <candidate.ttf> <9..20 px> <UTF-8 label_file>"
+        glyph_profile(args[2], args[3], number(args[4]), args[5])
         return
     if args[1] == "ink-profile":
         if len(args) > 4 and args[4] == "console":
