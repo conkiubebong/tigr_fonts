@@ -269,6 +269,15 @@ Nhóm chữ thường có dấu bổ sung các cặp như `tê`, `pá`, `ré`, `
 `óx`. Dùng `corpus ... kerning optical per-size` để đo trên các nhãn khác
 với các cặp được dùng lúc tinh chỉnh.
 
+Các bản tương thích còn có hiệu chỉnh theo cỡ cho các cặp Latin đã đo.
+Khi locale là `es` hoặc một biến thể như `es-MX`, Semibold tương thích
+ưu tiên tệp `TigrUI-Compatible-Semibold-<px>-es.ttf` nếu có. Bản này chỉ
+điều chỉnh thêm một số cặp với `t` và `v`; các locale khác dùng bản chung.
+Advance từng glyph giữ nguyên, còn độ dài cả dòng có thể đổi theo kerning.
+`score.exe verify-spacing-refinements <before_fonts_dir> <after_fonts_dir>`
+kiểm các cặp đã đổi, đo qua DaoMaiUI và đối chiếu bảng outline, cmap,
+advance và số đo dòng.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang

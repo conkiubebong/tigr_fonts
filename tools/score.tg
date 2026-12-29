@@ -8,6 +8,7 @@
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements]
     score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
@@ -26,7 +27,7 @@ import fs
 from canvas import Canvas, load
 from display_text import tigr_display_text
 from icons import LUCIDE
-from sfnt import be32, tables_of
+from sfnt import be16, be32, tables_of
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
@@ -37,14 +38,14 @@ from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import _dui_ttf_u16
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern, dui_ttf_text_advance
 from daomaiui.text.true_type_outline import dui_ttf_outline
-from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
+from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path, tigr_ui_role_font
 from optical_stroke_metrics import OPTICAL_POSITIONS, UI_POSITION_REFINEMENTS, ui_optical_positions
 from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_stroke_metrics import UI_LOCAL_INTERIORS
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS
-from optical_spacing_metrics import UI_PAIR_DELTAS
+from optical_spacing_metrics import UI_PAIR_DELTAS, ui_sized_pair_deltas
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
@@ -170,7 +171,7 @@ def prefix_drift(reference: DuiFace, candidate: DuiFace, line: str, px: int) -> 
     return worst
 
 
-def verify_kerning(font: TtfFont) -> list[int]:
+def verify_kerning(font: TtfFont, native_examples: bool = True) -> list[int]:
     """Check the raw table and the runtime lookup of every encoded pair."""
     off: int = font.off_kern
     count: int = font.kern_count
@@ -198,7 +199,8 @@ def verify_kerning(font: TtfFont) -> list[int]:
         assert dui_ttf_kern(font, left, right) == adjustment
         pairs.extend([key, adjustment])
         last = key
-    for pair in ["Tr", "Té", "Tạ", "f'", "rT", "11"]:
+    examples: list[str] = ["Tr", "Té", "Tạ", "f'", "rT", "11"] if native_examples else []
+    for pair in examples:
         first: int = dui_ttf_glyph_index(font, ord(pair[0]))
         second: int = dui_ttf_glyph_index(font, ord(pair[1]))
         separate: int = dui_ttf_advance(font, first) + dui_ttf_advance(font, second)
@@ -393,8 +395,11 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
                 path = app + "/TigrUI-Compatible-Bold.ttf"
             elif compatible == "optical":
                 path = app + "/hint/TigrUI-Compatible-" + faces[role] + "-" + str(px) + ".ttf"
-            fitted: DuiFace = load(path)
+            standard: DuiFace = load(path)
             for i in range(len(locale)):
+                fitted: DuiFace = standard
+                if compatible == "optical" and locale[i] == "es":
+                    fitted = load(tigr_ui_optical_label_path(app, "es", faces[role], px))
                 size_score: float = 0.0
                 size_min: float = 1.0
                 size_drift: int = 0
@@ -444,7 +449,7 @@ def print_placement(label: str, count: int, advance: float, kerning: float, both
           " kerning " + pct(kerning / total) + " placement " + pct(both / total))
 
 
-def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont, optical_role: int = -1) -> int:
+def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont, optical_role: int = -1, px: int = 0, spanish: bool = False) -> int:
     assert base.err == 0 and candidate.err == 0 and base.units_per_em == candidate.units_per_em, "compatible face or UPEM differs"
     assert base.ascent == candidate.ascent and base.descent == candidate.descent, "compatible line metrics differ"
     assert base.typo_ascent == candidate.typo_ascent and base.typo_descent == candidate.typo_descent, "compatible typographic metrics differ"
@@ -466,6 +471,15 @@ def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont, optical_role:
                 key: int = left * 65536 + right
                 assert key not in changes, "duplicate optical pair"
                 changes[key] = spacing_row[1]
+        corrections: list[list[int]] = ui_sized_pair_deltas(optical_role, px)
+        if spanish:
+            corrections.extend(ui_sized_pair_deltas(optical_role, px, True))
+        for correction in corrections:
+            left: int = dui_ttf_glyph_index(base, correction[0])
+            right: int = dui_ttf_glyph_index(base, correction[1])
+            assert left in ids and right in ids
+            key: int = left * 65536 + right
+            changes[key] = (changes[key] if key in changes else 0) + correction[2]
     pair_count: int = base.kern_count
     for i in range(base.kern_count):
         row: int = base.kern_pairs + i * 6
@@ -487,6 +501,75 @@ def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont, optical_role:
     assert candidate.kern_count == pair_count, "unexpected compatible kerning count"
     assert len(ids) > 0 and base.kern_count > 0
     return len(ids)
+
+
+def verify_spacing_tables(before: str, after: str, localized: bool) -> None:
+    """Check every table outside kerning and the required checksum or family-name changes."""
+    original: list[int] = fs.read_bytes(before)
+    fitted: list[int] = fs.read_bytes(after)
+    assert be16(original, 4) == be16(fitted, 4)
+    for i in range(be16(original, 4)):
+        rec: int = 12 + i * 16
+        assert original[rec:rec + 4] == fitted[rec:rec + 4]
+        tag: str = chr(original[rec]) + chr(original[rec + 1]) + chr(original[rec + 2]) + chr(original[rec + 3])
+        if tag == "kern" or (localized and tag == "name"):
+            continue
+        a: int = be32(original, rec + 8)
+        b: int = be32(fitted, rec + 8)
+        size: int = be32(original, rec + 12)
+        assert size == be32(fitted, rec + 12), "spacing changed table size: " + tag
+        if tag == "head":
+            assert original[a:a + 8] == fitted[b:b + 8] and original[a + 12:a + size] == fitted[b + 12:b + size]
+        else:
+            assert original[a:a + size] == fitted[b:b + size], "spacing changed table: " + tag
+
+
+def verify_spacing_face(before: str, after: str, rows: list[list[int]], px: int, localized: bool) -> int:
+    verify_spacing_tables(before, after, localized)
+    a: DuiFace = load(before)
+    b: DuiFace = load(after)
+    old_pairs: list[int] = verify_kerning(a.font, False)
+    new_pairs: list[int] = verify_kerning(b.font, False)
+    expected: dict[int, int] = {}
+    for i in range(0, len(old_pairs), 2):
+        expected[old_pairs[i]] = old_pairs[i + 1]
+    for row in rows:
+        left: int = dui_ttf_glyph_index(a.font, row[0])
+        right: int = dui_ttf_glyph_index(a.font, row[1])
+        assert left > 0 and right > 0
+        key: int = left * 65536 + right
+        value: int = dui_ttf_kern(a.font, left, right) + row[2]
+        expected[key] = value
+        assert dui_ttf_kern(b.font, left, right) == value
+        l: str = chr(row[0])
+        r: str = chr(row[1])
+        pair: str = l + r
+        advance: int = dui_glyph_measure_text_fx(b, l, px) + dui_glyph_measure_text_fx(b, r, px)
+        assert dui_glyph_measure_text_fx(b, pair, px) == advance + (value * px * 64 + 500) // 1000
+    count: int = 0
+    for key in expected:
+        if expected[key] != 0:
+            count += 1
+    assert len(new_pairs) == 2 * count
+    for i in range(0, len(new_pairs), 2):
+        key: int = new_pairs[i]
+        assert key in expected and expected[key] == new_pairs[i + 1], "unexpected change to kerning"
+    return len(rows)
+
+
+def verify_spacing_refinements(before: str, after: str) -> None:
+    """Compare the common and Spanish optical faces with their spacing baselines."""
+    weights: list[str] = ["Regular", "Semibold", "Bold"]
+    common: int = 0
+    localized: int = 0
+    for role in range(len(weights)):
+        for px in range(9, 21):
+            common_path: str = "/app/hint/TigrUI-Compatible-" + weights[role] + "-" + str(px)
+            common += verify_spacing_face(before + common_path + ".ttf", after + common_path + ".ttf", ui_sized_pair_deltas(role, px), px, False)
+            rows: list[list[int]] = ui_sized_pair_deltas(role, px, True)
+            if len(rows) > 0:
+                localized += verify_spacing_face(after + common_path + ".ttf", after + common_path + "-es.ttf", rows, px, True)
+    print(str(common) + " common and " + str(localized) + " Spanish pair adjustments preserve cmap, advance and outline tables")
 
 
 def verify_compatible_bold(root: str) -> None:
@@ -674,7 +757,7 @@ def verify_optical_ui(root: str) -> None:
             path: str = app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + ".ttf"
             face: DuiFace = load(path)
             candidate: TtfFont = face.font
-            advances += check_compatible_ui_metrics(base, candidate, role)
+            advances += check_compatible_ui_metrics(base, candidate, role, px)
             verify_accented_pairs(base, candidate, role)
             pairs += candidate.kern_count
             original_size: TtfFont = load(app + "/hint/TigrUI-" + name + "-" + str(px) + ".ttf").font
@@ -744,6 +827,15 @@ def verify_optical_ui(root: str) -> None:
                     verify_vietnamese_fit(original_size, candidate, row)
                 accents += 1
             horns += verify_horned_forms(original_size, face, tone_moves, fits, refinements, role, px)
+            spanish: list[list[int]] = ui_sized_pair_deltas(role, px, True)
+            if len(spanish) > 0:
+                variant: str = tigr_ui_optical_label_path(app, "es", name, px)
+                assert variant.endswith("-es.ttf")
+                verify_spacing_face(path, variant, spanish, px, True)
+                spanish_family: int = tigr_ui_label_family(root, "es-MX", classes[role], px, False, True)
+                standard_family: int = tigr_ui_label_family(root, "pt-BR", classes[role], px, False, True)
+                assert dui_font_family_pick(spanish_family, ord("a")) == dui_fonts_load_file(variant)
+                assert dui_font_family_pick(standard_family, ord("a")) == dui_fonts_load_file(path)
         primary: int = dui_fonts_load_file(app + "/hint/TigrUI-Compatible-" + name + "-14.ttf")
         original: int = dui_fonts_load_file(original_path)
         mixed: int = tigr_ui_label_family(root, "ko", classes[role], 14, False, True)
@@ -1421,6 +1513,9 @@ def main() -> None:
         return
     if args[1] == "verify-local-interior":
         verify_local_interiors(args[2], args[3])
+        return
+    if args[1] == "verify-spacing-refinements":
+        verify_spacing_refinements(args[2], args[3])
         return
     if args[1] == "optical-phases":
         optical_phases(args[2], args[3])

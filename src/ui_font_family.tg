@@ -1,5 +1,6 @@
 """DaoMaiUI fallback families for the TigrUI font packages."""
 
+import fs
 from daomaiui.text.font_registry import dui_fonts_load_file, dui_font_family, dui_font_family_add, dui_font_family_len
 
 
@@ -18,6 +19,14 @@ def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) ->
         if scalable > 0:
             return scalable
     return dui_fonts_load_file(app + "/" + prefix + "-Regular.ttf")
+
+
+def tigr_ui_optical_label_path(app: str, language: str, face: str, px: int) -> str:
+    """Resolve the optional compatible face for a language and physical pixel size."""
+    stem: str = app + "/hint/TigrUI-Compatible-" + face + "-" + str(px)
+    if language == "es" and face == "Semibold" and fs.exists(stem + "-es.ttf"):
+        return stem + "-es.ttf"
+    return stem + ".ttf"
 
 
 def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatible_bold: bool = False, compatible_text: bool = False) -> int:
@@ -64,7 +73,7 @@ def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatibl
     fitted: int = 0
     use_bold: bool = compatible_bold and weight == 700
     if (compatible_text or use_bold) and 9 <= px and px <= 20:
-        fitted = dui_fonts_load_file(app + "/hint/TigrUI-Compatible-" + face + "-" + str(px) + ".ttf")
+        fitted = dui_fonts_load_file(tigr_ui_optical_label_path(app, language, face, px))
     if fitted == 0 and use_bold:
         fitted = dui_fonts_load_file(app + "/TigrUI-Compatible-Bold.ttf")
         if fitted == 0:

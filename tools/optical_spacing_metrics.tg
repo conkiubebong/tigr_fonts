@@ -943,3 +943,82 @@ UI_PAIR_DELTAS: list[list[list[int]]] = [
         [376, 74, 44, 46],
     ],
 ]
+
+# Small optical pair corrections selected on isolated, phase-tested pairs.
+# Row: left, right, signed change, size mask (bit 0 is 9 px).
+UI_SIZED_PAIR_DELTAS: list[list[list[int]]] = [
+    [  # Regular
+        [65, 67, 4, 0x800],
+        [65, 67, 5, 0x200],
+        [65, 71, 4, 0x800],
+        [65, 71, 5, 0x200],
+        [69, 88, 4, 0x600],
+        [98, 225, -4, 0x492],
+        [98, 225, -8, 0x900],
+        [98, 225, -12, 0x224],
+        [98, 225, -14, 0x040],
+        [116, 243, -4, 0x492],
+        [118, 224, -4, 0x080],
+        [118, 224, -8, 0x060],
+        [118, 224, -12, 0xc18],
+        [118, 224, -16, 0x204],
+        [118, 224, -18, 0x100],
+        [118, 224, -19, 0x002],
+        [119, 111, 4, 0xc00],
+    ],
+    [  # Semibold
+        [65, 67, 4, 0x900],
+        [65, 71, 4, 0x908],
+        [65, 71, 6, 0x040],
+        [65, 71, 7, 0x200],
+        [98, 225, -4, 0x080],
+        [98, 225, -8, 0x521],
+        [98, 225, -12, 0x008],
+        [116, 101, -4, 0x140],
+        [116, 111, -4, 0x100],
+        [116, 243, -4, 0x140],
+        [118, 224, -16, 0x780],
+    ],
+    [  # Bold
+        [98, 225, -4, 0xa80],
+        [98, 225, -8, 0x028],
+        [98, 225, -9, 0x002],
+        [98, 225, -10, 0x400],
+        [114, 105, 4, 0x400],
+        [116, 99, -4, 0x400],
+        [116, 101, -4, 0x400],
+        [116, 111, -4, 0x400],
+        [116, 243, -4, 0x400],
+        [118, 224, -4, 0x0c1],
+        [118, 224, -8, 0x302],
+        [118, 224, -12, 0xc0c],
+        [118, 224, -16, 0x010],
+    ],
+]
+
+# Additional corrections for Semibold labels in Spanish, relative to the
+# common fitted face. Keep these word-spacing adjustments scoped to Spanish.
+UI_SPANISH_PAIR_DELTAS: list[list[int]] = [
+        [116, 101, -1, 0x100],
+        [116, 101, -2, 0x040],
+        [116, 101, -5, 0x80d],
+        [116, 101, -6, 0x6b2],
+        [116, 111, -1, 0x100],
+        [116, 111, -5, 0x80d],
+        [116, 111, -6, 0x6f2],
+        [118, 101, 2, 0xa00],
+        [118, 101, 3, 0x540],
+        [118, 111, 2, 0xa00],
+        [118, 111, 3, 0x540],
+]
+
+
+def ui_sized_pair_deltas(role: int, px: int, spanish: bool = False) -> list[list[int]]:
+    """Return the active pair rows for a compatible face."""
+    if px < 9 or px > 20:
+        return []
+    bit: int = 1 << (px - 9)
+    table: list[list[int]] = UI_SIZED_PAIR_DELTAS[role]
+    if spanish:
+        table = UI_SPANISH_PAIR_DELTAS if role == 1 else []
+    return [row for row in table if (row[3] & bit) != 0]

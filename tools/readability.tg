@@ -29,7 +29,7 @@ from canvas import Canvas, load
 from display_text import tigr_display_text
 from graphemes import tigr_grapheme_boundaries
 from label_layout import tigr_wrap_label, tigr_ellipsize_label
-from ui_font_family import tigr_ui_label_family
+from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path
 from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
@@ -195,7 +195,7 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
                 assert fitted > 0 and normal > 0 and fitted != normal
                 assert dui_font_family_pick(family, ord("a")) == fitted
                 if optical:
-                    face_path: str = root + "/app/hint/TigrUI-Compatible-" + weight + "-" + str(px) + ".ttf"
+                    face_path: str = tigr_ui_optical_label_path(root + "/app", locales[i], weight, px)
                     assert fitted == dui_fonts_load_file(face_path), "optical face not selected: " + face_path
                 if i == 2 or i == 3 or i == 5:
                     extra: int = dui_font_family_at(family, 2)
