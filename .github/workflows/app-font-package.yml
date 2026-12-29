@@ -1,0 +1,116 @@
+name: App font package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/app-font-package.yml
+      - build.ps1
+      - src/**
+      - tools/**
+      - data/**
+      - tigr.modules.lock
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+      compiler: ${{ steps.compiler.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Windows compiler and font modules
+        id: compiler
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release view -R conkiubebong/Tigr --json tagName --jq .tagName
+          if ($LASTEXITCODE -ne 0 -or $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Compiler tag is invalid' }
+          $name = "tigr-$tag-windows-x64-embeddable.zip"
+          $download = New-Item -ItemType Directory "$env:RUNNER_TEMP/daomai-release"
+          gh release download "$tag" -R conkiubebong/Tigr -p "$name" -p SHA256SUMS --dir $download.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $line = Get-Content "$download/SHA256SUMS" | Where-Object { ($_ -split '\s+')[-1] -eq $name }
+          $expected = ($line -split '\s+')[0]
+          if ((Get-FileHash -LiteralPath "$download/$name").Hash -ne $expected) { throw 'Compiler checksum differs' }
+          $compiler = "$env:RUNNER_TEMP/daomai"
+          Expand-Archive -LiteralPath "$download/$name" -DestinationPath $compiler
+          $compiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          & "$compiler/daomai.exe" --version
+          foreach ($module in @('tigr_fs','tigr_win32','tigr_daomaiui')) {
+            & "$compiler/daomai.exe" install -y $module
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Build the app font package
+        id: package
+        shell: pwsh
+        run: |
+          ./tools/build-app-package.ps1 -Archive "$env:RUNNER_TEMP/app-fonts.zip"
+          $hash = (Get-FileHash -LiteralPath "$env:RUNNER_TEMP/app-fonts.zip").Hash.ToLowerInvariant()
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-fonts
+          path: ${{ runner.temp }}/app-fonts.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            machine: arm64
+          - runner: macos-15-intel
+            arch: x64
+            machine: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-fonts
+          path: ${{ runner.temp }}/app-fonts
+      - name: Install the matching macOS compiler and font modules
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAOMAI_TAG: ${{ needs.build.outputs.compiler }}
+          ARCH: ${{ matrix.arch }}
+          MACHINE: ${{ matrix.machine }}
+        run: |
+          test "$(uname -m)" = "$MACHINE"
+          name="tigr-${DAOMAI_TAG}-macos-${ARCH}.tar.gz"
+          download="$(mktemp -d)"
+          gh release download "$DAOMAI_TAG" -R conkiubebong/Tigr -p "$name" -p SHA256SUMS --dir "$download"
+          (cd "$download" && awk -v file="$name" '$2 == file' SHA256SUMS | shasum -a 256 -c -)
+          tar -xzf "$download/$name" -C "$download"
+          compiler="$download/tigr-${DAOMAI_TAG}-macos-${ARCH}"
+          "$compiler/daomai" --version
+          echo "$compiler" >> "$GITHUB_PATH"
+          for module in tigr_fs tigr_daomaiui; do
+            "$compiler/daomai" install -y "$module"
+          done
+      - name: Verify package and render on macOS
+        shell: bash
+        env:
+          PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          bash tools/verify-app-package.sh "$RUNNER_TEMP/app-fonts/app-fonts.zip" "$PACKAGE_SHA256" "$RUNNER_TEMP/font-preview"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: font-preview-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/font-preview
+          if-no-files-found: error
+          retention-days: 7
