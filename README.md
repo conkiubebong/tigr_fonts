@@ -101,7 +101,7 @@ Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và
 ## So với font cũ / Closeness to the replaced faces
 
 `tools/score.tg` vẽ cũ và mới bằng renderer tigr_daomaiui, điểm = 1 - Σ|a-b| / Σmax(a,b) trên mực (6–48 px).
-Trung bình: chữ Regular ~68%, Bold ~69% so với Segoe UI / Semibold; icon ~77% so với Lucide. Độ đậm lệch vài %, bề rộng ASCII trùng.
+Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~79% so với Lucide. Độ đậm lệch vài %, bề rộng ASCII trùng. Để chữ và icon nét trên màn hình, dùng `tigr_daomaiui` v0.4.9 trở lên.
 
 ![Tiếng Việt](preview/vietnamese.png)
 ![Ngôn ngữ](preview/languages.png)
