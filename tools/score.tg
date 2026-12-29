@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh|label-fresh] [compatible-bold|optical] [per-size|placement]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh|label-fresh|placement-holdout] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
@@ -59,7 +59,7 @@ from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
-from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
+from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
@@ -467,6 +467,12 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
             ["Restaurar el tema predeterminado", "Elegir otro dispositivo de salida", "Conservar las dos versiones",
              "Ocultar los controles durante la reproducción", "Eliminar la carpeta vacía"],
         ]
+    elif mode == "placement-holdout":
+        texts[1] = ["Xin cấp quyền truy cập vào bộ nhớ", "Đổi định dạng của bản thu hiện hành",
+                    "Sửa tên hiển thị của mục được chọn", "Giữ nguyên thư mục trong lần chạy tới",
+                    "Kiểm tra ảnh gốc trước khi đồng bộ", "Dùng bộ lọc mặc định cho ảnh mới",
+                    "Thêm ghi chú để đánh dấu thay đổi", "Tải thêm nội dung ở cuối trang",
+                    "Dữ liệu đã được lưu thành công", "Xác thực chữ ký của gói cập nhật"]
     elif mode == "holdout":
         texts = [
             ["Turn on preview mode", "Video and sound settings", "Wait for the upload to finish"],
@@ -678,22 +684,30 @@ def verify_spacing_face(before: str, after: str, rows: list[list[int]], px: int,
     return len(rows)
 
 
-def verify_vietnamese_rounding(common: str, variant: str, px: int, rows: list[list[int]]) -> int:
-    """Check the physical rounding step on every supported follower."""
-    base: TtfFont = load(common).font
-    pairs: list[list[int]] = []
-    for row in rows:
-        left: int = dui_ttf_glyph_index(base, row[0])
-        assert left > 0
-        for ch in ui_vi_rounding_followers(row[0]):
-            cp: int = ord(ch)
-            right: int = dui_ttf_glyph_index(base, cp)
-            assert right > 0
-            original: int = dui_ttf_kern(base, left, right)
-            adjusted: int = ui_kern_after_rounding(original, px * 64, row[1])
-            if adjusted != original:
-                pairs.append([row[0], cp, adjusted - original, row[1]])
-    return verify_spacing_face(common, variant, pairs, px, True, True)
+def verify_vietnamese_placement(before: str, after: str, px: int) -> int:
+    """Check the bounded physical change in every affected pair."""
+    verify_spacing_tables(before, after, True)
+    a: DuiFace = load(before)
+    b: DuiFace = load(after)
+    old: list[int] = verify_kerning(a.font, False)
+    new: list[int] = verify_kerning(b.font, False)
+    keys: dict[int, int] = {}
+    for i in range(0, len(old), 2):
+        keys[old[i]] = 1
+    for i in range(0, len(new), 2):
+        keys[new[i]] = 1
+    changed: int = 0
+    for key in keys:
+        left: int = key // 65536
+        right: int = key % 65536
+        step: int = _dui_glyph_kern_fx(b, left, right, px * 64) - _dui_glyph_kern_fx(a, left, right, px * 64)
+        if step != 0:
+            assert abs(step) >= 4 and abs(step) <= 32
+            changed += 1
+    for text in ["  ", "12", "99", "a" + chr(0xA0), chr(0xA0) + "b", "a" + chr(0x202F), chr(0x202F) + "b"]:
+        assert dui_glyph_measure_text_fx(a, text, px) == dui_glyph_measure_text_fx(b, text, px), "spacing changed for " + text
+    assert changed > 0
+    return changed
 
 
 def verify_spacing_refinements(before: str, after: str, vietnamese_only: bool) -> None:
@@ -713,14 +727,22 @@ def verify_spacing_refinements(before: str, after: str, vietnamese_only: bool) -
                     localized += verify_spacing_face(before + common_path + "-es.ttf", after + common_path + "-es.ttf", [], px, False)
                 else:
                     localized += verify_spacing_face(after + common_path + ".ttf", after + common_path + "-es.ttf", rows, px, True)
-            vi_rows: list[list[int]] = ui_vi_rounding_rows(role, px)
-            if len(vi_rows) > 0:
-                vietnamese += verify_vietnamese_rounding(after + common_path + ".ttf", after + common_path + "-vi.ttf", px, vi_rows)
+            if ui_has_vietnamese_placement(role, px):
+                variant: str = tigr_ui_optical_label_path(after + "/app", "vi", weights[role], px)
+                previous: str = tigr_ui_optical_label_path(before + "/app", "vi", weights[role], px)
+                base: TtfFont = load(after + "/app/TigrUI-" + weights[role] + ".ttf").font
+                fitted: DuiFace = load(variant)
+                check_compatible_ui_metrics(base, fitted.font, role, px, "vi")
+                if vietnamese_only:
+                    vietnamese += verify_vietnamese_placement(previous, variant, px)
+                else:
+                    verify_spacing_tables(after + common_path + ".ttf", variant, True)
     if vietnamese_only:
         print("Common and Spanish optical faces retain their prior metrics and outlines")
     else:
         print(str(common) + " common and " + str(localized) + " Spanish pair adjustments preserve cmap, advance and outline tables")
-    print(str(vietnamese) + " Vietnamese pairs shift by the measured 26.6 unit with identical outlines and advances")
+    if vietnamese_only:
+        print(str(vietnamese) + " Vietnamese pair steps improved within 1/16–1/2 px; outlines and advances are identical")
 
 
 def verify_compatible_bold(root: str) -> None:
@@ -1037,8 +1059,7 @@ def verify_optical_ui(root: str) -> None:
                 standard_family: int = tigr_ui_label_family(root, "pt-BR", classes[role], px, False, True)
                 assert dui_font_family_pick(spanish_family, ord("a")) == dui_fonts_load_file(variant)
                 assert dui_font_family_pick(standard_family, ord("a")) == dui_fonts_load_file(path)
-            vi_rows: list[list[int]] = ui_vi_rounding_rows(role, px)
-            if len(vi_rows) > 0:
+            if ui_has_vietnamese_placement(role, px):
                 variant: str = tigr_ui_optical_label_path(app, "vi", name, px)
                 assert variant.endswith("-vi.ttf")
                 verify_spacing_tables(path, variant, True)

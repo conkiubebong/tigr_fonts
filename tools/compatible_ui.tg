@@ -14,7 +14,7 @@ from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_stroke_interior, fit_stroke_weight, fit_role_ink
 from optical_stroke_metrics import ui_optical_positions, STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits, UI_LETTER_FITS
-from optical_spacing_metrics import ui_compatible_kerning, ui_sized_pair_deltas, ui_vi_rounding_rows
+from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement, ui_sized_pair_deltas
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
@@ -288,8 +288,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         font.family = family + " ES"
         font.kern = remap_kerning(ui_compatible_kerning(base, role, px, "es"), glyph_ids)
         fs.write_file(app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + "-es.ttf", build(font))
-    vietnamese: list[list[int]] = ui_vi_rounding_rows(role, px)
-    if len(vietnamese) > 0:
+    if ui_has_vietnamese_placement(role, px):
         font.family = family + " VI"
         font.kern = remap_kerning(ui_compatible_kerning(base, role, px, "vi"), glyph_ids)
         fs.write_file(app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + "-vi.ttf", build(font))

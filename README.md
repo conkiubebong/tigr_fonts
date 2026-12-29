@@ -285,18 +285,16 @@ Advance từng glyph giữ nguyên, còn độ dài cả dòng có thể đổi 
 kiểm các cặp đã đổi, đo qua DaoMaiUI và đối chiếu bảng outline, cmap,
 advance và số đo dòng.
 
-Locale `vi` hoặc `vi-VN` có bản tương thích `-vi.ttf` cho Semibold ở
-9–20 px và Regular ở 9, 12, 14, 15, 16, 18 và 20 px. Cỡ Regular khác
-trong khoảng 9–20 px dùng bản tương thích chung.
-Bản này bù đúng một đơn vị 1/64 px khi sai số làm tròn của chữ đứng trước
-đã được đo ở cỡ đó và bảng kerning có thể biểu diễn đúng bước bù. Phép bù
-chỉ áp dụng trước chữ Latin hoặc dấu câu/dấu cách
-thông thường đã công bố trong bảng hiệu chỉnh. Advance của chữ đứng
-riêng, các dấu kết hợp và khoảng trắng đặc biệt đều giữ nguyên. Regular
-14 px có thêm bước bù sau dấu cách thường khi theo sau là ký tự hiển thị.
-Khoảng cách giữa hai dấu cách liên tiếp giữ nguyên.
-Thêm `vi` vào cuối lệnh `verify-spacing-refinements` khi gói đối chiếu
-đã có hiệu chỉnh chung và bản tiếng Tây Ban Nha.
+Locale `vi` hoặc `vi-VN` chọn bản tương thích `-vi.ttf` ở mọi cỡ 9–20 px
+cho Regular và Semibold. Bold dùng bản tương thích chung.
+Bản tiếng Việt tính bước đặt giữa hai glyph từ số đo advance, khoảng cách
+cặp và độ tròn của lưới pixel. Hiệu chỉnh mới từ 1/16 đến 1/2 px cho
+chữ Latin, chữ Việt, dấu câu và dấu cách thông thường. Face tiếng Việt
+và face chung dùng cùng outline, advance từng glyph và các quy tắc
+khoảng cách đặc biệt cho dấu cách liên tiếp, chữ số và NBSP.
+Dùng `score.exe verify-spacing-refinements <before_fonts_dir> <after_fonts_dir> vi`
+để đối chiếu hai gói liên tiếp. Chế độ `corpus ... placement-holdout optical per-size`
+đo ảnh cả dòng và độ trôi của tiền tố trên nhãn tiếng Việt ngoài tập hiệu chỉnh.
 
 Ở Semibold tương thích 11 px, chữ `ề` dùng dấu mũ hẹp hơn và dấu huyền
 đặt về bên trái. Phép kiểm ở bốn pha ngang yêu cầu thân chữ và hai dấu
