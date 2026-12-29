@@ -17,7 +17,7 @@ includes the Lucide ISC and Feather MIT notices.
 | `tigr-fonts-icons.zip` | 20 TTF icon, mỗi file 199 hình gốc + 1.990 hình ghép dấu phụ (`names.txt` ghi mã) |
 | `tigr-fonts-hinted.zip` | TTF giao diện khớp lưới điểm ảnh (cỡ 9–32) |
 | `TigrApp-Icons.ttf` | mọi icon mà DaoMaiUI gọi theo tên Lucide, cùng số đo với lucide.ttf, để nhúng vào app |
-| `TigrApp-Icons-Compatible.ttf` | toàn bộ 1.539 mã Lucide 0.460.0 và 439 icon riêng Tigr, có các bản 9–20 px |
+| `TigrApp-Icons-Compatible.ttf` | toàn bộ 1.539 mã Lucide 0.460.0 và 475 icon riêng Tigr, có các bản 9–20 px |
 | `TigrMono-Regular.ttf` | Font đơn cách cho console và nhật ký, ô chữ rộng 550/1000 em theo Consolas |
 | `TigrDigits-Regular.ttf` | Chữ số tỷ lệ và dấu số, với bề rộng theo Bahnschrift ở cấu hình mặc định |
 | `TigrDigits-Compatible.ttf` | Chữ số và dấu số từ DINish, với bề rộng chính xác theo Bahnschrift mặc định |
@@ -47,7 +47,7 @@ Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 
 Khi build từ mã nguồn, `fonts/app/hint/` cũng có `TigrApp-Icons-9.ttf` đến
 `TigrApp-Icons-20.ttf`. Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
-`TigrApp-Icons-14.ttf` ở 14 px. Các bản này giữ mã ký tự và bề rộng của 507 icon.
+`TigrApp-Icons-14.ttf` ở 14 px. Các bản này giữ mã ký tự và bề rộng của 615 icon.
 Dùng `TigrApp-Icons.ttf` cho các cỡ còn lại.
 
 Nét chữ và icon được vẽ riêng cho repo này (`src/glyphs.tg`, `src/icons.tg`). Một số icon dùng
@@ -58,7 +58,7 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 
 ## TigrApp-Icons
 
-579 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
+615 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
 Cùng mã ký tự với các tên Lucide mà DaoMaiUI gọi; không chép đường vẽ của bộ icon nào.
 All drawn here on a 24 grid; code points match the Lucide names DaoMaiUI asks for, no artwork is taken from any icon set.
 Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và tên).
@@ -66,7 +66,7 @@ Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và
 32 icon ảnh, âm thanh, video và công cụ phát triển được nối tiếp ở U+F1D1–U+F1F0.
 Các ứng dụng dùng mã của 475 icon trước đó có thể nạp file mới trực tiếp.
 
-### Sáu bộ icon theo chủ đề
+### Chín bộ icon theo chủ đề
 
 | Bộ | Phạm vi | Mã |
 |---|---|---|
@@ -76,9 +76,12 @@ Các ứng dụng dùng mã của 475 icon trước đó có thể nạp file m�
 | Imaging | Tìm ảnh mẫu, mặt nạ, khử nhiễu, kênh màu và biến dạng lưới | U+F230–U+F23B |
 | Motion | Keyframe, tracking, ổn định, cắt ghép và xuất video | U+F240–U+F24B |
 | Remote | Phiên điều khiển, clipboard, chất lượng mạng và chuyển màn hình | U+F250–U+F25B |
+| Accessibility | Điều hướng bàn phím, chữ lớn, tương phản, phụ đề và đọc màn hình | U+F260–U+F26B |
+| Data | Tensor, chọn hàng/cột, broadcasting, dữ liệu thưa và chuẩn hóa | U+F270–U+F27B |
+| Audio | Đo đỉnh, noise gate, kênh mono/stereo, cắt khoảng lặng và phổ âm | U+F280–U+F28B |
 
 Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
-Cả 72 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
+Cả 108 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
 `dui_icon_glyph`. Lệnh `readability.exe icon-sets <out_dir> fonts/app`
 kiểm bản riêng, bản tổng và dựng bảng mẫu ở 9, 12, 20 px.
