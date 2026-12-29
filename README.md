@@ -271,6 +271,9 @@ Với Semibold, `à` và `á` ở 10, 12–14 và 18 px, cùng `ã` ở 13 và 1
 giữ nguyên; `verify-optical-ui` kiểm thân, dấu và lòng chữ ở bốn pha.
 Các cỡ còn lại giữ nét cũ vì phép thử thấy lòng chữ có thể bị kín hoặc
 có nhãn độc lập giảm điểm. Điểm chữ nhỏ vẫn dưới mục tiêu 95%.
+Riêng ở 11 px, Semibold `à`, `á`, `ã` giữ thân và dấu hiện có, chỉ căn lại
+thân theo hình hiển thị DaoMaiUI. Bốn pha đều giữ lòng chữ mở; sáu tập câu
+kiểm độc lập không giảm điểm. Nhãn tiếng Việt tăng từ 83,5% lên 83,8%.
 Dấu móc của `ơ` và `ư` giữ hình nét Tigr. Ở một số cỡ 9–20 px, bộ sinh
 lấy thân `O/U/o/u` tương ứng đã căn nét và dời móc tới vai chữ mới. Dấu
 thanh rời được căn theo thân, còn advance và baseline giữ nguyên. Kiểm

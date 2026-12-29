@@ -14,6 +14,14 @@ SEMIBOLD_PLAIN_A_TARGETS: list[int] = [
     18 * 65536 + 224, 18 * 65536 + 225, 18 * 65536 + 227,
 ]
 
+# [code point, body x/y scale in thousandths, x/y shift in font units].
+# Preserve the fitted detached marks and advance at 11 physical pixels.
+SEMIBOLD_A11_FITS: list[list[int]] = [
+    [224, 1050, 950, 0, 0],
+    [225, 1050, 950, 15, 20],
+    [227, 1000, 1050, -30, 0],
+]
+
 # Weight index, physical size and code point, followed by offset and scale
 # for the breve (x/y, x/y), then for the tone. Scales are in thousandths.
 UI_BREVE_MARKS: list[list[int]] = [

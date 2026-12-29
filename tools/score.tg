@@ -1140,6 +1140,7 @@ def verify_optical_ui(root: str) -> None:
     print(str(detailed_marks) + " detached Vietnamese mark fits retain the body box and mark clearance")
     print(str(horns) + " checks preserve attached horns, detached tones and counters of Ơ/Ư forms")
     verify_plain_vi_bodies(root)
+    verify_semibold_a11(root)
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
 
 
@@ -1189,6 +1190,33 @@ def verify_plain_vi_bodies(root: str) -> None:
                 assert phase_regions(ink, True) >= 2, "mark touched body: " + detail
             checked += 1
     print(str(checked) + " Semibold Vietnamese bodies reuse calibrated Tigr a with intact marks and topology")
+
+
+def verify_semibold_a11(root: str) -> None:
+    """Keep accented a counters open at every pen phase in each UI face."""
+    stem: str = root + "/app/hint/TigrUI-Compatible-Semibold-11"
+    standard: DuiFace = load(stem + ".ttf")
+    count: int = 0
+    for variant in ["", "-es", "-vi"]:
+        face: DuiFace = standard if variant == "" else load(stem + variant + ".ttf")
+        for cp in [224, 225, 227]:
+            original: TtfOutline = TtfOutline()
+            actual: TtfOutline = TtfOutline()
+            original_gid: int = dui_ttf_glyph_index(standard.font, cp)
+            actual_gid: int = dui_ttf_glyph_index(face.font, cp)
+            assert original_gid > 0 and actual_gid > 0
+            assert dui_ttf_outline(standard.font, original_gid, original)
+            assert dui_ttf_outline(face.font, actual_gid, actual)
+            assert actual.xs == original.xs and actual.ys == original.ys
+            assert actual.on == original.on and actual.ends == original.ends
+            assert dui_ttf_advance(face.font, actual_gid) == dui_ttf_advance(standard.font, original_gid)
+            for phase in range(4):
+                ink: list[int] = phase_coverage(face, chr(cp), 11, phase, False)
+                detail: str = chr(cp) + " variant " + variant + " phase " + str(phase)
+                assert phase_regions(ink, False) == 2, "Semibold 11 px counter differs: " + detail
+                assert phase_regions(ink, True) >= 2, "Semibold 11 px mark touched body: " + detail
+                count += 1
+    print(str(count) + " Semibold 11 px a-accent rasters keep open counters and detached marks")
 
 
 def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int, cutoff: int = 128) -> None:

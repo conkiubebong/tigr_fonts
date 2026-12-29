@@ -17,7 +17,7 @@ from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits, UI_LET
 from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement, ui_sized_pair_deltas
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
-from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS, SEMIBOLD_A11_FITS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
 from vietnamese_body_metrics import ui_final_mark_fits
 from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits, ui_stack_mark_fits
@@ -116,6 +116,50 @@ def reuse_plain_vietnamese_body(font: Font, base: TtfFont, fitted: TtfFont,
     assert candidate.xs[len(donor.xs):] == body.xs[count:]
     assert candidate.ys[len(donor.ys):] == body.ys[count:]
     assert candidate.on[len(donor.on):] == body.on[count:]
+    font.glyphs[slot] = candidate
+
+
+def fit_semibold_a11_body(font: Font, base: TtfFont, fitted: TtfFont,
+                          glyph_ids: dict[int, int], row: list[int]) -> None:
+    """Fit the existing a body at 11 px while retaining its counter and marks."""
+    cp: int = row[0]
+    original: VietnameseParts = VietnameseParts(fitted, cp, 97)
+    assert original.body_count > 0
+    gid: int = dui_ttf_glyph_index(base, cp)
+    assert gid > 0
+    slot: int = glyph_ids[gid]
+    body: Outline = font.glyphs[slot]
+    contours: int = 0
+    for end in original.shape.ends:
+        if end >= original.body_count:
+            break
+        contours += 1
+    assert contours > 0 and contours < len(body.ends)
+    count: int = body.ends[contours - 1] + 1
+    assert 0 < count and count < len(body.xs)
+    left: int = body.xs[0]
+    right: int = left
+    bottom: int = body.ys[0]
+    top: int = bottom
+    for i in range(1, count):
+        left = min(left, body.xs[i])
+        right = max(right, body.xs[i])
+        bottom = min(bottom, body.ys[i])
+        top = max(top, body.ys[i])
+    center_x: int = (left + right) // 2
+    center_y: int = (bottom + top) // 2
+    candidate: Outline = Outline()
+    candidate.on.extend(body.on)
+    candidate.ends.extend(body.ends)
+    for i in range(len(body.xs)):
+        if i < count:
+            candidate.xs.append(center_x + (body.xs[i] - center_x) * row[1] // 1000 + row[3])
+            candidate.ys.append(center_y + (body.ys[i] - center_y) * row[2] // 1000 + row[4])
+        else:
+            candidate.xs.append(body.xs[i])
+            candidate.ys.append(body.ys[i])
+    assert candidate.xs[count:] == body.xs[count:] and candidate.ys[count:] == body.ys[count:]
+    assert candidate.on == body.on and candidate.ends == body.ends
     font.glyphs[slot] = candidate
 
 
@@ -332,6 +376,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         for cp in [224, 225, 227]:
             if px * 65536 + cp in SEMIBOLD_PLAIN_A_TARGETS:
                 reuse_plain_vietnamese_body(font, base, fitted, glyph_ids, cp, 97)
+    if role == 1 and px == 11:
+        for row in SEMIBOLD_A11_FITS:
+            fit_semibold_a11_body(font, base, fitted, glyph_ids, row)
     family: str = font.family
     font.kern = remap_kerning(ui_compatible_kerning(base, role, px), glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
