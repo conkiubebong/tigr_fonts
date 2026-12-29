@@ -2,6 +2,7 @@
    readability.exe out_dir before_app_dir after_app_dir
    readability.exe icon-compat out_dir lucide.ttf fonts/app
    readability.exe icon-sets out_dir fonts/app
+   readability.exe glyph-compare out_dir reference.ttf candidate.ttf 9..20 characters
    readability.exe canonical-labels out_dir fonts
    readability.exe unicode-nfc NormalizationTest.txt
    readability.exe unicode-graphemes GraphemeBreakTest.txt
@@ -33,11 +34,74 @@ from label_layout import tigr_wrap_label, tigr_ellipsize_label, tigr_label_width
 from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path, tigr_ui_role_font
 from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
+from daomaiui.text.glyph_cache_text import _dui_glyph_blit
+from daomaiui.text.glyph_hint import dui_hint_wanted
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.thai_shape import dui_thai_shape
 
 INK: int = 0xFF1F2328
 GREY: int = 0xFF8A7878
+
+
+def glyph_phase_pixels(face: DuiFace, ch: str, px: int, phase: int) -> list[int]:
+    """Rasterize one glyph at the same four origins used by score glyph-profile."""
+    cp: int = ord(ch)
+    gid: int = dui_ttf_glyph_index(face.font, cp)
+    assert gid > 0, "font lacks " + str(cp)
+    hinted: bool = dui_hint_wanted(face, cp, px * 64)
+    entry: int = _dui_glyph_get_64(face, gid, px * 64, phase, hinted)
+    raster: Canvas = Canvas(36, 40)
+    _dui_glyph_blit(face, entry, raster.pix, raster.w, 0, 0, raster.w, raster.h,
+                    6 + face.e_left[entry], 28 - face.e_top[entry],
+                    0xFF000000, False, hinted and face.light_face and px <= 12)
+    return [255 - (pixel & 255) for pixel in raster.pix]
+
+
+def glyph_compare(output: str, reference_path: str, candidate_path: str,
+                  px: int, glyphs: str) -> None:
+    """Save reference, candidate and blue/red ink difference at all four phases."""
+    assert 9 <= px and px <= 20 and 1 <= len(glyphs) and len(glyphs) <= 16
+    reference: DuiFace = load(reference_path)
+    candidate: DuiFace = load(candidate_path)
+    assert reference.font.err == 0 and candidate.font.err == 0
+    prepare_output(output)
+    for phase in range(4):
+        sheet: Canvas = Canvas(464, 32 + len(glyphs) * 185)
+        sheet.text(candidate, 8, 18, "Reference", 12, INK)
+        sheet.text(candidate, 160, 18, "Candidate", 12, INK)
+        sheet.text(candidate, 312, 18, "Blue: reference  Red: candidate", 10, INK)
+        for row in range(len(glyphs)):
+            ch: str = glyphs[row]
+            old: list[int] = glyph_phase_pixels(reference, ch, px, phase)
+            new: list[int] = glyph_phase_pixels(candidate, ch, px, phase)
+            top: int = 32 + row * 185
+            for y in range(40):
+                for x in range(36):
+                    offset: int = y * 36 + x
+                    a: int = old[offset]
+                    b: int = new[offset]
+                    shared: int = min(a, b)
+                    ref_only: int = a - shared
+                    app_only: int = b - shared
+                    gray_old: int = 255 - a
+                    gray_new: int = 255 - b
+                    colors: list[int] = [
+                        0xFF000000 | (gray_old << 16) | (gray_old << 8) | gray_old,
+                        0xFF000000 | (gray_new << 16) | (gray_new << 8) | gray_new,
+                        0xFF000000 | ((255 - shared - ref_only) << 16) |
+                        ((255 - shared - ref_only - app_only) << 8) |
+                        (255 - shared - app_only),
+                    ]
+                    for column in range(3):
+                        start_x: int = 8 + column * 152 + x * 4
+                        start_y: int = top + y * 4
+                        for dy in range(4):
+                            for dx in range(4):
+                                sheet.pix[(start_y + dy) * sheet.w + start_x + dx] = colors[column]
+            sheet.text(candidate, 8, top + 175, str(ord(ch)) + "  " + ch, 11, INK)
+        sheet.save(output + "/glyph-phase-" + str(phase) + ".bmp")
+    print(str(len(glyphs)) + " glyphs rendered at four subpixel phases; blue is reference-only ink, red is candidate-only ink")
 
 
 def prepare_output(path: str) -> None:
@@ -963,6 +1027,10 @@ def console_preview(output: str, root: str) -> None:
 def main() -> None:
     args: list[str] = sys.argv
     out: str = args[1]
+    if out == "glyph-compare":
+        assert len(args) == 7, "usage: glyph-compare out_dir reference.ttf candidate.ttf 9..20 characters"
+        glyph_compare(args[2], args[3], args[4], int(args[5]), args[6])
+        return
     if out == "console-preview":
         console_preview(args[2], args[3])
         return

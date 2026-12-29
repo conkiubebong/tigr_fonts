@@ -591,6 +591,11 @@ Chạy `score.exe compatible-icons <lucide.ttf> fonts/app` để kiểm từng g
 Lucide đạt ít nhất 97% ở cỡ 9–20 px và đối chiếu pixel của từng icon riêng Tigr.
 `readability.exe icon-compat <out_dir> <lucide.ttf> fonts/app` đi qua hàm nạp
 và vẽ icon của DaoMaiUI ở DPI 100%, 125%, 150% và 200%.
+`readability.exe glyph-compare <out_dir> <reference.ttf> <candidate.ttf> <9..20> <ký_tự>`
+ghi bốn ảnh `glyph-phase-0.bmp` đến `glyph-phase-3.bmp`. Mỗi ảnh đặt glyph
+đối chứng và glyph Tigr cạnh nhau; cột cuối tô xanh phần mực chỉ có ở đối
+chứng, đỏ phần chỉ có ở Tigr và đen phần chung. Lệnh dùng cùng gốc vẽ,
+baseline, hinting và bốn pha vật lý như `score.exe glyph-profile`.
 Các font đối chứng chữ Windows chỉ được nạp để đo.
 
 `score.exe corpus <system_font_dir> <fonts_app_dir> [holdout]` đo từng nhóm
