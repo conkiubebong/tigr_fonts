@@ -323,6 +323,12 @@ contour dấu với contour móc riêng. `verify-horn-tones <before> <after>`
 đọc lại hai TTF để xác nhận mọi điểm ngoài contour dấu, thứ tự contour
 và advance giữ nguyên.
 
+Nhóm `Ắ/Ằ/Ẳ/Ẵ/Ặ` và chữ thường tương ứng có 113 hiệu chỉnh dấu trăng
+và dấu thanh trong ba độ đậm. `verify-breve-marks <before> <after>`
+đối chiếu tọa độ thân, thứ tự contour và advance giữa hai TTF. Ở cả
+bốn pha ngang, thân và hai dấu phải là ba vùng mực riêng, với số lòng
+chữ giữ nguyên. Dấu nặng vẫn nằm dưới đường cơ sở.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang

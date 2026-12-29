@@ -505,3 +505,20 @@ def fit_horn_tone(shape: Outline, limit_bottom: int, limit_top: int, calibration
     assert len(shape.ends) >= 3
     body_count: int = shape.ends[len(shape.ends) - 3] + 1
     return with_vietnamese_tone(shape, body_count, limit_bottom, limit_top, calibration)
+
+
+def fit_breve_marks(shape: Outline, limit_bottom: int, limit_top: int, row: list[int]) -> Outline:
+    """Fit the breve and tone while retaining every point in the letter body."""
+    assert len(shape.ends) >= 3
+    body_count: int = shape.ends[len(shape.ends) - 3] + 1
+    unchanged: list[int] = [0, 0, 1000, 1000]
+    breve: list[int] = row[1:5]
+    tone: list[int] = row[5:9]
+    out: Outline = shape
+    if breve != unchanged:
+        out = with_vietnamese_mark(out, body_count, limit_bottom, limit_top, [row[0], 0, 0] + breve + [0, 0])
+        if len(out.xs) == 0:
+            return out
+    if tone != unchanged:
+        out = with_vietnamese_tone(out, body_count, limit_bottom, limit_top, [row[0], 0] + tone)
+    return out
