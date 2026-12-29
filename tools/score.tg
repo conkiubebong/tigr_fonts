@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent] [compatible-bold|optical]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent] [compatible-bold|optical] [per-size]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [holdout]
@@ -235,7 +235,7 @@ def roles(system: str, app: str, mode: str) -> None:
                "[INFO] id=01 task_ok := 37", scalable)
 
 
-def corpus(system: str, app: str, mode: str, compatible: str) -> None:
+def corpus(system: str, app: str, mode: str, compatible: str, per_size: bool) -> None:
     """UI labels by language, averaged equally across labels and sizes."""
     locale: list[str] = ["en", "vi", "pt", "es"]
     texts: list[list[str]] = [
@@ -275,6 +275,9 @@ def corpus(system: str, app: str, mode: str, compatible: str) -> None:
                 path = app + "/hint/TigrUI-Compatible-" + faces[role] + "-" + str(px) + ".ttf"
             fitted: DuiFace = load(path)
             for i in range(len(locale)):
+                size_score: float = 0.0
+                size_min: float = 1.0
+                size_drift: int = 0
                 for line in texts[i]:
                     similarity: float = line_similarity(reference, fitted, line, px)
                     drift: int = prefix_drift(reference, fitted, line, px)
@@ -282,6 +285,13 @@ def corpus(system: str, app: str, mode: str, compatible: str) -> None:
                     min_score[i] = min(min_score[i], similarity)
                     sum_drift[i] += drift
                     worst_drift[i] = max(worst_drift[i], drift)
+                    size_score += similarity
+                    size_min = min(size_min, similarity)
+                    size_drift = max(size_drift, drift)
+                if per_size:
+                    print(faces[role] + " " + locale[i] + " " + str(px) + "px mean/worst line " +
+                          pct(size_score / float(len(texts[i]))) + "/" + pct(size_min) +
+                          " worst prefix drift (1/64 px) " + str(size_drift))
         for i in range(len(locale)):
             count: int = len(texts[i]) * 12
             print(faces[role] + " " + locale[i] + " samples " + str(count) +
@@ -543,7 +553,8 @@ def main() -> None:
         roles(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "")
         return
     if sys.argv[1] == "corpus":
-        corpus(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "", sys.argv[5] if len(sys.argv) > 5 else "")
+        corpus(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "",
+               sys.argv[5] if len(sys.argv) > 5 else "", len(sys.argv) > 6 and sys.argv[6] == "per-size")
         return
     if sys.argv[1] == "verify-compatible-bold":
         verify_compatible_bold(sys.argv[2])
