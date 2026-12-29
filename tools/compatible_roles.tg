@@ -7,7 +7,8 @@ from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
-from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE
+from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS
+from optical_strokes import fit_stroke_interior, fit_stroke_weight
 from stroke import CAP_ROUND, Outline, Style, stroke
 from ttf import Font, build
 
@@ -77,20 +78,27 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
     glyphs: list[Outline] = font.glyphs[:]
     family: str = font.family
     stem: str = path + ("/TigrMono" if font.fixed_pitch else "/TigrDigits") + "-Compatible-"
+    stroke_fits: list[list[list[int]]] = ROLE_STROKE_FITS[1 if font.fixed_pitch else 0]
     fs.create_dir_all(path)
     for px in range(9, 21):
-        rows: list[list[int]] = by_size[px - 9]
-        for bounds in rows:
+        font.glyphs = glyphs[:]
+        for bounds in by_size[px - 9]:
             cp: int = bounds[0]
             gid: int = dui_ttf_glyph_index(source, cp)
             assert gid > 0 and font.cps[gid] == cp
             donor: TtfFont = original if bounds[1] == 2 else source
             font.glyphs[gid] = fitted_glyph(donor, cp, bounds)
+        for row in stroke_fits[px - 9]:
+            cp: int = row[0]
+            gid: int = dui_ttf_glyph_index(source, cp)
+            assert gid > 0 and font.cps[gid] == cp and (not font.fixed_pitch or cp != ord("0"))
+            shape: Outline = fit_stroke_weight(font.glyphs[gid], row[1], row[2])
+            if row[4] != 0 or row[6] != 0:
+                shape = fit_stroke_interior(shape, row[3], row[4], row[5], row[6])
+            assert len(shape.xs) > 0, "invalid role stroke fit " + chr(cp) + " at " + str(px) + " px"
+            font.glyphs[gid] = shape
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
-        for bounds in rows:
-            gid: int = dui_ttf_glyph_index(source, bounds[0])
-            font.glyphs[gid] = glyphs[gid]
 
 
 def main() -> None:

@@ -293,6 +293,9 @@ cùng một bề rộng cho từng ký tự và có gạch chéo bên trong số
 Mỗi vai trò có thêm bản khớp pixel 9–20 px trong `fonts/app/hint`. Truyền
 cỡ pixel sau DPI vào `tigr_ui_role_font` và dùng cùng cỡ để tạo handle.
 Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồi bản Regular.
+Các bản khớp pixel căn thêm độ dày nét và vị trí thanh ngang hoặc lòng chữ
+ở những glyph được chọn qua bốn pha ngang. Bộ sinh giữ khung glyph và
+bề rộng ký tự. Dấu chéo của số `0` console giữ nguyên.
 
 ```tigr
 from daomaiui.text.labels import dui_font_handle
@@ -306,6 +309,8 @@ handle = dui_font_handle(font_id, px)
 baseline, ô console và dấu gạch ở `0`. Lệnh
 `score.exe numeric-console <system_font_dir> fonts/app independent optical`
 đo chuỗi số, log và độ lệch cột trên tập độc lập với các bản theo cỡ.
+`score.exe verify-stroke-fit <before_fonts_dir> <after_fonts_dir> roles`
+đối chiếu khung ngoài, contour và advance trước và sau khi căn nét.
 Khi phân phối, kèm OFL của
 [DINish](data/OFL-DINish.txt), [Cousine](data/OFL-Cousine.txt) và giấy phép MIT
 của Tigr.
