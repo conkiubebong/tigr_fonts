@@ -280,6 +280,9 @@ Một số glyph UI còn được căn độ rộng, chiều cao và khoảng l�
 đường cơ sở. Bước này giữ advance, kerning và khoảng dòng. Dùng
 `score.exe verify-optical-position <before_fonts_dir> <after_fonts_dir>`
 để đối chiếu các glyph đã căn.
+Thêm `refinements` khi so với gói ngay trước đợt căn lại các glyph Latin
+ở 9–20 px. Phép kiểm đối chiếu contour, advance, số vùng mực và lòng chữ
+ở bốn pha ngang.
 
 Các bản 9–20 px còn căn riêng một số nét bên trong chữ Latin và chữ số.
 Bộ sinh dời mốc bên trong glyph, giữ biên ngoài, advance và hướng contour.
