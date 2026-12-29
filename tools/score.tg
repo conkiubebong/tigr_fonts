@@ -17,8 +17,8 @@
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-role-ink <baseline_fonts_dir> <fitted_fonts_dir>
-    score.exe verify-console-parts <baseline_fonts_dir> <fitted_fonts_dir>
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout] [optical]
+    score.exe verify-console-parts <baseline_fonts_dir> <fitted_fonts_dir> [alignment]
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -50,7 +50,7 @@ from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIB
 from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_role_ink, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
@@ -1584,16 +1584,17 @@ def verify_console_normalization(face: DuiFace, px: int) -> None:
         assert coverage(face, normalized, px) == coverage(face, plain[i], px)
 
 
-def verify_console_parts(before: str, after: str) -> None:
+def verify_console_parts(before: str, after: str, alignment: bool) -> None:
     """Replay the new fits and compare each of the four subpixel phases."""
     parts: int = 0
     donors: int = 0
+    rows: list[list[int]] = CONSOLE_CELL_ALIGNMENTS if alignment else CONSOLE_PART_FITS
     for px in range(9, 21):
         path: str = "/app/hint/TigrMono-Compatible-" + str(px) + ".ttf"
         previous: DuiFace = load(before + path)
         candidate: DuiFace = load(after + path)
         check_role_map(previous.font, candidate.font, previous.font, True)
-        for row in CONSOLE_PART_FITS:
+        for row in rows:
             if row[0] != px:
                 continue
             cp: int = row[1]
@@ -1606,7 +1607,7 @@ def verify_console_parts(before: str, after: str) -> None:
             source.ys.extend(old.ys)
             source.on.extend(old.on)
             source.ends.extend(old.ends)
-            expected: Outline = fit_console_part(source, row[1:], previous.font.descent, previous.font.ascent)
+            expected: Outline = fit_role_alignment(source, [1] + row) if alignment else fit_console_part(source, row[1:], previous.font.descent, previous.font.ascent)
             assert new.xs == expected.xs and new.ys == expected.ys, "unexpected console outline: " + chr(cp)
             assert new.ends == old.ends and new.on == old.on
             verify_phase_topology(previous, candidate, chr(cp), px)
@@ -1622,8 +1623,12 @@ def verify_console_parts(before: str, after: str) -> None:
             if old.xs != new.xs or old.ys != new.ys or old.ends != new.ends or old.on != new.on:
                 verify_phase_topology(previous, candidate, chr(cp), px)
                 donors += 1
-    assert parts == len(CONSOLE_PART_FITS)
-    print(str(parts) + " body or accent fits and " + str(donors) + " new donor outlines preserve advances and four-phase topology")
+    assert parts == len(rows)
+    if alignment:
+        assert donors == 0
+        print(str(parts) + " console alignments preserve advances and four-phase topology")
+    else:
+        print(str(parts) + " body or accent fits and " + str(donors) + " new donor outlines preserve advances and four-phase topology")
 
 def verify_role_pixels(root: str) -> None:
     app: str = root + "/app"
@@ -1802,6 +1807,14 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
         logs = ["[CẢNH BÁO] Không thể mở tệp cấu hình", "KẾT NỐI tới bộ nhớ đã sẵn sàng", "Đã gửi dữ liệu tới máy chủ",
                 "[ERRO] Falha na conexão: ação negada", "[INFO] Atualização concluída com êxito", "Já é possível abrir a página",
                 "[ERROR] Falló la conexión: sesión inválida", "[AVISO] No hay más espacio en el búfer", "Se guardó la configuración"]
+    elif mode == "console-align-holdout":
+        log_languages = ["en", "vi", "pt", "es"]
+        logs = [
+            "[INFO] Saved 18 archived messages", "Invalid stream ID: stream[7]", "Transfer paused at 36%",
+            "Đồng bộ xong, đang kiểm tra", "Cảnh báo: ổ đĩa gần đầy", "Mở mục đã lưu từ thư mục gốc",
+            "Memória insuficiente para concluir", "Última alteração às 13h", "Sessão reaberta com êxito",
+            "Última búsqueda archivada", "Conexión restablecida; reintentos: 5", "Información guardada con éxito",
+        ]
     elif mode == "console-mark-holdout":
         # A separate sample of labels outside the contour search.
         log_languages = ["en", "vi", "pt", "es"]
@@ -2001,7 +2014,7 @@ def main() -> None:
         verify_role_alignment(args[2], args[3])
         return
     if args[1] == "verify-console-parts":
-        verify_console_parts(args[2], args[3])
+        verify_console_parts(args[2], args[3], len(args) > 4 and args[4] == "alignment")
         return
     if args[1] == "verify-role-ink":
         verify_role_ink(args[2], args[3])
