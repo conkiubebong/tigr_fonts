@@ -192,6 +192,78 @@ def scale_tone_axis(points: list[int], offset: int, scale: int) -> list[int]:
     return points
 
 
+def detached_mark_intersects(shape: Outline, start: int, end: int, mark: Outline) -> bool:
+    """Reject contact, crossings and containment of detached control polygons."""
+    if contains_point(shape.xs, shape.ys, start, end, mark.xs[0], mark.ys[0]):
+        return True
+    if contains_point(mark.xs, mark.ys, 0, len(mark.xs), shape.xs[start], shape.ys[start]):
+        return True
+    previous: int = end - 1
+    for i in range(start, end):
+        k: int = len(mark.xs) - 1
+        for j in range(len(mark.xs)):
+            if crosses(shape.xs[previous], shape.ys[previous], shape.xs[i], shape.ys[i],
+                       mark.xs[k], mark.ys[k], mark.xs[j], mark.ys[j]):
+                return True
+            k = j
+        previous = i
+    return False
+
+
+def with_vietnamese_mark(shape: Outline, body_count: int, limit_bottom: int, limit_top: int, row: list[int]) -> Outline:
+    """Fit one detached mark without modifying the body or other mark points."""
+    body_end: int = shape.ends.index(body_count - 1)
+    contour: int = body_end + 1 + row[2]
+    assert body_end >= 0 and contour > body_end and contour < len(shape.ends)
+    first: int = shape.ends[contour - 1] + 1
+    end: int = shape.ends[contour] + 1
+    mark: Outline = Outline()
+    mark.xs.extend(shape.xs[first:end])
+    mark.ys.extend(shape.ys[first:end])
+    mark.on.extend(shape.on[first:end])
+    mark.ends.append(end - first - 1)
+    old_low: int = min(mark.ys)
+    old_high: int = max(mark.ys)
+    mark = fit_stroke_weight(mark, row[7], row[8])
+    mark.xs = scale_tone_axis(mark.xs, row[3], row[5])
+    mark.ys = scale_tone_axis(mark.ys, row[4], row[6])
+    low: int = min(mark.ys)
+    high: int = max(mark.ys)
+    if low == high or min(mark.xs) == max(mark.xs):
+        return Outline()
+    if low < min(limit_bottom, old_low) or high > max(limit_top, old_high):
+        return Outline()
+    body_y: list[int] = shape.ys[:body_count]
+    if old_high < min(body_y):
+        if min(body_y) - high < min(35, min(body_y) - old_high):
+            return Outline()
+    else:
+        if old_low <= max(body_y) or low - max(body_y) < min(35, old_low - max(body_y)):
+            return Outline()
+    for i in range(body_end + 1, len(shape.ends)):
+        if i == contour:
+            continue
+        other_start: int = shape.ends[i - 1] + 1
+        other_end: int = shape.ends[i] + 1
+        other_y: list[int] = shape.ys[other_start:other_end]
+        if old_low > max(other_y) and low - max(other_y) < min(20, old_low - max(other_y)):
+            return Outline()
+        if old_high < min(other_y) and min(other_y) - high < min(20, min(other_y) - old_high):
+            return Outline()
+        if detached_mark_intersects(shape, other_start, other_end, mark):
+            return Outline()
+    out: Outline = Outline()
+    out.xs.extend(shape.xs[:first])
+    out.ys.extend(shape.ys[:first])
+    out.xs.extend(mark.xs)
+    out.ys.extend(mark.ys)
+    out.xs.extend(shape.xs[end:])
+    out.ys.extend(shape.ys[end:])
+    out.on.extend(shape.on)
+    out.ends.extend(shape.ends)
+    return out
+
+
 def with_vietnamese_tone(shape: Outline, body_count: int, limit_bottom: int, limit_top: int, calibration: list[int]) -> Outline:
     """Fit a detached tone contour, preserving body and any other mark."""
     out: Outline = Outline()

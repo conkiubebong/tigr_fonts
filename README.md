@@ -243,6 +243,9 @@ vào đúng hộp thân hiện có. Bộ sinh căn vị trí, bề ngang và chi
 một số dấu thanh, gồm dấu đơn, dấu nặng và dấu nằm trên dấu mũ hoặc dấu
 trăng. Các phép căn dùng bốn pha ngang, giữ thứ tự điểm và kiểm khoảng hở
 với thân, dấu liền kề và giới hạn dòng.
+Có thể căn riêng từng dấu rời ở 9–20 px, kể cả dấu hình và dấu thanh
+trong cùng một glyph. Bộ sinh chỉnh vị trí, tỷ lệ và độ dày nét của dấu
+được chọn, sau đó kiểm khoảng hở với thân và dấu còn lại.
 Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
 hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
 bề rộng ký tự, vị trí và đường nét của các dấu rời.
