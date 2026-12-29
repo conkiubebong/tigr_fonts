@@ -192,6 +192,27 @@ Phân phối font dẫn xuất theo OFL 1.1, kèm
 Điểm so hình ở 9–20 px có thể xem bằng
 `score.exe corpus <system_font_dir> fonts/app holdout compatible-bold`.
 
+### Bản giao diện tương thích theo cỡ pixel
+
+Ba độ đậm có bản tương thích riêng ở 9–20 px. Dùng ba tệp từ cùng
+[Selawik 1.01](https://github.com/microsoft/Selawik/releases/tag/1.01) để tạo
+trọn bộ, hoặc chỉ truyền tệp của độ đậm cần dùng.
+
+```powershell
+.\build.ps1 -SelawikRegular <selawk.ttf> -SelawikSemibold <selawksb.ttf> -SelawikBold <selawkb.ttf>
+```
+
+Ứng dụng truyền `compatible_text=True` vào `tigr_ui_label_family` để ưu tiên
+`TigrUI-Compatible-<Weight>-<px>.ttf` theo cỡ pixel vật lý. Các glyph đã chọn
+dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp glyph. Những glyph
+còn lại giữ bản Tigr của cỡ đó, gồm các chữ Việt có dấu chồng. Bề rộng, kerning
+và fallback cho kana, Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
+
+`score.exe verify-optical-ui fonts` kiểm cmap, advance, kerning và việc chọn
+font. `score.exe corpus <system_font_dir> fonts/app independent optical`
+đo nhóm nhãn kiểm độc lập ở 9–20 px. Font dẫn xuất kèm OFL của Selawik và
+thông báo MIT của Tigr.
+
 ### Bản số và console tương thích tùy chọn
 
 Tải `DINish-Medium.ttf` từ [DINish v4.007](https://github.com/playbeing/dinish/releases/tag/v4.007)

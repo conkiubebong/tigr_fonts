@@ -1,0 +1,124 @@
+"""Build 9–20 px OFL interface faces from Selawik and the TigrUI size variants."""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import _dui_ttf_u16, dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from stroke import Outline
+from ttf import Font, UNITS, build
+from ui_optical_metrics import REGULAR_OPTICAL, SEMIBOLD_OPTICAL, BOLD_OPTICAL
+
+ROLES: list[str] = ["Regular", "Semibold", "Bold"]
+CLASSES: list[int] = [400, 600, 700]
+SOURCE_SHA256: list[str] = [
+    "e9d98518d8ac2817782a9a382430463a2e0793ea68350b695bb727d9a830ee1c",
+    "0a9e9d0549a10f24bef9b3a29e06fe6e0b5c21e7a784c503b048a307841a7783",
+    "f0db5e174a90e0956ad7d2844bdca1d5e6da92ec65b2c04e57ba9b180668c904",
+]
+
+
+def read_outline(source: TtfFont, gid: int) -> TtfOutline:
+    shape: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(source, gid, shape), "cannot decode glyph " + str(gid)
+    return shape
+
+
+def original_outline(base: TtfFont, fitted: TtfFont, cp: int, base_gid: int) -> Outline:
+    hinted_gid: int = dui_ttf_glyph_index(fitted, cp)
+    parsed: TtfOutline = read_outline(fitted, hinted_gid) if hinted_gid > 0 else read_outline(base, base_gid)
+    out: Outline = Outline()
+    out.on.extend(parsed.on)
+    out.ends.extend(parsed.ends)
+    out.xs.extend(parsed.xs)
+    out.ys.extend(parsed.ys)
+    return out
+
+
+def fit_outline(source: TtfFont, gid: int, metric: list[int]) -> Outline:
+    """Fit open or Tigr control-point extents without changing the contour topology."""
+    shape: TtfOutline = read_outline(source, gid)
+    assert gid > 0 and len(shape.xs) > 0
+    x0: int = min(shape.xs)
+    y0: int = min(shape.ys)
+    width: int = max(shape.xs) - x0
+    height: int = max(shape.ys) - y0
+    out: Outline = Outline()
+    out.on.extend(shape.on)
+    out.ends.extend(shape.ends)
+    unit: int = source.units_per_em
+    for i in range(len(shape.xs)):
+        if width > 0 and height > 0 and metric[4] > metric[2] and metric[5] > metric[3]:
+            out.xs.append(metric[2] + ((shape.xs[i] - x0) * (metric[4] - metric[2]) + width // 2) // width)
+            out.ys.append(metric[3] + ((shape.ys[i] - y0) * (metric[5] - metric[3]) + height // 2) // height)
+        else:
+            out.xs.append((shape.xs[i] * UNITS + unit // 2) // unit)
+            out.ys.append((shape.ys[i] * UNITS + unit // 2) // unit)
+    return out
+
+
+def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]]) -> None:
+    name: str = ROLES[role]
+    tail: str = name + "-" + str(px) + ".ttf"
+    fitted: TtfFont = dui_ttf_load(fs.read_file(app + "/hint/TigrUI-" + tail))
+    assert fitted.err == 0 and fitted.units_per_em == UNITS
+    font: Font = Font("Tigr UI Compatible " + name + " " + str(px), CLASSES[role], False)
+    font.ascent = base.ascent
+    font.descent = -base.descent
+    font.typo_gap = base.typo_gap
+    font.notice = "Copyright 2015 Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik. Tigr contributions are from tigr_fonts."
+    font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt)"
+    glyph_ids: dict[int, int] = {}
+
+    # The original full TigrUI still serves kana, Hangul and other high code
+    # points as the family fallback. This face contains text through U+2FFF.
+    for cp in range(0x3000):
+        gid: int = dui_ttf_glyph_index(base, cp)
+        if gid == 0 and cp != 0:
+            continue
+        glyph_ids[gid] = len(font.cps)
+        advance: int = dui_ttf_advance(base, gid)
+        if cp in metrics:
+            row: list[int] = metrics[cp]
+            if row[1] == 2:
+                font.add(cp, advance, fit_outline(selawik, dui_ttf_glyph_index(selawik, cp), row))
+            else:
+                font.add(cp, advance, fit_outline(base, gid, row))
+        else:
+            font.add(cp, advance, original_outline(base, fitted, cp, gid))
+    for i in range(base.kern_count):
+        entry: int = base.kern_pairs + i * 6
+        left: int = _dui_ttf_u16(base, entry)
+        right: int = _dui_ttf_u16(base, entry + 2)
+        value: int = _dui_ttf_u16(base, entry + 4)
+        key: int = glyph_ids[left] * 65536 + glyph_ids[right]
+        font.kern[key] = value if value < 32768 else value - 65536
+    fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
+
+
+def main() -> None:
+    assert len(sys.argv) == 4, "usage: compatible_ui <Regular|Semibold|Bold> <Selawik.ttf> <fonts/app>"
+    role: int = ROLES.index(sys.argv[1])
+    assert 0 <= role and role < len(ROLES), "unsupported UI weight"
+    input: list[int] = fs.read_file(sys.argv[2])
+    assert sha256_hex(input) == SOURCE_SHA256[role], "expected pinned Selawik 1.01 " + ROLES[role]
+    source: TtfFont = dui_ttf_load(input)
+    assert source.err == 0 and source.units_per_em == 2048
+    app: str = sys.argv[3]
+    base: TtfFont = dui_ttf_load(fs.read_file(app + "/TigrUI-" + ROLES[role] + ".ttf"))
+    assert base.err == 0 and base.units_per_em == UNITS
+    license_text: list[int] = fs.read_file("data/OFL-Selawik.txt")
+    assert len(license_text) > 0
+    rows: list[list[int]] = REGULAR_OPTICAL if role == 0 else (SEMIBOLD_OPTICAL if role == 1 else BOLD_OPTICAL)
+    metrics: dict[int, list[int]] = {}
+    for row in rows:
+        metrics[row[0]] = row
+    for px in range(9, 21):
+        emit_size(app, role, px, base, source, metrics)
+    fs.write_file(app + "/OFL-Selawik.txt", license_text)
+    print(ROLES[role] + " compatible sizes 9–20 px, calibrated glyphs " + str(len(metrics)))
+
+
+main()

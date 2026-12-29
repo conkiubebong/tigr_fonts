@@ -3,6 +3,8 @@ param(
     [switch]$CompatibleIcons,
     [string]$LucideReference = 'modules/tigr_daomaiui/daomaiui/resources/lucide.ttf',
     [string]$SelawikBold,
+    [string]$SelawikRegular,
+    [string]$SelawikSemibold,
     [string]$DINishMedium,
     [string]$CousineRegular
 )
@@ -28,6 +30,17 @@ if ($CompatibleIcons) {
 if ($SelawikBold) {
     & $daomai run --native @paths --path tools tools\compatible_bold.tg -- $SelawikBold fonts/app
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+$uiFaces = @(
+    @('Regular', $SelawikRegular),
+    @('Semibold', $SelawikSemibold),
+    @('Bold', $SelawikBold)
+)
+foreach ($face in $uiFaces) {
+    if ($face[1]) {
+        & $daomai run --native @paths --path tools tools\compatible_ui.tg -- $face[0] $face[1] fonts/app
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
 }
 if ($DINishMedium) {
     & $daomai run --native @paths --path tools tools\compatible_roles.tg -- digits $DINishMedium fonts/app
