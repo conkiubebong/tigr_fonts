@@ -258,6 +258,10 @@ với thân, dấu liền kề và giới hạn dòng.
 Có thể căn riêng từng dấu rời ở 9–20 px, kể cả dấu hình và dấu thanh
 trong cùng một glyph. Bộ sinh chỉnh vị trí, tỷ lệ và độ dày nét của dấu
 được chọn, sau đó kiểm khoảng hở với thân và dấu còn lại.
+Các hiệu chỉnh dấu rời Semibold có thể kiểm bằng
+`score.exe verify-final-vietnamese-marks <fonts_trước> <fonts_sau> semibold`.
+Chế độ `corpus <system_font_dir> fonts/app semibold-mark-holdout optical placement`
+đo trên nhãn độc lập và đối chiếu riêng sai khác do vị trí đặt glyph.
 Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
 hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
 bề rộng ký tự, vị trí và đường nét của các dấu rời.

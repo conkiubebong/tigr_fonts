@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh|label-fresh|placement-holdout|vi-marks-holdout] [compatible-bold|optical] [per-size|placement]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh|label-fresh|placement-holdout|vi-marks-holdout|semibold-mark-holdout] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
@@ -10,7 +10,7 @@
     score.exe verify-horn-tones <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-breve-marks <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir> [grave|hook]
-    score.exe verify-final-vietnamese-marks <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe verify-final-vietnamese-marks <baseline_fonts_dir> <fitted_fonts_dir> [semibold]
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir> [latin]
     score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
@@ -502,6 +502,11 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
                     "Kiểm tra ảnh gốc trước khi đồng bộ", "Dùng bộ lọc mặc định cho ảnh mới",
                     "Thêm ghi chú để đánh dấu thay đổi", "Tải thêm nội dung ở cuối trang",
                     "Dữ liệu đã được lưu thành công", "Xác thực chữ ký của gói cập nhật"]
+    elif mode == "semibold-mark-holdout":
+        texts[1] = ["Sắp xếp cửa sổ theo thứ tự mở", "Đặt bản vẽ ở chế độ chỉ đọc",
+                    "Khôi phục ảnh đã bị xóa", "ĐẨY BẢN CHỈNH SỬA LÊN MÁY CHỦ",
+                    "Ẩn bảng công cụ phía dưới", "Dọn thư viện khi bộ nhớ đầy",
+                    "Xóa các bộ lọc không cần thiết", "MỞ LẠI TẤT CẢ THẺ ĐÃ LƯU"]
     elif mode == "vi-marks-holdout":
         texts[1] = ["Lựa chọn kiểu hiển thị phụ đề", "Kiểm tra lỗi chính tả trước khi xuất",
                     "Đặt lại mật khẩu của tài khoản", "Xử lý ảnh và trả về kết quả",
@@ -1942,7 +1947,7 @@ def verify_role_pixels(root: str) -> None:
     print(str(donor_fits) + " console Latin donor fits preserve the measured bounds and fixed advance")
 
 
-def verify_final_vietnamese_marks(before: str, after: str) -> None:
+def verify_final_vietnamese_marks(before: str, after: str, semibold_only: bool = False) -> None:
     """Replay only the new adjustments and compare all unaffected glyphs."""
     names: list[str] = ["Regular", "Semibold", "Bold"]
     count: int = 0
@@ -1956,7 +1961,7 @@ def verify_final_vietnamese_marks(before: str, after: str) -> None:
             assert a.font.ascent == b.font.ascent and a.font.descent == b.font.descent
             assert verify_kerning(a.font, False) == verify_kerning(b.font, False)
             updates: dict[int, list[list[int]]] = {}
-            for row in ui_final_mark_fits(role, px):
+            for row in ui_final_mark_fits(role, px, semibold_only):
                 gid: int = dui_ttf_glyph_index(b.font, row[0])
                 assert gid > 0 and gid == dui_ttf_glyph_index(a.font, row[0])
                 if not (gid in updates):
@@ -2513,7 +2518,7 @@ def main() -> None:
         verify_ui_letter_ink(args[2], args[3])
         return
     if args[1] == "verify-final-vietnamese-marks":
-        verify_final_vietnamese_marks(args[2], args[3])
+        verify_final_vietnamese_marks(args[2], args[3], len(args) > 4 and args[4] == "semibold")
         return
     if args[1] == "verify-percent":
         verify_percent(args[2])
