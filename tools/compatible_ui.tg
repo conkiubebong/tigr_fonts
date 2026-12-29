@@ -19,6 +19,7 @@ from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_b
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
+from vietnamese_body_metrics import ui_final_mark_fits
 from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits, ui_stack_mark_fits
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
@@ -281,6 +282,15 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             fitted_ink = fit_role_alignment(fitted_ink, row[:3] + row[4:8])
         assert len(fitted_ink.xs) > 0, "invalid label ink fit: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[slot] = fitted_ink
+    for row in ui_final_mark_fits(role, px):
+        cp: int = row[0]
+        gid: int = dui_ttf_glyph_index(base, cp)
+        assert gid > 0 and gid in glyph_ids
+        slot: int = glyph_ids[gid]
+        mark: list[int] = row[:2] + row[3:]
+        adjusted: Outline = with_vietnamese_mark(font.glyphs[slot], row[2], -font.descent, font.ascent, mark)
+        assert len(adjusted.xs) > 0, "invalid optical mark: " + chr(cp) + " at " + str(px) + " px"
+        font.glyphs[slot] = adjusted
     family: str = font.family
     font.kern = remap_kerning(ui_compatible_kerning(base, role, px), glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
