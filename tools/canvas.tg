@@ -20,14 +20,23 @@ class Canvas:
         return dui_glyph_draw_text(face, self.pix, self.w, self.h, 0, 0, self.w, self.h, x, base, s, px, color)
 
     def mixed(self, faces: list[DuiFace], x: int, base: int, s: str, px: int, color: int = 4278190080) -> None:
-        """Each character with the first face that has it, like a fallback chain."""
+        """Each run with the first face that has its characters, like a fallback chain. Runs are
+        drawn whole, as an application draws them: Thai marks are placed per run."""
+        run: str = ""
+        face: DuiFace = faces[0]
         for ch in s:
-            face: DuiFace = faces[0]
+            next_face: DuiFace = faces[0]
             for f in faces:
                 if dui_ttf_glyph_index(f.font, ord(ch)) > 0:
-                    face = f
+                    next_face = f
                     break
-            x += self.text(face, x, base, ch, px, color)
+            if next_face != face and run != "":
+                x += self.text(face, x, base, run, px, color)
+                run = ""
+            face = next_face
+            run += ch
+        if run != "":
+            self.text(face, x, base, run, px, color)
 
     def zoom(self, face: DuiFace, x: int, y: int, s: str, px: int, k: int, baseline: int = 0) -> None:
         """Draw s at px pixels, then enlarge every pixel k times: what the screen shows, made visible."""

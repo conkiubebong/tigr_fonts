@@ -1,0 +1,57 @@
+"""Reading the parts of a font file the subset tools share."""
+
+
+def be16(d: list[int], o: int) -> int:
+    return d[o] * 256 + d[o + 1]
+
+
+def be32(d: list[int], o: int) -> int:
+    return be16(d, o) * 65536 + be16(d, o + 2)
+
+
+def tables_of(d: list[int]) -> dict[str, int]:
+    """Table tag to its offset."""
+    out: dict[str, int] = {}
+    for i in range(be16(d, 4)):
+        rec: int = 12 + i * 16
+        tag: str = chr(d[rec]) + chr(d[rec + 1]) + chr(d[rec + 2]) + chr(d[rec + 3])
+        out[tag] = be32(d, rec + 8)
+    return out
+
+
+def glyph_of(d: list[int], cmap: int, wanted: dict[int, int]) -> None:
+    """Fill the glyph ids of the code points of `wanted` from the format 4 or 12 subtable."""
+    n: int = be16(d, cmap + 2)
+    best: int = 0
+    form: int = 0
+    for i in range(n):
+        sub: int = cmap + be32(d, cmap + 8 + i * 8)
+        f: int = be16(d, sub)
+        if (f == 12 or f == 4) and f > form:
+            best = sub
+            form = f
+    if form == 12:
+        groups: int = be32(d, best + 12)
+        for i in range(groups):
+            g: int = best + 16 + i * 12
+            first: int = be32(d, g)
+            last: int = be32(d, g + 4)
+            gid: int = be32(d, g + 8)
+            for cp in range(first, last + 1):
+                if cp in wanted:
+                    wanted[cp] = gid + cp - first
+        return
+    seg: int = be16(d, best + 6) // 2
+    for i in range(seg):
+        last: int = be16(d, best + 14 + i * 2)
+        first: int = be16(d, best + 16 + seg * 2 + i * 2)
+        delta: int = be16(d, best + 16 + seg * 4 + i * 2)
+        at: int = best + 16 + seg * 6 + i * 2
+        range_offset: int = be16(d, at)
+        for cp in range(first, last + 1):
+            if cp in wanted and cp != 65535:
+                if range_offset == 0:
+                    wanted[cp] = (cp + delta) & 65535
+                else:
+                    g: int = be16(d, at + range_offset + (cp - first) * 2)
+                    wanted[cp] = (g + delta) & 65535 if g != 0 else 0

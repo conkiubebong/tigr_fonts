@@ -7,7 +7,7 @@ from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE
 from icons import ICONS, LUCIDE, BADGES
 from more import MORE_ICONS, SYMBOLS
 from ttf import Font, build
-from scripts import thai, kana, punctuation
+from scripts import kana, punctuation
 from hangul import hangul
 from ui_pen import paint
 from ui_app import APP_ART
@@ -393,7 +393,6 @@ def make(family: str, st: Style, weight_class: int) -> Font:
     european(f, st)
     symbols(f, st)
     if st.fitted:                            # the scripts of the interface languages
-        thai(f, st.weight)
         kana(f, st.weight)
         punctuation(f, st.weight)
         hangul(f, st.weight)

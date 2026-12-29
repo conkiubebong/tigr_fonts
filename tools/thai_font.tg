@@ -1,0 +1,235 @@
+"""Cuts the Thai block out of Noto Sans Thai (SIL OFL 1.1) into "Tigr Thai" and adds the positioned
+variants a renderer without GPOS needs.
+
+    thai_font.exe <NotoSansThai-*.ttf> <out.ttf> <weight 400 or 700>
+
+The variants use the private code points of the Windows Thai fonts, which shapers such as HarfBuzz
+also fall back to:
+
+    U+F700        ฐ without its lower part          U+F70F        ญ without its lower part
+    U+F701-F704   upper vowels, moved left          U+F710-F712   ั ํ ็ moved left
+    U+F705-F709   tone marks on the consonant, left U+F70A-F70E   tone marks on the consonant
+    U+F713-F717   tone marks above a vowel, left    U+F718-F71A   lower vowels, moved down
+
+The tone marks at U+0E48-0E4C themselves sit high, above an upper vowel."""
+
+import sys
+import tigrfs_windows as fs
+from stroke import Outline
+from ttf import Font, build
+from sfnt import be16, be32, tables_of, glyph_of
+
+
+TONES: list[str] = ["uni0E48", "uni0E49", "uni0E4A", "uni0E4B", "uni0E4C"]
+UPPER: list[str] = ["uni0E34", "uni0E35", "uni0E36", "uni0E37"]
+OTHER: list[str] = ["uni0E31", "uni0E4D", "uni0E47"]
+LOWER: list[str] = ["uni0E38", "uni0E39", "uni0E3A"]
+
+
+def signed(v: int) -> int:
+    return v - 65536 if v > 32767 else v
+
+
+class Source:
+    d: list[int]
+    tables: dict[str, int]
+    long_loca: bool
+    metrics: int
+
+    def __init__(self, d: list[int]) -> None:
+        self.d = d
+        self.tables = tables_of(d)
+        self.long_loca = be16(d, self.tables["head"] + 50) != 0
+        self.metrics = be16(d, self.tables["hhea"] + 34)
+
+    def start_of(self, gid: int) -> int:
+        loca: int = self.tables["loca"]
+        if self.long_loca:
+            return be32(self.d, loca + gid * 4)
+        return be16(self.d, loca + gid * 2) * 2
+
+    def advance(self, gid: int) -> int:
+        return be16(self.d, self.tables["hmtx"] + min(gid, self.metrics - 1) * 4)
+
+    def read(self, gid: int, dx: int, dy: int, out: Outline) -> None:
+        """Append the contours of glyph `gid`, moved by (dx, dy); composites are flattened."""
+        d: list[int] = self.d
+        start: int = self.start_of(gid)
+        if self.start_of(gid + 1) == start:
+            return
+        o: int = self.tables["glyf"] + start
+        count: int = signed(be16(d, o))
+        if count < 0:
+            self.read_parts(o + 10, dx, dy, out)
+            return
+        base: int = len(out.xs)
+        points: int = 0
+        for i in range(count):
+            last: int = be16(d, o + 10 + i * 2)
+            out.ends.append(base + last)
+            points = last + 1
+        at: int = o + 10 + count * 2
+        at += 2 + be16(d, at)                  # skip the instructions
+        flags: list[int] = []
+        while len(flags) < points:
+            f: int = d[at]
+            at += 1
+            flags.append(f)
+            if f & 8 != 0:
+                for k in range(d[at]):
+                    flags.append(f)
+                at += 1
+        x: int = 0
+        for f in flags:
+            if f & 2 != 0:
+                x += d[at] if f & 16 != 0 else -d[at]
+                at += 1
+            elif f & 16 == 0:
+                x += signed(be16(d, at))
+                at += 2
+            out.xs.append(x + dx)
+        y: int = 0
+        for f in flags:
+            if f & 4 != 0:
+                y += d[at] if f & 32 != 0 else -d[at]
+                at += 1
+            elif f & 32 == 0:
+                y += signed(be16(d, at))
+                at += 2
+            out.ys.append(y + dy)
+            out.on.append(f & 1)
+
+    def read_parts(self, at: int, dx: int, dy: int, out: Outline) -> None:
+        d: list[int] = self.d
+        more: bool = True
+        while more:
+            flags: int = be16(d, at)
+            gid: int = be16(d, at + 2)
+            at += 4
+            px: int = 0
+            py: int = 0
+            if flags & 1 != 0:
+                px = signed(be16(d, at))
+                py = signed(be16(d, at + 2))
+                at += 4
+            else:
+                px = d[at] - 256 if d[at] > 127 else d[at]
+                py = d[at + 1] - 256 if d[at + 1] > 127 else d[at + 1]
+                at += 2
+            if flags & 8 != 0:
+                at += 2
+            elif flags & 64 != 0:
+                at += 4
+            elif flags & 128 != 0:
+                at += 8
+            self.read(gid, dx + px, dy + py, out)
+            more = flags & 32 != 0
+
+
+def moved(a: Outline, dx: int, dy: int) -> Outline:
+    out: Outline = Outline()
+    for x in a.xs:
+        out.xs.append(x + dx)
+    for y in a.ys:
+        out.ys.append(y + dy)
+    for v in a.on:
+        out.on.append(v)
+    for e in a.ends:
+        out.ends.append(e)
+    return out
+
+
+def names_of(src: Source) -> dict[str, int]:
+    """Glyph names of the `post` table (version 2) to glyph ids."""
+    d: list[int] = src.d
+    o: int = src.tables["post"]
+    if be32(d, o) != 131072:
+        raise ValueError("the source has no glyph names")
+    count: int = be16(d, o + 32)
+    top: int = 0
+    for i in range(count):
+        k: int = be16(d, o + 34 + i * 2)
+        if k > top:
+            top = k
+    at: int = o + 34 + count * 2
+    names: list[str] = []
+    for j in range(top - 257):
+        size: int = d[at]
+        name: str = ""
+        for i in range(size):
+            name += chr(d[at + 1 + i])
+        names.append(name)
+        at += 1 + size
+    out: dict[str, int] = {}
+    for i in range(count):
+        k: int = be16(d, o + 34 + i * 2)
+        if k >= 258:
+            out[names[k - 258]] = i
+    return out
+
+
+def shape(src: Source, gid: int) -> Outline:
+    out: Outline = Outline()
+    src.read(gid, 0, 0, out)
+    return out
+
+
+def main() -> None:
+    src: Source = Source(fs.read_file(sys.argv[1]))
+    wanted: dict[int, int] = {}
+    for cp in range(3585, 3676):               # U+0E01 - U+0E5B
+        wanted[cp] = 0
+    wanted[9676] = 0                           # the dotted circle
+    glyph_of(src.d, src.tables["cmap"], wanted)
+    names: dict[str, int] = names_of(src)
+
+    shapes: dict[int, Outline] = {}
+    widths: dict[int, int] = {}
+    for cp in wanted:
+        gid: int = wanted[cp]
+        if gid == 0:
+            continue
+        shapes[cp] = shape(src, gid)
+        widths[cp] = src.advance(gid)
+
+    extra: dict[int, Outline] = {}
+    extra[63232] = shape(src, names["uni0E10.less"])                 # ฐ
+    extra[63247] = shape(src, names["uni0E0D.less"])                 # ญ
+    for i in range(4):
+        extra[63233 + i] = shape(src, names[UPPER[i] + ".narrow"])
+    for i in range(3):
+        extra[63248 + i] = shape(src, names[OTHER[i] + ".narrow"])
+        extra[63256 + i] = shape(src, names[LOWER[i] + ".small"])
+    for i in range(5):
+        low: Outline = shapes[3656 + i]
+        narrow: Outline = shape(src, names[TONES[i] + ".narrow"])
+        high: Outline = shape(src, names[TONES[i] + ".small"])
+        extra[63237 + i] = narrow
+        extra[63242 + i] = low
+        extra[63251 + i] = moved(high, max(narrow.xs) - max(low.xs), 0)
+        shapes[3656 + i] = high
+
+    f: Font = Font("Tigr Thai", int(sys.argv[3]), False)
+    f.ascent = 1079
+    f.descent = 251
+    f.notice = "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai). Modified: Thai block only, positioned mark variants encoded, renamed."
+    f.licence = "This Font Software is licensed under the SIL Open Font License, Version 1.1. https://openfontlicense.org"
+    f.add(0, 500, Outline())
+    f.add(32, 260, Outline())
+    order: list[int] = [cp for cp in shapes]
+    order.sort()
+    highest: int = 0
+    for cp in order:
+        f.add(cp, widths[cp], shapes[cp])
+    more: list[int] = [cp for cp in extra]
+    more.sort()
+    for cp in more:
+        base: int = 3600 if cp == 63232 else (3597 if cp == 63247 else 0)
+        f.add(cp, widths[base] if base != 0 else 0, extra[cp])
+        if max(extra[cp].ys) > highest:
+            highest = max(extra[cp].ys)
+    fs.write_file(sys.argv[2], build(f))
+    print(str(len(f.cps) - 1) + " glyphs, highest mark " + str(highest))
+
+
+main()

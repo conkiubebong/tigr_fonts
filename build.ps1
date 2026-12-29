@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # Han characters: cut from Noto Sans CJK (SIL OFL 1.1), downloaded once from the notofonts repository.
 New-Item -ItemType Directory -Force work\noto, fonts\cjk | Out-Null
-& $daomai build tools\subset_cjk.tg @paths --target=windows -o work\subset_cjk.exe
+& $daomai build tools\subset_cjk.tg @paths --path tools --target=windows -o work\subset_cjk.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 foreach ($l in 'SC', 'JP') {
     $otf = "work\noto\NotoSans$l-Regular.otf"
@@ -22,5 +22,18 @@ foreach ($l in 'SC', 'JP') {
         Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/$l/NotoSans$l-Regular.otf" -OutFile $otf
     }
     & .\work\subset_cjk.exe $otf "data\cjk-$($l.ToLower()).txt" "fonts\cjk\TigrCJK-$l.ttf" "Tigr CJK $l"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
+# Thai: cut from Noto Sans Thai (SIL OFL 1.1), downloaded once from the notofonts repository.
+New-Item -ItemType Directory -Force fonts\thai | Out-Null
+& $daomai build tools\thai_font.tg @paths --path tools --target=windows -o work\thai_font.exe
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+foreach ($w in @(@('Regular', 400), @('Bold', 700))) {
+    $ttf = "work\noto\NotoSansThai-$($w[0]).ttf"
+    if (-not (Test-Path $ttf)) {
+        Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansThai/hinted/ttf/NotoSansThai-$($w[0]).ttf" -OutFile $ttf
+    }
+    & .\work\thai_font.exe $ttf "fonts\thai\TigrThai-$($w[0]).ttf" $w[1]
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
