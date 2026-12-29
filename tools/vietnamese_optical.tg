@@ -103,3 +103,102 @@ def fit_vietnamese(parts: VietnameseParts, delta: list[int]) -> Outline:
             out.xs.append(x + delta[offset])
             out.ys.append(y + delta[offset + 1])
     return out
+
+
+def with_vietnamese_body(glyph: Outline, count: int, donor: Outline) -> Outline:
+    """Place a new body inside the current body box and retain every mark point verbatim."""
+    out: Outline = Outline()
+    if count <= 0 or count >= len(glyph.xs) or len(donor.xs) == 0 or not ((count - 1) in glyph.ends):
+        return out
+    xs: list[int] = glyph.xs[:count]
+    ys: list[int] = glyph.ys[:count]
+    x0: int = min(xs)
+    y0: int = min(ys)
+    width: int = max(xs) - x0
+    height: int = max(ys) - y0
+    dx: int = min(donor.xs)
+    dy: int = min(donor.ys)
+    dw: int = max(donor.xs) - dx
+    dh: int = max(donor.ys) - dy
+    if width <= 0 or height <= 0 or dw <= 0 or dh <= 0:
+        return out
+    for i in range(len(donor.xs)):
+        out.xs.append(x0 + ((donor.xs[i] - dx) * width + dw // 2) // dw)
+        out.ys.append(y0 + ((donor.ys[i] - dy) * height + dh // 2) // dh)
+        out.on.append(donor.on[i])
+    out.ends.extend(donor.ends)
+    offset: int = len(donor.xs) - count
+    for end in glyph.ends:
+        if end >= count:
+            out.ends.append(end + offset)
+    for i in range(count, len(glyph.xs)):
+        out.xs.append(glyph.xs[i])
+        out.ys.append(glyph.ys[i])
+        out.on.append(glyph.on[i])
+    return out
+
+
+def crosses(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> bool:
+    if max(ax, bx) < min(cx, dx) or max(cx, dx) < min(ax, bx):
+        return False
+    if max(ay, by) < min(cy, dy) or max(cy, dy) < min(ay, by):
+        return False
+    p: int = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    q: int = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
+    r: int = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)
+    s: int = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+    return p * q <= 0 and r * s <= 0
+
+
+def contains_point(shape: Outline, first: int, end: int, x: int, y: int) -> bool:
+    enclosed: bool = False
+    previous: int = end - 1
+    for i in range(first, end):
+        dy: int = shape.ys[i] - shape.ys[previous]
+        if (shape.ys[i] > y) != (shape.ys[previous] > y):
+            cross: int = (shape.xs[i] - shape.xs[previous]) * (y - shape.ys[previous]) - (x - shape.xs[previous]) * dy
+            if (cross > 0) == (dy > 0):
+                enclosed = not enclosed
+        previous = i
+    return enclosed
+
+
+def with_vietnamese_tone(shape: Outline, body_count: int, limit_top: int, dx: int, dy: int) -> Outline:
+    """Translate the last of two detached upper marks without merging or clipping them."""
+    out: Outline = Outline()
+    last: int = len(shape.ends) - 1
+    if last < 2 or shape.ends[last - 2] != body_count - 1:
+        return out
+    tone: int = shape.ends[last - 1] + 1
+    count: int = len(shape.xs)
+    body_y: list[int] = shape.ys[:body_count]
+    tone_y: list[int] = shape.ys[tone:]
+    other_y: list[int] = shape.ys[body_count:tone]
+    if min(tone_y) < 0 or min(other_y) < 0:
+        return out
+    body_top: int = max(body_y)
+    if min(tone_y) + dy - body_top < min(35, min(tone_y) - body_top):
+        return out
+    if max(tone_y) + dy > max(limit_top, max(tone_y)):
+        return out
+    if contains_point(shape, body_count, tone, shape.xs[tone] + dx, shape.ys[tone] + dy):
+        return out
+    if contains_point(shape, tone, count, shape.xs[body_count] - dx, shape.ys[body_count] - dy):
+        return out
+    p: int = tone - 1
+    for i in range(body_count, tone):
+        q: int = count - 1
+        for j in range(tone, count):
+            if crosses(shape.xs[p], shape.ys[p], shape.xs[i], shape.ys[i],
+                       shape.xs[q] + dx, shape.ys[q] + dy, shape.xs[j] + dx, shape.ys[j] + dy):
+                return out
+            q = j
+        p = i
+    out.xs.extend(shape.xs)
+    out.ys.extend(shape.ys)
+    out.ends.extend(shape.ends)
+    out.on.extend(shape.on)
+    for i in range(tone, count):
+        out.xs[i] += dx
+        out.ys[i] += dy
+    return out

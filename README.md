@@ -214,10 +214,12 @@ trọn bộ, hoặc chỉ truyền tệp của độ đậm cần dùng.
 Ứng dụng truyền `compatible_text=True` vào `tigr_ui_label_family` để ưu tiên
 `TigrUI-Compatible-<Weight>-<px>.ttf` theo cỡ pixel vật lý. Các glyph đã chọn
 dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp glyph. Một số
-chữ Việt dựng sẵn được căn riêng thân chữ và vị trí cụm dấu. Phép căn giữ
-nguyên nét và vị trí tương đối giữa các dấu trong cùng cụm. Dấu móc dính
-thân của `ơ` và `ư` giữ nguyên nét Tigr. Fallback cho kana, Hangul, chữ Hán
-và Thái tiếp tục qua TigrUI.
+chữ Việt dựng sẵn được căn riêng thân chữ và vị trí cụm dấu. Với các biến
+thể được chọn qua phép đo vùng mực, bộ sinh đưa thân chữ Latin tương ứng
+vào đúng hộp thân hiện có. Bộ sinh giữ nguyên nét dấu và có thể dịch dấu
+thanh ở một số cụm dấu mũ hoặc dấu trăng nếu hai contour vẫn tách rời.
+Dấu móc dính thân của `ơ` và `ư` giữ nguyên nét Tigr. Fallback cho kana,
+Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
 
 Regular, Semibold và Bold có hiệu chỉnh riêng ở từng cỡ 9–20 px. Phép đo
 dùng bốn vị trí ngang cách nhau 1/4 pixel của DaoMaiUI để chọn hộp nét Tigr

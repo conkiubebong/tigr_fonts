@@ -14,7 +14,8 @@ from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
 from optical_strokes import fit_stroke_weight
 from optical_stroke_metrics import WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_spacing_metrics import UI_PAIR_DELTAS
-from vietnamese_optical import VietnameseParts, fit_vietnamese
+from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_body, with_vietnamese_tone
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -103,6 +104,12 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
     weights: dict[int, list[int]] = {}
     for row in stroke_rows:
         weights[row[0]] = row
+    bodies: dict[int, list[int]] = {}
+    for row in VIETNAMESE_BODIES[role][px - 9]:
+        bodies[row[0]] = row
+    tones: dict[int, list[int]] = {}
+    for row in VIETNAMESE_TONES[role][px - 9]:
+        tones[row[0]] = row
 
     # The original full TigrUI still serves kana, Hangul and other high code
     # points as the family fallback. This face contains text through U+2FFF.
@@ -125,6 +132,25 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         if cp in weights:
             adjustment: list[int] = weights[cp]
             shape = fit_stroke_weight(shape, adjustment[1], adjustment[2])
+        if cp in bodies:
+            body_row: list[int] = bodies[cp]
+            original: VietnameseParts = VietnameseParts(fitted, cp, body_row[1])
+            if body_row[2] == 1:
+                donor_gid: int = dui_ttf_glyph_index(base, body_row[1])
+                donor: Outline = font.glyphs[glyph_ids[donor_gid]]
+                donor = fit_stroke_weight(donor, body_row[3], body_row[4])
+            else:
+                donor_gid: int = dui_ttf_glyph_index(selawik, body_row[1])
+                donor = original_outline(selawik, selawik, body_row[1], donor_gid)
+                donor = fit_stroke_weight(donor, 2 * body_row[3], 2 * body_row[4])
+            shape = with_vietnamese_body(shape, original.body_count, donor)
+            assert len(shape.xs) > 0, "invalid Vietnamese body " + chr(cp) + " at " + str(px) + " px"
+        if cp in tones:
+            tone_row: list[int] = tones[cp]
+            original: VietnameseParts = VietnameseParts(fitted, cp, tone_row[1])
+            mark_points: int = len(original.shape.xs) - original.body_count
+            shape = with_vietnamese_tone(shape, len(shape.xs) - mark_points, font.ascent, tone_row[2], tone_row[3])
+            assert len(shape.xs) > 0, "invalid Vietnamese tone " + chr(cp) + " at " + str(px) + " px"
         font.add(cp, advance, shape)
     for pair in kerning:
         amount: int = kerning[pair]
