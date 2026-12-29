@@ -266,6 +266,11 @@ Chế độ `corpus <system_font_dir> fonts/app semibold-mark-holdout optical pl
 Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
 hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
 bề rộng ký tự, vị trí và đường nét của các dấu rời.
+Với Semibold, `à` và `á` ở 10, 12–14 và 18 px, cùng `ã` ở 13 và 18 px, dùng trực tiếp nét thân
+`a` Tigr đã căn mà không ép lại vào hộp chữ có dấu cũ. Dấu rời và advance
+giữ nguyên; `verify-optical-ui` kiểm thân, dấu và lòng chữ ở bốn pha.
+Các cỡ còn lại giữ nét cũ vì phép thử thấy lòng chữ có thể bị kín hoặc
+có nhãn độc lập giảm điểm. Điểm chữ nhỏ vẫn dưới mục tiêu 95%.
 Dấu móc của `ơ` và `ư` giữ hình nét Tigr. Ở một số cỡ 9–20 px, bộ sinh
 lấy thân `O/U/o/u` tương ứng đã căn nét và dời móc tới vai chữ mới. Dấu
 thanh rời được căn theo thân, còn advance và baseline giữ nguyên. Kiểm

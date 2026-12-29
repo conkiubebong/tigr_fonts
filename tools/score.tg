@@ -66,7 +66,7 @@ from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks, fit_console_horn_join
 from vietnamese_optical import console_body_prefix, fit_console_part, with_native_console_body
-from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
 from vietnamese_body_metrics import ui_final_mark_fits
 from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits, ui_stack_mark_fits
@@ -1139,7 +1139,56 @@ def verify_optical_ui(root: str) -> None:
     print(str(tones) + " Vietnamese tone fits preserve contour topology and avoid outline collisions")
     print(str(detailed_marks) + " detached Vietnamese mark fits retain the body box and mark clearance")
     print(str(horns) + " checks preserve attached horns, detached tones and counters of Ơ/Ư forms")
+    verify_plain_vi_bodies(root)
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
+
+
+def verify_plain_vi_bodies(root: str) -> None:
+    """Check the Tigr a donor, untouched marks, and four-phase topology in Semibold."""
+    app: str = root + "/app"
+    checked: int = 0
+    for px in SEMIBOLD_PLAIN_A_PX:
+        stem: str = app + "/hint/TigrUI-Compatible-Semibold-" + str(px)
+        standard: DuiFace = load(stem + ".ttf")
+        vietnamese: DuiFace = load(stem + "-vi.ttf")
+        source: TtfFont = load(app + "/hint/TigrUI-Semibold-" + str(px) + ".ttf").font
+        donor: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(standard.font, dui_ttf_glyph_index(standard.font, 97), donor)
+        for cp in [224, 225, 227]:
+            if px * 65536 + cp not in SEMIBOLD_PLAIN_A_TARGETS:
+                continue
+            old: TtfOutline = TtfOutline()
+            new: TtfOutline = TtfOutline()
+            old_gid: int = dui_ttf_glyph_index(standard.font, cp)
+            new_gid: int = dui_ttf_glyph_index(vietnamese.font, cp)
+            assert old_gid > 0 and new_gid > 0
+            assert dui_ttf_outline(standard.font, old_gid, old)
+            assert dui_ttf_outline(vietnamese.font, new_gid, new)
+            assert dui_ttf_advance(standard.font, old_gid) == dui_ttf_advance(vietnamese.font, new_gid)
+            parts: VietnameseParts = VietnameseParts(source, cp, 97)
+            assert parts.body_count > 0
+            body_contours: int = 0
+            for end in parts.shape.ends:
+                if end >= parts.body_count:
+                    break
+                body_contours += 1
+            assert body_contours > 0 and body_contours < len(old.ends)
+            count: int = old.ends[body_contours - 1] + 1
+            donor_count: int = len(donor.xs)
+            offset: int = donor_count - count
+            assert new.xs[:donor_count] == donor.xs and new.ys[:donor_count] == donor.ys
+            assert new.on[:donor_count] == donor.on and new.ends[:len(donor.ends)] == donor.ends
+            assert new.xs[donor_count:] == old.xs[count:] and new.ys[donor_count:] == old.ys[count:]
+            assert new.on[donor_count:] == old.on[count:]
+            original_marks: list[int] = [end + offset for end in old.ends if end >= count]
+            assert new.ends[len(donor.ends):] == original_marks
+            for phase in range(4):
+                ink: list[int] = phase_coverage(standard, chr(cp), px, phase, False)
+                detail: str = chr(cp) + " at " + str(px) + " px, phase " + str(phase)
+                assert phase_regions(ink, False) >= 2, "counter closed: " + detail
+                assert phase_regions(ink, True) >= 2, "mark touched body: " + detail
+            checked += 1
+    print(str(checked) + " Semibold Vietnamese bodies reuse calibrated Tigr a with intact marks and topology")
 
 
 def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int, cutoff: int = 128) -> None:

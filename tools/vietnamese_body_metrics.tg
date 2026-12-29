@@ -3,6 +3,17 @@
 # Tones: composed code point, untoned body, x/y offset, optional x/y scale in thousandths.
 # For horned letters the body includes its attached horn. Only the separate tone moves.
 
+# Direct Tigr a donor sizes for Semibold à/á/ã. Target IDs are px*65536+cp.
+# Every chosen counter stays open at four raster phases.
+SEMIBOLD_PLAIN_A_PX: list[int] = [10, 12, 13, 14, 18]
+SEMIBOLD_PLAIN_A_TARGETS: list[int] = [
+    10 * 65536 + 224, 10 * 65536 + 225,
+    12 * 65536 + 224, 12 * 65536 + 225,
+    13 * 65536 + 224, 13 * 65536 + 225, 13 * 65536 + 227,
+    14 * 65536 + 224, 14 * 65536 + 225,
+    18 * 65536 + 224, 18 * 65536 + 225, 18 * 65536 + 227,
+]
+
 # Weight index, physical size and code point, followed by offset and scale
 # for the breve (x/y, x/y), then for the tone. Scales are in thousandths.
 UI_BREVE_MARKS: list[list[int]] = [

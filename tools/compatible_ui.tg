@@ -17,7 +17,7 @@ from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits, UI_LET
 from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement, ui_sized_pair_deltas
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
-from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
 from vietnamese_body_metrics import ui_final_mark_fits
 from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits, ui_stack_mark_fits
@@ -80,6 +80,43 @@ def remap_kerning(values: dict[int, int], glyph_ids: dict[int, int]) -> dict[int
             key: int = glyph_ids[pair // 65536] * 65536 + glyph_ids[pair % 65536]
             adjusted[key] = amount
     return adjusted
+
+
+def reuse_plain_vietnamese_body(font: Font, base: TtfFont, fitted: TtfFont,
+                                glyph_ids: dict[int, int], cp: int, base_cp: int) -> None:
+    """Use the calibrated plain Tigr contour without squeezing it into the old body box."""
+    original: VietnameseParts = VietnameseParts(fitted, cp, base_cp)
+    assert original.body_count > 0, "cannot separate Vietnamese body: " + chr(cp)
+    gid: int = dui_ttf_glyph_index(base, cp)
+    base_gid: int = dui_ttf_glyph_index(base, base_cp)
+    assert gid > 0 and base_gid > 0
+    slot: int = glyph_ids[gid]
+    body: Outline = font.glyphs[slot]
+    body_contours: int = 0
+    for end in original.shape.ends:
+        if end >= original.body_count:
+            break
+        body_contours += 1
+    assert body_contours > 0 and body_contours < len(body.ends)
+    count: int = body.ends[body_contours - 1] + 1
+    donor: Outline = font.glyphs[glyph_ids[base_gid]]
+    candidate: Outline = Outline()
+    candidate.xs.extend(donor.xs)
+    candidate.ys.extend(donor.ys)
+    candidate.on.extend(donor.on)
+    candidate.ends.extend(donor.ends)
+    offset: int = len(donor.xs) - count
+    for end in body.ends:
+        if end >= count:
+            candidate.ends.append(end + offset)
+    for i in range(count, len(body.xs)):
+        candidate.xs.append(body.xs[i])
+        candidate.ys.append(body.ys[i])
+        candidate.on.append(body.on[i])
+    assert candidate.xs[len(donor.xs):] == body.xs[count:]
+    assert candidate.ys[len(donor.ys):] == body.ys[count:]
+    assert candidate.on[len(donor.on):] == body.on[count:]
+    font.glyphs[slot] = candidate
 
 
 def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
@@ -291,6 +328,10 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         adjusted: Outline = with_vietnamese_mark(font.glyphs[slot], row[2], -font.descent, font.ascent, mark)
         assert len(adjusted.xs) > 0, "invalid optical mark: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[slot] = adjusted
+    if role == 1 and px in SEMIBOLD_PLAIN_A_PX:
+        for cp in [224, 225, 227]:
+            if px * 65536 + cp in SEMIBOLD_PLAIN_A_TARGETS:
+                reuse_plain_vietnamese_body(font, base, fitted, glyph_ids, cp, 97)
     family: str = font.family
     font.kern = remap_kerning(ui_compatible_kerning(base, role, px), glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
