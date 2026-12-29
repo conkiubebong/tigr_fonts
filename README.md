@@ -379,6 +379,11 @@ có nhãn chứa kích thước, số lớp, chữ hoa, dấu câu và câu dài
 384 phép đo ở cỡ 9–20 px. Thay `per-size` bằng `placement` để đo thêm ảnh hưởng
 của advance và kerning bằng phép phát lại vị trí.
 Trong các font giao diện, `¿` và `¡` dùng cùng advance với `?` và `!` tương ứng.
+Các face tương thích cỡ 9–20 px dùng hiệu chỉnh kerning Latin theo độ đậm
+và cỡ vật lý, gồm các chữ có dấu dùng trong tiếng Bồ Đào Nha và Tây Ban Nha.
+Bảng số được ghim trong mã nguồn, nên quá trình build dùng cùng dữ liệu trên
+máy phát hành. Advance từng ký tự và đường nét giữ nguyên. Các face VI riêng
+tiếp tục dùng hiệu chỉnh khoảng cách tiếng Việt.
 
 ### Bản số và console tương thích tùy chọn
 
