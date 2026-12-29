@@ -50,6 +50,7 @@ from optical_stroke_metrics import UI_LOCAL_INTERIORS
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS
+from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from stroke import Outline
@@ -1377,11 +1378,11 @@ def check_role_map(original: TtfFont, fitted: TtfFont, reference: TtfFont, mono:
     print("verified " + str(matched) + " " + ("console" if mono else "numeric") + " code points and advances")
 
 
-def phase_regions(coverage: list[int], ink: bool) -> int:
+def phase_regions(coverage: list[int], ink: bool, cutoff: int = 128) -> int:
     """Count four-connected ink regions or eight-connected background regions."""
     width: int = PHASE_WIDTH
     assert len(coverage) == width * 40
-    remaining: list[bool] = [(pixel >= 128) == ink for pixel in coverage]
+    remaining: list[bool] = [(pixel >= cutoff) == ink for pixel in coverage]
     count: int = 0
     for start in range(len(remaining)):
         if not remaining[start]:
@@ -1451,7 +1452,7 @@ def verify_role_ink(before: str, after: str) -> None:
     print(str(count) + " role ink fits preserve layout metrics, control-point boxes and bitmap topology")
 
 
-def verify_role_redraw(face: DuiFace, cp: int, px: int) -> None:
+def verify_role_redraw(face: DuiFace, cp: int, px: int, ink_cutoff: int = 128) -> None:
     if cp == ord("g"):
         verify_console_shape(face, cp, px)
         return
@@ -1463,7 +1464,7 @@ def verify_role_redraw(face: DuiFace, cp: int, px: int) -> None:
     detail: str = chr(cp) + " at " + str(px) + " px"
     for phase in range(4):
         mask: list[int] = phase_coverage(face, chr(cp), px, phase, False)
-        assert phase_regions(mask, True) == (2 if cp == ord("?") else 1), "redrawn ink regions differ: " + detail
+        assert phase_regions(mask, True, ink_cutoff) == (2 if cp == ord("?") else 1), "redrawn ink regions differ: " + detail
         assert phase_regions(mask, False) == 1, "unexpected closed counter: " + detail
 
 
@@ -1603,6 +1604,14 @@ def verify_role_pixels(root: str) -> None:
             for row in ROLE_REDRAWS:
                 if row[0] == px and (row[1] == ord("7")) == (not mono):
                     verify_role_redraw(face, row[1], px)
+            if not mono:
+                for row in DIGITS_OPEN_FITS:
+                    if row[0] == px:
+                        verify_role_redraw(face, row[1], px)
+                for row in THREE_LOBE_FITS:
+                    if row[0] == px:
+                        # Antialiased diagonals in the 9–12 px lobes link below half coverage.
+                        verify_role_redraw(face, ord("3"), px, 64 if px <= 12 else 128)
             if mono:
                 data: list[int] = fs.read_bytes(path)
                 assert be32(data, tables_of(data)["post"] + 12) == 1
@@ -1635,6 +1644,7 @@ def verify_role_pixels(root: str) -> None:
     print(str(len(CONSOLE_SHAPES) * 4) + " console shape rasters preserve the intended regions and counters")
     print(str(len(ROLE_REDRAWS) * 4) + " redrawn numeric and console rasters preserve their ink regions")
     print(str(len(CONSOLE_CURVE_FITS) * 4) + " console curve rasters stay joined and have open counters")
+    print(str((len(DIGITS_OPEN_FITS) + len(THREE_LOBE_FITS)) * 4) + " fitted digit rasters keep their openings")
     print(str(accent_fits) + " console Latin fits retain their Tigr mark contours, with NFC/NFD checks in three languages")
     print(str(horn_checks) + " console horn rasters preserve joined horns, detached tones and the expected counters")
     assert donor_fits > 0

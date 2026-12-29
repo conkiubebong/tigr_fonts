@@ -181,3 +181,37 @@ def fit_stroke_weight(original: Outline, x_weight: int, y_weight: int) -> Outlin
             return original
         first = last + 1
     return out
+
+
+def fit_digit_three_lobes(original: Outline, p: list[int]) -> Outline:
+    """Move each lobe and the joining stroke while pinning the outside of the cell."""
+    shape: Outline = fit_stroke_weight(original, p[0], p[1])
+    shape = fit_local_interior(shape, 1, 0, 255, 555, p[5])
+    if len(shape.xs) == 0:
+        return shape
+    shape = fit_local_interior(shape, 1, 445, 745, 1000, p[6])
+    if len(shape.xs) == 0:
+        return shape
+    bottom: int = min(shape.ys)
+    height: int = max(shape.ys) - bottom
+    left: int = min(shape.xs)
+    right: int = max(shape.xs)
+    wide: int = right - left
+    assert wide > 0 and height > 0
+    out: Outline = Outline()
+    for i in range(len(shape.xs)):
+        x: int = shape.xs[i]
+        y: int = (1000 * (shape.ys[i] - bottom) + height // 2) // height
+        shift: int = p[2]
+        if y >= 750:
+            shift = p[4]
+        elif y > 500:
+            shift = p[3] + ((p[4] - p[3]) * (y - 500) + 125) // 250
+        elif y > 250:
+            shift = p[2] + ((p[3] - p[2]) * (y - 250) + 125) // 250
+        edge_distance: int = min(x - left, right - x)
+        out.xs.append(x + (2 * shift * edge_distance + wide // 2) // wide)
+    out.ys.extend(shape.ys)
+    out.on.extend(shape.on)
+    out.ends.extend(shape.ends)
+    return out if preserves_contour_winding(original, out) else Outline()

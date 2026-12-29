@@ -424,6 +424,8 @@ pha ngang. Bề rộng ký tự, baseline và dấu chéo của số `0` console
 Một số glyph số và console có thêm hiệu chỉnh độ dày và vị trí nét bên trong
 hộp bao theo từng cỡ. Lệnh `score.exe verify-role-ink <fonts_trước> <fonts_sau>`
 kiểm bề rộng, hộp bao, nét liền và lòng chữ ở bốn vị trí dưới pixel.
+Bản số căn hai vòng cong của `3` riêng, vẽ lại thanh ngang của `4` và đầu nét
+`7` ở các cỡ đã thử. Hai vòng và gạch chéo của `%` được kiểm khoảng hở.
 Ở 9–20 px, dấu `%` của bộ chữ số dùng hai vòng và nét chéo do Tigr vẽ.
 Bộ sinh căn từng phần, giữ hai lòng vòng, khe giữa vòng và nét chéo, cùng
 bề rộng ký tự của bản scalable.
@@ -491,6 +493,8 @@ ba chấm. Cách ngắt tiếng Thái dựa trên cụm chữ và khoảng trắ
 cụm theo [UAX #29](https://www.unicode.org/reports/tr29/).
 `readability.exe label-layout <out_dir> fonts` kiểm xuống dòng và rút gọn
 trên tám ngôn ngữ, dùng quy tắc xuống dòng cho nhãn theo phạm vi ở trên.
+Với tiếng Thái, phép thử kiểm thứ tự dấu, vùng mực của tầng thanh và biên
+cụm chữ khi ngắt dòng hoặc thêm dấu ba chấm ở DPI 100–200%.
 Bảng `src/grapheme_data.tg` có thể tạo lại bằng `tools/generate_graphemes.tg`
 từ ba tệp `GraphemeBreakProperty.txt`, `DerivedCoreProperties.txt` và
 `emoji-data.txt` của [Unicode 17.0.0](https://www.unicode.org/Public/17.0.0/ucd/).

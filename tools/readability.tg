@@ -33,6 +33,7 @@ from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path
 from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.thai_shape import dui_thai_shape
 
 INK: int = 0xFF1F2328
 GREY: int = 0xFF8A7878
@@ -602,9 +603,77 @@ def vietnamese_optical_layout(root: str) -> None:
     print("verified " + str(checks) + " Vietnamese optical wrap and ellipsis boundaries")
 
 
+def thai_mark_canvas(text: str, handle: int, px: int) -> Canvas:
+    """Draw a shaped Thai cluster at a common origin on white with room for both tiers."""
+    canvas: Canvas = Canvas(96, px * 3 + 12)
+    width: int = dui_fonts_draw_text(canvas.pix, canvas.w, canvas.h, 0, 0, canvas.w, canvas.h,
+        8, px // 2 + 4, text, handle, INK)
+    assert width > 0
+    for y in range(canvas.h):
+        for x in range(canvas.w):
+            if x == 0 or y == 0 or x + 1 == canvas.w or y + 1 == canvas.h:
+                assert canvas.pix[y * canvas.w + x] == 0xFFFFFFFF, "Thai mark clipped: " + text
+    return canvas
+
+
+def verify_thai_mark_layers(root: str) -> None:
+    """Check positioned marks through fallback, and keep the source cluster at line boundaries."""
+    clusters: list[str] = ["ปี่", "ปุ๋", "น้ำ"]
+    no_tone: list[str] = ["ปี", "ปุ", "นำ"]
+    words: list[str] = ["ปี่ใหม่", "ปุ๋ย", "น้ำเย็น"]
+    positioned: list[str] = ["ป" + chr(0xF702) + chr(0xF713), "ปุ" + chr(0xF708), "นํ้า"]
+    marks: list[list[int]] = [[0xF702, 0xF713], [0x0E38, 0xF708], [0x0E4D, 0x0E49]]
+    cases: int = 0
+    for weight in [400, 700]:
+        role: str = "Bold" if weight == 700 else "Regular"
+        path: str = root + "/thai/TigrThai-" + role + ".ttf"
+        face: DuiFace = load(path)
+        for size in [9, 10]:
+            for dpi in [1000, 1250, 1500, 2000]:
+                px: int = dui_fonts_size_px(size, dpi)
+                family: int = tigr_ui_label_family(root, "th-TH", weight, px, False, True)
+                thai: int = dui_font_family_at(family, 2)
+                assert thai > 0 and thai == dui_fonts_load_file(path)
+                handle: int = dui_font_family_handle(family, px)
+                for i in range(len(clusters)):
+                    text: str = clusters[i]
+                    plain: str = no_tone[i]
+                    detail: str = text + " " + role + " at " + str(px) + " px"
+                    assert dui_thai_shape(face, text) == positioned[i], "wrong Thai mark order: " + detail
+                    for ch in text:
+                        assert dui_font_family_pick(family, ord(ch)) == thai, "wrong Thai fallback: " + detail
+                    for cp in marks[i]:
+                        gid: int = dui_ttf_glyph_index(face.font, cp)
+                        assert gid > 0 and dui_ttf_advance(face.font, gid) == 0, "Thai mark advances the pen: " + detail
+                    assert dui_fonts_text_advance_64(text, handle) == dui_fonts_text_advance_64(plain, handle)
+                    full: Canvas = thai_mark_canvas(text, handle, px)
+                    lower: Canvas = thai_mark_canvas(plain, handle, px)
+                    top: int = lower.h
+                    top_added: int = full.h
+                    for at in range(len(full.pix)):
+                        with_tone: int = full.pix[at] & 255
+                        without_tone: int = lower.pix[at] & 255
+                        row: int = at // full.w
+                        if without_tone < 255:
+                            top = min(top, row)
+                        assert with_tone <= without_tone, "tone shifts existing ink: " + detail
+                        if with_tone < without_tone:
+                            top_added = min(top_added, row)
+                    assert top_added < top, "Thai tone does not rise above the other ink: " + detail
+                    width: int = dui_text_width(text, handle)
+                    for limit in [max(1, width - 1), width, width + 1]:
+                        lines: list[str] = tigr_wrap_label(words[i], handle, limit)
+                        assert "".join(lines) == words[i] and lines[0].startswith(text), "Thai stack split at wrap: " + detail
+                        shortened: str = tigr_ellipsize_label(words[i] + " " + words[i], handle, limit + dui_text_width("...", handle))
+                        assert shortened == "..." or shortened.startswith(text), "Thai stack split at ellipsis: " + detail
+                    cases += 1
+    print(str(cases) + " Thai stacks keep their mark order, upper ink and cluster boundaries at 100–200% DPI")
+
+
 def label_layout(output: str, root: str) -> None:
     label_layout_cases(root)
     vietnamese_optical_layout(root)
+    verify_thai_mark_layers(root)
     locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
     texts: list[str] = [
         "Save a copy of this file.",

@@ -10,7 +10,8 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS
-from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink
+from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS
+from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body
@@ -156,6 +157,30 @@ def role_seven(bar: int, terminal: int, foot: int, diagonal: int, slope: int) ->
         [0, 1000, 1000, foot + diagonal, foot, slope, 155, 155, 0],
         [1000, 1000, 1000 - bar, 0, 0, 1000 - bar, 1000 - bar, 1000 - terminal, 1000 - terminal])
     return out
+
+
+def figure_four(bar: int, cross: int, stem: int, diagonal: int, slope: int, stem_top: int) -> Outline:
+    out: Outline = Outline()
+    # The diagonal and crossbar form an open left part. A separate upright joins the bar.
+    role_polygon(out, [0, slope, slope + diagonal, diagonal, 1000, 1000, 0],
+                      [bar + cross // 2, 1000, 1000, bar + cross, bar + cross, bar, bar])
+    role_polygon(out, [1000 - stem - 95, 1000 - stem - 95, 905, 905], [0, stem_top, stem_top, 0])
+    return out
+
+
+def redraw_open_digit(cp: int, target: Outline, p: list[int], advance: int) -> Outline:
+    out: Outline = Outline()
+    if cp == ord("4"):
+        out = figure_four(p[0], p[1], p[2], p[3], p[4], p[5])
+    else:
+        assert cp == ord("7")
+        if p[1] <= p[0]:
+            return out
+        out = role_seven(p[0], p[1], p[2], p[3], p[4])
+    fitted: Outline = ink_in_box(out, target)
+    result: Outline = fit_role_alignment(fitted, [0, 0, cp, p[6], p[7], p[8], p[9]])
+    assert min(result.xs) >= 0 and max(result.xs) <= advance, "open digit leaves its advance cell"
+    return result
 
 
 def role_console_w(side: int, weight: int, peak: int, inner: int, valley: int) -> Outline:
@@ -443,6 +468,24 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
             adjusted: Outline = fit_role_ink(font.glyphs[gid], settings)
             assert len(adjusted.xs) > 0, "invalid role interior fit for " + chr(cp)
             font.glyphs[gid] = adjusted
+        if not font.fixed_pitch:
+            for row in THREE_LOBE_FITS:
+                if row[0] != px:
+                    continue
+                gid: int = dui_ttf_glyph_index(source, ord("3"))
+                assert gid > 0
+                settings: list[int] = row[1:]
+                adjusted: Outline = fit_digit_three_lobes(font.glyphs[gid], settings)
+                assert len(adjusted.xs) > 0, "invalid numeric lobe fit"
+                font.glyphs[gid] = adjusted
+            for row in DIGITS_OPEN_FITS:
+                if row[0] != px:
+                    continue
+                cp: int = row[1]
+                gid: int = dui_ttf_glyph_index(source, cp)
+                assert gid > 0
+                settings: list[int] = row[2:]
+                font.glyphs[gid] = redraw_open_digit(cp, font.glyphs[gid], settings, font.advances[gid])
         if font.fixed_pitch:
             for row in CONSOLE_CURVE_FITS:
                 if row[0] != px:
