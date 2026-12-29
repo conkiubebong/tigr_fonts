@@ -304,6 +304,12 @@ trong khoảng này. Thêm `hook` vào cuối lệnh `verify-mark-refinements`
 để kiểm riêng các thay đổi với gói trước. Phép kiểm yêu cầu dấu hỏi và thân
 tạo thành hai vùng mực rời ở cả bốn pha ngang tại ngưỡng phủ 50%.
 
+Ở các cỡ Regular 12, 19 và 20 px, một số chữ có móc thuộc nhóm `ơ`
+được căn tỉ lệ quanh đường cơ sở. Phép căn áp dụng cho cả cụm thân, móc
+và dấu để giữ chỗ nối. `verify-optical-position <before> <after> horns`
+kiểm điểm điều khiển, thứ tự contour và advance. `verify-optical-ui`
+kiểm số vùng mực và lòng chữ trong bốn pha ngang.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang

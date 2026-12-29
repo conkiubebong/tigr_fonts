@@ -20,7 +20,7 @@ from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_b
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -279,6 +279,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         adjusted: Outline = fit_local_interior(font.glyphs[slot], row[1], row[2], row[3], row[4], row[5])
         assert len(adjusted.xs) > 0, "invalid local stroke fit: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[slot] = adjusted
+    for row in ui_horn_positions(role, px):
+        slot: int = glyph_ids[dui_ttf_glyph_index(base, row[0])]
+        font.glyphs[slot] = fit_optical_position(font.glyphs[slot], row[1], row[2], row[3])
     family: str = font.family
     font.kern = remap_kerning(kerning, glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))

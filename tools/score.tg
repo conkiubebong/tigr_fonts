@@ -5,7 +5,7 @@
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese|kerning|horns] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
-    score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements]
+    score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
     score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir> [grave|hook]
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
@@ -54,7 +54,7 @@ from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned
 from vietnamese_optical import console_body_prefix
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -816,6 +816,9 @@ def verify_accented_pairs(base: TtfFont, fitted: TtfFont, role: int) -> None:
 
 def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[int]], fits: dict[int, list[int]], refinements: dict[int, list[list[int]]], role: int, px: int) -> int:
     candidate: TtfFont = face.font
+    positions: dict[int, list[int]] = {}
+    for row in ui_horn_positions(role, px):
+        positions[row[0]] = row
     weights: dict[int, list[int]] = {}
     for row in VIETNAMESE_HORN_WEIGHTS:
         if row[0] == role and row[1] == px:
@@ -836,7 +839,7 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
         donor.ends.extend(donor_shape.ends)
         for ch in forms:
             cp: int = ord(ch)
-            if cp == plain and not (cp in fits):
+            if cp == plain and not (cp in fits) and not (cp in positions):
                 continue
             parts: VietnameseParts = parent if cp == plain else VietnameseParts(source, cp, plain)
             horn_end: int = len(parent.shape.xs)
@@ -858,7 +861,10 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                 for refinement in refinements[cp]:
                     expected = with_vietnamese_mark(expected, len(expected.xs) - tone_points, candidate.descent, candidate.ascent, refinement)
                     assert len(expected.xs) > 0, "invalid final tone on horned letter: " + ch
-            if cp in fits:
+            if cp in positions:
+                position: list[int] = positions[cp]
+                expected = fit_optical_position(expected, position[1], position[2], position[3])
+            if cp in fits or cp in positions:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
                     assert phase_regions(pixels, True) == (1 if cp == plain else 2), "horn or tone separated incorrectly: " + ch
@@ -911,6 +917,10 @@ def verify_optical_ui(root: str) -> None:
                 verify_grave_stack(face)
             for cp in fits:
                 changed[cp] = 1
+            positioned_horns: list[int] = [row[0] for row in ui_horn_positions(role, px)]
+            for cp in positioned_horns:
+                # The horn verifier checks the complete outline after the final fit.
+                changed[cp] = 1
             for row in fitted_marks[px - 9]:
                 shifts[row[0]] = row
             for row in VIETNAMESE_TONES[role][px - 9]:
@@ -933,7 +943,7 @@ def verify_optical_ui(root: str) -> None:
                     positions.append(row)
             for row in positions:
                 cp: int = row[0]
-                if row[1] > 0:
+                if row[1] > 0 and not (cp in positioned_horns):
                     verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], details[cp] if cp in details else [], refinements, row)
                     changed[cp] = 1
             for cp in details:
@@ -1123,19 +1133,24 @@ def verify_mark_refinements(before: str, after: str, scope: str) -> None:
     print(str(phase_checks) + " phase comparisons check ink regions and openings")
 
 
-def verify_optical_position(before: str, after: str, refinements: bool) -> None:
+def verify_optical_position(before: str, after: str, scope: str) -> None:
     """Compare the generated glyphs to the baseline-relative affine fit."""
     weights: list[str] = ["Regular", "Semibold", "Bold"]
+    refinements: bool = scope == "refinements"
     count: int = 0
     phases: int = 0
     for role in range(len(weights)):
         for px in range(9, 21):
+            rows: list[list[int]] = UI_POSITION_REFINEMENTS[role][px - 9] if refinements else ui_optical_positions(role, px)
+            if scope == "horns":
+                rows = [[row[0], 0] + row[1:] for row in ui_horn_positions(role, px)]
+            if len(rows) == 0:
+                continue
             suffix: str = "/app/hint/TigrUI-Compatible-" + weights[role] + "-" + str(px) + ".ttf"
             original_face: DuiFace = load(before + suffix)
             fitted_face: DuiFace = load(after + suffix)
             original: TtfFont = original_face.font
             fitted: TtfFont = fitted_face.font
-            rows: list[list[int]] = UI_POSITION_REFINEMENTS[role][px - 9] if refinements else ui_optical_positions(role, px)
             for row in rows:
                 cp: int = row[0]
                 go: int = dui_ttf_glyph_index(original, cp)
@@ -1695,7 +1710,7 @@ def main() -> None:
         verify_optical_ui(args[2])
         return
     if args[1] == "verify-optical-position":
-        verify_optical_position(args[2], args[3], len(args) > 4 and args[4] == "refinements")
+        verify_optical_position(args[2], args[3], args[4] if len(args) > 4 else "")
         return
     if args[1] == "verify-mark-refinements":
         verify_mark_refinements(args[2], args[3], args[4] if len(args) > 4 else "")

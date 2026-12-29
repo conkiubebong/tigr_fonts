@@ -3,6 +3,24 @@
 # Tones: composed code point, untoned body, x/y offset, optional x/y scale in thousandths.
 # For horned letters the body includes its attached horn. Only the separate tone moves.
 
+# Regular horned letters. Physical size, code point, horizontal offset in
+# font units, then horizontal and vertical scale in thousandths.
+REGULAR_HORN_POSITIONS: list[list[int]] = [
+    [12, 7907, -3, 931, 1036],   # ợ
+    [19, 7899, 4, 1009, 949],   # ớ
+    [19, 7901, 4, 1009, 931],   # ờ
+    [19, 7907, -6, 991, 904],   # ợ
+    [20, 7903, 0, 982, 898],    # ở
+]
+
+
+def ui_horn_positions(role: int, px: int) -> list[list[int]]:
+    """Return position fits for the entire assembled Regular glyph."""
+    if role != 0:
+        return []
+    return [row[1:] for row in REGULAR_HORN_POSITIONS if row[0] == px]
+
+
 # Regular detached hooks. Size, composed/base code points, x/y offset and
 # x/y scale. Zero denotes the drawn dotless stem of ỉ, with a single contour.
 REGULAR_HOOK_REFINEMENTS: list[list[int]] = [
