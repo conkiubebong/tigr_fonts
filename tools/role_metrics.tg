@@ -2160,3 +2160,14 @@ THREE_LOBE_FITS: list[list[int]] = [
     [17, 0, 0, 0, 0, 63, -17, 18],
     [20, 0, 0, 0, 23, 0, 0, 35],
 ]
+
+# Numeric curves: px, codepoint, scalable donor, dx, dy, x/y scale (per mille),
+# x/y stroke weight, then the position and shift of one inside anchor per axis.
+DIGITS_CURVE_FITS: list[list[int]] = [
+    [13, 54, 0, 11, -14, 1024, 1008, -7, 6, 937, -25, 375, -114],
+    [13, 57, 0, -12, -27, 1064, 960, 13, -7, 375, 25, 562, -3],
+    [16, 53, 0, -1, 80, 1032, 976, 0, -13, 312, 0, 312, -75],
+    [17, 53, 0, 0, -27, 1000, 1000, 0, 0, 375, -1, 625, -25],
+    [17, 57, 0, 0, 0, 984, 968, 13, 0, 312, -26, 498, -13],
+    [19, 57, 1, -1, 0, 1000, 936, 12, 39, 625, 25, 311, 112],
+]

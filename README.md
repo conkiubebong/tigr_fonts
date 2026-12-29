@@ -184,7 +184,8 @@ Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~7
   `TigrCJK-JP.ttf` có 6.355 chữ Hán JIS X 0208 cấp 1 và 2. Mỗi tệp khoảng 2,2 MiB.
   `build.ps1` ghim mã nguồn và kiểm SHA-256; `tools/subset_cjk.tg` chuyển đường cong sang TrueType và đổi tên.
 - Chọn TigrCJK-JP cho tiếng Nhật và TigrCJK-SC cho tiếng Trung giản thể. Phạm vi chữ Hán là hai bộ ký tự đã công bố.
-  Mã `zh-Hant` chưa có font riêng.
+  Mã `zh-Hant` và các locale vùng Đài Loan, Hồng Kông, Ma Cao không chỉ rõ `Hans`
+  trả về `0`, kể cả khi có phần mở rộng locale.
 
 `data/cjk-{sc,jp}.txt` chứa tập ký tự đã sắp xếp, sinh bằng `tools/cjk_charset.tg`
 từ bảng [GB18030 của WHATWG](https://encoding.spec.whatwg.org/index-gb18030.txt) và

@@ -10,7 +10,7 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS
-from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS
+from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
@@ -486,6 +486,20 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                 assert gid > 0
                 settings: list[int] = row[2:]
                 font.glyphs[gid] = redraw_open_digit(cp, font.glyphs[gid], settings, font.advances[gid])
+            for row in DIGITS_CURVE_FITS:
+                if row[0] != px:
+                    continue
+                cp: int = row[1]
+                gid: int = dui_ttf_glyph_index(source, cp)
+                assert gid > 0 and font.cps[gid] == cp
+                curve_source: Outline = fallback_glyph(source, gid) if row[2] else font.glyphs[gid]
+                ink: Outline = fit_role_ink(curve_source, row[7:])
+                adjusted: Outline = fit_role_alignment(ink, [0, px, cp, row[3], row[4], row[5], row[6]])
+                detail: str = chr(cp) + " at " + str(px) + " px"
+                assert len(adjusted.xs) > 0, "empty numeric curve fit: " + detail
+                assert min(adjusted.xs) >= 0 and max(adjusted.xs) <= font.advances[gid], "numeric curve exceeds advance: " + detail
+                assert min(adjusted.ys) >= -font.descent and max(adjusted.ys) <= font.ascent, "numeric curve exceeds font height: " + detail
+                font.glyphs[gid] = adjusted
         if font.fixed_pitch:
             for row in CONSOLE_CURVE_FITS:
                 if row[0] != px:

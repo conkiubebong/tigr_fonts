@@ -4,6 +4,23 @@ import fs
 from daomaiui.text.font_registry import dui_fonts_load_file, dui_font_family, dui_font_family_add, dui_font_family_len
 
 
+def _uses_simplified_han(subtags: list[str]) -> bool:
+    """Use the explicit script before falling back to the region."""
+    simplified: bool = False
+    traditional_region: bool = False
+    for i in range(1, len(subtags)):
+        subtag: str = subtags[i]
+        if len(subtag) == 1:
+            break
+        if subtag == "hant":
+            return False
+        if subtag == "hans":
+            simplified = True
+        if subtag in ["tw", "hk", "mo"]:
+            traditional_region = True
+    return simplified or not traditional_region
+
+
 def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) -> int:
     """Register digits or console at the physical pixel size. Use the returned ID with dui_font_handle."""
     if role != "digits" and role != "console":
@@ -49,8 +66,9 @@ def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatibl
         return 0
 
     tag: str = locale.lower()
-    language: str = tag.split("-")[0] if tag != "" else "en"
-    if language == "zh" and (tag.startswith("zh-hant") or tag in ["zh-tw", "zh-hk", "zh-mo"]):
+    subtags: list[str] = tag.split("-")
+    language: str = subtags[0] if tag != "" else "en"
+    if language == "zh" and not _uses_simplified_han(subtags):
         return 0
     app: str = root + "/app"
     file: str = "TigrUI-" + face

@@ -50,7 +50,7 @@ from optical_stroke_metrics import UI_LOCAL_INTERIORS
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS
-from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS
+from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from stroke import Outline
@@ -1608,6 +1608,17 @@ def verify_role_pixels(root: str) -> None:
                 for row in DIGITS_OPEN_FITS:
                     if row[0] == px:
                         verify_role_redraw(face, row[1], px)
+                for row in DIGITS_CURVE_FITS:
+                    if row[0] != px:
+                        continue
+                    figure: str = chr(row[1])
+                    # At 13 px the antialiased bowl joins the nine below half coverage.
+                    cutoff: int = 96 if figure == "9" and px == 13 else 128
+                    for phase in range(4):
+                        pixels: list[int] = phase_coverage(face, figure, px, phase, False)
+                        detail: str = figure + " at " + str(px) + " px, phase " + str(phase)
+                        assert phase_regions(pixels, True, cutoff) == 1, "disconnected digit " + detail
+                        assert phase_regions(pixels, False, cutoff) == (1 if figure == "5" else 2), "closed digit counter " + detail
                 for row in THREE_LOBE_FITS:
                     if row[0] == px:
                         # Antialiased diagonals in the 9–12 px lobes link below half coverage.

@@ -787,6 +787,14 @@ def cjk_coverage(output: str, root: str, data: str) -> None:
             jp: list[int] = regional_han_pixels(root, locales[1], ch, px)
             assert (sc != jp) == (ch in regional), "unexpected SC/JP forms for " + ch + " at " + str(px) + " px"
     print("verified distinct SC/JP forms for " + regional + " and shared forms for " + controls + " at 9, 12, 16 and 20 px")
+    for tag in ["zh-TW", "zh-TW-u-nu-latn", "ZH-hK-U-CA-GREGORY", "zh-MO-x-test", "zh-Hant-CN-u-nu-latn"]:
+        assert tigr_ui_label_family(root, tag, 400, 14) == 0, "traditional locale routed to SC: " + tag
+    for tag in ["zh-Hans-CN-u-nu-latn", "zh-Hans-TW", "zh-CN-x-hant"]:
+        for ch in regional:
+            normal: list[int] = regional_han_pixels(root, "zh-CN", ch, 14)
+            extended: list[int] = regional_han_pixels(root, tag, ch, 14)
+            assert normal == extended, "simplified locale routed differently: " + tag
+    print("verified Han script and region routing with locale extensions")
     sheet.vline(259)
     prepare_output(output)
     sheet.save(output + "/cjk-coverage.bmp")
