@@ -448,6 +448,48 @@ def grapheme_fixture(path: str) -> None:
     print("Unicode 17 extended grapheme conformance rows " + str(cases))
 
 
+def verify_uncomposed_kana(root: str) -> None:
+    """Render non-composing kana marks through the same family as their bases."""
+    base: list[str] = ["か", "き", "キ", "セ", "ト", "あ"]
+    checked: int = 0
+    for weight in [400, 600, 700]:
+        for px in [9, 12, 16, 20]:
+            family: int = tigr_ui_label_family(root, "ja", weight, px, False, True)
+            handle: int = dui_font_family_handle(family, px)
+            assert family > 0 and handle > 0
+            for i in range(len(base)):
+                cp: int = 0x3099 if i == 5 else 0x309A
+                prefix: str = base[i] + chr(cp)
+                plain: str = base[i] + "く"
+                marked: str = prefix + "く"
+                detail: str = prefix + ", " + str(weight) + " at " + str(px) + " px"
+                assert tigr_display_text(marked) == marked, detail
+                assert dui_font_family_pick(family, cp) == dui_font_family_pick(family, ord(base[i])), detail
+                assert dui_fonts_text_advance_64(marked, handle) == dui_fonts_text_advance_64(plain, handle), detail
+                cell: int = tigr_label_width(base[i], handle)
+                assert cell == px and tigr_label_width(prefix, handle) == cell, detail
+                assert tigr_wrap_label(marked, handle, cell) == [prefix, "く"], detail
+                limit: int = tigr_label_width(prefix + "...", handle)
+                assert tigr_ellipsize_label(marked + "かな", handle, limit) == prefix + "...", detail
+                a: Canvas = Canvas(2 * px + 16, 3 * px)
+                b: Canvas = Canvas(a.w, a.h)
+                width: int = dui_fonts_draw_text(a.pix, a.w, a.h, 0, 0, a.w, a.h, 8, 4, plain, handle, INK)
+                assert width == 2 * cell
+                assert dui_fonts_draw_text(b.pix, b.w, b.h, 0, 0, b.w, b.h, 8, 4, marked, handle, INK) == width
+                added: int = 0
+                for y in range(a.h):
+                    for x in range(a.w):
+                        at: int = y * a.w + x
+                        if a.pix[at] != b.pix[at]:
+                            assert 8 + cell // 2 <= x and x < 8 + cell, "mark left the kana cell: " + detail
+                            assert y > 0 and y < 4 + cell * 2 // 3, "mark clipped or below kana shoulder: " + detail
+                            if a.pix[at] == 0xFFFFFFFF:
+                                added += 255 - (b.pix[at] & 255)
+                assert added >= 64, "mark missing or covered by base: " + detail
+                checked += 1
+    print("verified " + str(checked) + " kana mark rasters, zero advance, and cluster-safe wrap and ellipsis")
+
+
 def canonical_labels(output: str, root: str) -> None:
     """Verify equivalent labels through DaoMaiUI's registered face and raster."""
     plain: list[str] = [
@@ -518,6 +560,7 @@ def canonical_labels(output: str, root: str) -> None:
                     dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 456, row, label, handle, INK)
                 checked += 1
     assert tigr_display_text("ﾊﾟ ① Ａ") == "ﾊﾟ ① Ａ"
+    verify_uncomposed_kana(root)
     prepare_output(output)
     c.save(output + "/canonical-labels.bmp")
     print("identical canonical label rasters and advances " + str(checked) + " across 3 weights and 4 pixel sizes")

@@ -109,6 +109,11 @@ def punctuation(f: Font, weight: int) -> None:
             put(f, 65377 + i, 500, narrow)
     for i in range(2):
         art: str = DOT_ART if i == 0 else RING_ART
+        # Combining marks are drawn after a fullwidth kana pen advance.
+        # Keep their ink in the upper right of the preceding cell.
+        combining_mark: Outline = Outline()
+        paint_map(combining_mark, art, weight * 9 // 10, -1015.0, 10.0, 975.0, -10.0)
+        put(f, 0x3099 + i, 0, combining_mark)
         wide_mark: Outline = Outline()
         paint_map(wide_mark, art, weight, -340.0, 10.0, 830.0, -10.0)
         put(f, 12443 + i, 1000, wide_mark)

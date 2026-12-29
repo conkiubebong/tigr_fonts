@@ -175,6 +175,9 @@ Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~7
 ## Thái, Hàn, kana, chữ Hán
 
 - **Tự vẽ trong repo này** (MIT): kana (`src/kana_art.tg`), Hangul ghép từ jamo (`src/hangul.tg`), dấu câu CJK.
+  Kana kiểu `か゚` giữ dấu tổ hợp sau NFC. TigrUI vẽ dakuten U+3099 và handakuten U+309A
+  trong ô kana trước đó, với chiều rộng bằng 0. Bài kiểm `canonical-labels` đo vị trí dấu,
+  độ rộng, ngắt dòng và rút gọn ở 9, 12, 16 và 20 px cho cả ba độ đậm.
 - **Chữ Thái lấy từ Noto Sans Thai** (SIL OFL 1.1, `data/OFL-NotoSansThai.txt`): `TigrThai-Regular.ttf`, `TigrThai-Bold.ttf`,
   chỉ khối Thái, đổi tên, kèm các dạng dấu đặt sẵn ở U+F700-F71A; công cụ `tools/thai_font.tg`.
   Cần `tigr_daomaiui` v0.4.10 trở lên để dấu đặt đúng (renderer không có GPOS). App phải nhúng thêm hai file này
