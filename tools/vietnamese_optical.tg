@@ -1,0 +1,105 @@
+"""Fit precomposed Tigr Vietnamese glyphs without changing the shapes of their marks."""
+
+from daomaiui.text.true_type import TtfFont, TtfOutline, dui_ttf_glyph_index, dui_ttf_outline
+from stroke import Outline
+
+
+class VietnameseParts:
+    shape: TtfOutline
+    body_count: int
+    lower: list[int]
+    body_box: list[int]
+    above: list[int]
+    below: list[int]
+    line_box: list[int]
+
+    def __init__(self, source: TtfFont, cp: int, base_cp: int) -> None:
+        self.shape = TtfOutline()
+        self.body_count = 0
+        self.lower = []
+        self.body_box = []
+        self.above = [32767, -32768]
+        self.below = [32767, -32768]
+        self.line_box = [source.descent, source.ascent]
+        body: TtfOutline = TtfOutline()
+        body_id: int = dui_ttf_glyph_index(source, base_cp)
+        glyph_id: int = dui_ttf_glyph_index(source, cp)
+        if body_id == 0 or glyph_id == 0:
+            return
+        if not dui_ttf_outline(source, body_id, body) or not dui_ttf_outline(source, glyph_id, self.shape):
+            return
+        count: int = len(body.xs)
+        if count == 0 or count >= len(self.shape.xs):
+            return
+        for c in range(len(body.ends)):
+            if body.ends[c] != self.shape.ends[c]:
+                return
+        for p in range(count):
+            if body.xs[p] != self.shape.xs[p] or body.ys[p] != self.shape.ys[p] or body.on[p] != self.shape.on[p]:
+                return
+        left: int = min(body.xs)
+        right: int = max(body.xs)
+        if left >= right:
+            return
+        self.body_count = count
+        self.body_box = [left, min(body.ys), right, max(body.ys)]
+        self.lower = [0] * len(self.shape.xs)
+        first: int = count
+        for c in range(len(body.ends), len(self.shape.ends)):
+            end: int = self.shape.ends[c] + 1
+            low: int = self.shape.ys[first]
+            high: int = low
+            for p in range(first + 1, end):
+                low = min(low, self.shape.ys[p])
+                high = max(high, self.shape.ys[p])
+            if high < 0:
+                self.below[0] = min(self.below[0], low)
+                self.below[1] = max(self.below[1], high)
+                for p in range(first, end):
+                    self.lower[p] = 1
+            else:
+                self.above[0] = min(self.above[0], low)
+                self.above[1] = max(self.above[1], high)
+            first = end
+
+
+def fit_vietnamese(parts: VietnameseParts, delta: list[int]) -> Outline:
+    """Resize the body and translate detached mark groups while preserving their contours and clearance."""
+    out: Outline = Outline()
+    if parts.body_count == 0:
+        return out
+    left: int = parts.body_box[0]
+    bottom: int = parts.body_box[1]
+    right: int = parts.body_box[2]
+    top: int = parts.body_box[3]
+    width: int = right - left
+    new_width: int = width + delta[1] - delta[0]
+    scale_y: int = 1000 + delta[2]
+    fitted_top: int = (top * scale_y + 500) // 1000
+    fitted_bottom: int = (bottom * scale_y + 500) // 1000
+    if new_width <= 0 or scale_y <= 0:
+        return out
+    if parts.above[0] <= parts.above[1]:
+        if parts.above[1] + delta[4] > max(parts.line_box[1], parts.above[1]):
+            return out
+        if parts.above[0] + delta[4] - fitted_top < min(35, parts.above[0] - top):
+            return out
+    if parts.below[0] <= parts.below[1]:
+        if parts.below[0] + delta[6] < min(parts.line_box[0], parts.below[0]):
+            return out
+        if fitted_bottom - parts.below[1] - delta[6] < min(35, bottom - parts.below[1]):
+            return out
+    shape: TtfOutline = parts.shape
+    out.on.extend(shape.on)
+    out.ends.extend(shape.ends)
+    for p in range(len(shape.xs)):
+        x: int = shape.xs[p]
+        y: int = shape.ys[p]
+        if p < parts.body_count:
+            out.xs.append(left + delta[0] + ((x - left) * new_width + width // 2) // width)
+            out.ys.append((y * scale_y + 500) // 1000)
+        else:
+            offset: int = 5 if parts.lower[p] != 0 else 3
+            out.xs.append(x + delta[offset])
+            out.ys.append(y + delta[offset + 1])
+    return out

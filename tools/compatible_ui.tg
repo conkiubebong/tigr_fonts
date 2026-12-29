@@ -11,6 +11,8 @@ from stroke import Outline
 from ttf import Font, UNITS, build
 from ui_optical_metrics import REGULAR_OPTICAL, SEMIBOLD_OPTICAL, SEMIBOLD_OPTICAL_BY_SIZE, BOLD_OPTICAL
 from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
+from vietnamese_optical import VietnameseParts, fit_vietnamese
+from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
 CLASSES: list[int] = [400, 600, 700]
@@ -60,7 +62,7 @@ def fit_outline(source: TtfFont, gid: int, metric: list[int]) -> Outline:
     return out
 
 
-def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]]) -> None:
+def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]]) -> None:
     name: str = ROLES[role]
     tail: str = name + "-" + str(px) + ".ttf"
     fitted: TtfFont = dui_ttf_load(fs.read_file(app + "/hint/TigrUI-" + tail))
@@ -72,6 +74,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
     font.notice = "Copyright 2015 Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik. Tigr contributions are from tigr_fonts."
     font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt)"
     glyph_ids: dict[int, int] = {}
+    marks: dict[int, list[int]] = {}
+    for row in mark_rows:
+        marks[row[0]] = row
 
     # The original full TigrUI still serves kana, Hangul and other high code
     # points as the family fallback. This face contains text through U+2FFF.
@@ -81,7 +86,13 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             continue
         glyph_ids[gid] = len(font.cps)
         advance: int = dui_ttf_advance(base, gid)
-        if cp in metrics:
+        if cp in marks:
+            mark_row: list[int] = marks[cp]
+            parts: VietnameseParts = VietnameseParts(fitted, cp, mark_row[1])
+            outline: Outline = fit_vietnamese(parts, mark_row[2:])
+            assert len(outline.xs) > 0, "invalid Vietnamese calibration " + chr(cp) + " at " + str(px) + " px"
+            font.add(cp, advance, outline)
+        elif cp in metrics:
             row: list[int] = metrics[cp]
             if row[1] == 2:
                 font.add(cp, advance, fit_outline(selawik, dui_ttf_glyph_index(selawik, cp), row))
@@ -114,14 +125,15 @@ def main() -> None:
     assert len(license_text) > 0
     rows: list[list[int]] = REGULAR_OPTICAL if role == 0 else (SEMIBOLD_OPTICAL if role == 1 else BOLD_OPTICAL)
     by_size: list[list[list[int]]] = REGULAR_OPTICAL_BY_SIZE if role == 0 else (SEMIBOLD_OPTICAL_BY_SIZE if role == 1 else BOLD_OPTICAL_BY_SIZE)
-    assert len(by_size) == 12, "expected calibration for every size from 9 to 20 px"
+    vietnamese: list[list[list[int]]] = VIETNAMESE_REGULAR if role == 0 else (VIETNAMESE_SEMIBOLD if role == 1 else VIETNAMESE_BOLD)
+    assert len(by_size) == 12 and len(vietnamese) == 12, "expected calibration for every size from 9 to 20 px"
     for px in range(9, 21):
         metrics: dict[int, list[int]] = {}
         for row in rows:
             metrics[row[0]] = row
         for row in by_size[px - 9]:
             metrics[row[0]] = row
-        emit_size(app, role, px, base, source, metrics)
+        emit_size(app, role, px, base, source, metrics, vietnamese[px - 9])
     fs.write_file(app + "/OFL-Selawik.txt", license_text)
     print(ROLES[role] + " compatible sizes 9–20 px, shared calibration for " + str(len(rows)) + " glyphs")
 

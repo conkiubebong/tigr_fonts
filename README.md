@@ -213,9 +213,11 @@ trọn bộ, hoặc chỉ truyền tệp của độ đậm cần dùng.
 
 Ứng dụng truyền `compatible_text=True` vào `tigr_ui_label_family` để ưu tiên
 `TigrUI-Compatible-<Weight>-<px>.ttf` theo cỡ pixel vật lý. Các glyph đã chọn
-dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp glyph. Những glyph
-còn lại giữ bản Tigr của cỡ đó, gồm các chữ Việt có dấu chồng. Bề rộng, kerning
-và fallback cho kana, Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
+dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp glyph. Một số
+chữ Việt dựng sẵn được căn riêng thân chữ và vị trí cụm dấu. Phép căn giữ
+nguyên nét và vị trí tương đối giữa các dấu trong cùng cụm. Dấu móc dính
+thân của `ơ` và `ư` giữ nguyên nét Tigr. Bề rộng, kerning và fallback cho
+kana, Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
 
 Regular, Semibold và Bold có hiệu chỉnh riêng ở từng cỡ 9–20 px. Phép đo
 dùng bốn vị trí ngang cách nhau 1/4 pixel của DaoMaiUI để chọn hộp nét Tigr
@@ -228,6 +230,7 @@ font. `score.exe corpus <system_font_dir> fonts/app independent optical`
 đo nhóm nhãn kiểm độc lập ở 9–20 px. Thêm `per-size` ở cuối lệnh để xem
 kết quả riêng theo độ đậm, ngôn ngữ và cỡ. Font dẫn xuất kèm OFL của Selawik và
 thông báo MIT của Tigr.
+Thay `independent` bằng `vietnamese` để đo thêm 12 nhãn giàu dấu tiếng Việt.
 
 ### Bản số và console tương thích tùy chọn
 
