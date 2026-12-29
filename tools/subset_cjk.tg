@@ -355,6 +355,11 @@ def main() -> None:
         if ord(c) > 32:
             wanted[ord(c)] = 0
     glyph_of(d, tables["cmap"], wanted)
+    missing: str = ""
+    for cp in wanted:
+        if wanted[cp] == 0:
+            missing += chr(cp)
+    assert len(wanted) > 0 and missing == "", "source font missing requested characters: " + missing
 
     cff: int = tables["CFF "]
     names: Index = read_index(d, cff + d[cff + 2])
@@ -380,14 +385,10 @@ def main() -> None:
     f.licence = "This Font Software is licensed under the SIL Open Font License, Version 1.1. https://openfontlicense.org"
     f.add(0, 1000, Outline())
     hmetrics: int = be16(d, tables["hhea"] + 34)
-    missing: str = ""
     order: list[int] = [cp for cp in wanted]
     order.sort()
     for cp in order:
         gid: int = wanted[cp]
-        if gid == 0:
-            missing += chr(cp)
-            continue
         fd: int = 0
         if select != 0:
             fd = fd_of(d, select, gid)
@@ -397,7 +398,7 @@ def main() -> None:
         advance: int = be16(d, tables["hmtx"] + min(gid, hmetrics - 1) * 4)
         f.add(cp, advance, pen.out)
     fs.write_file(sys.argv[3], build(f))
-    print(str(len(f.cps) - 1) + " characters, " + str(len(missing)) + " not in the source: " + missing)
+    print(str(len(f.cps) - 1) + " characters")
 
 
 main()

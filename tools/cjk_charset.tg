@@ -1,0 +1,64 @@
+"""Expand the existing UI repertoire with standard level 1 and 2 Han mappings.
+
+daomai run --native tools/cjk_charset.tg -- SC|JP <WHATWG index> <ui chars> <output>
+"""
+
+import sys
+import tigrfs_windows as fs
+
+
+def gb2312_level(pointer: int) -> int:
+    lead: int = pointer // 190 + 0x81
+    trail: int = pointer % 190 + 0x41
+    if lead < 0xB0 or lead > 0xF7 or trail < 0xA1:
+        return 0
+    if lead == 0xD7 and trail >= 0xFA:
+        return 0
+    return 1 if lead <= 0xD7 else 2
+
+
+def jis0208_level(pointer: int) -> int:
+    row: int = pointer // 94 + 1
+    cell: int = pointer % 94 + 1
+    if row < 16 or row > 84 or (row == 47 and cell > 51) or (row == 84 and cell > 6):
+        return 0
+    return 1 if row <= 47 else 2
+
+
+def main() -> None:
+    region: str = sys.argv[1]
+    assert region == "SC" or region == "JP", "expected region SC or JP"
+    chars: dict[int, int] = {}
+    counts: list[int] = [0, 0, 0]
+    for raw in fs.read_text(sys.argv[2]).split("\n"):
+        line: str = raw.strip()
+        if line == "" or line[0] == "#":
+            continue
+        fields: list[str] = line.split("\t")
+        pointer: int = int(fields[0])
+        level: int = gb2312_level(pointer) if region == "SC" else jis0208_level(pointer)
+        if level > 0:
+            cp: int = int(fields[1][2:], 16)
+            assert cp not in chars, "duplicate Han mapping " + str(cp)
+            chars[cp] = level
+            counts[level] += 1
+    if region == "SC":
+        assert counts[1] == 3755 and counts[2] == 3008, "incomplete GB2312 mapping"
+    else:
+        assert counts[1] == 2965 and counts[2] == 3390, "incomplete JIS X 0208 mapping"
+    for ch in fs.read_text(sys.argv[3]):
+        cp: int = ord(ch)
+        if cp > 32 and cp not in chars:
+            chars[cp] = 0
+    order: list[int] = [cp for cp in chars]
+    order.sort()
+    lines: list[str] = []
+    for i in range(len(order)):
+        lines.append(chr(order[i]))
+        if (i + 1) % 100 == 0:
+            lines.append("\n")
+    fs.write_text(sys.argv[4], "".join(lines).strip() + "\n")
+    print(region + ": " + str(counts[1]) + " + " + str(counts[2]) + " standard Han, " + str(len(order)) + " total")
+
+
+main()

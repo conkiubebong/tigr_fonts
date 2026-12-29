@@ -5,6 +5,7 @@
    readability.exe unicode-nfc NormalizationTest.txt
    readability.exe unicode-graphemes GraphemeBreakTest.txt
    readability.exe label-layout out_dir fonts
+   readability.exe cjk-coverage out_dir fonts data
 Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
 uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
 lines.bmp / marks.bmp enlarged so every pixel can be judged, and ui.bmp at true size."""
@@ -518,6 +519,63 @@ def label_layout(output: str, root: str) -> None:
     print("indivisible groups wider than their boxes: " + str(overflows))
 
 
+def cjk_coverage(output: str, root: str, data: str) -> None:
+    regions: list[str] = ["SC", "JP"]
+    locales: list[str] = ["zh-CN", "ja-JP"]
+    samples: list[str] = ["骨骼与黏膜检查", "骨格と粘膜を検査する"]
+    level_two: list[str] = ["亍", "弌"]
+    minimum: list[int] = [6763, 6355]
+    sheet: Canvas = Canvas(520, 130)
+    for i in range(len(regions)):
+        face: DuiFace = load(root + "/cjk/TigrCJK-" + regions[i] + ".ttf")
+        range_path: str = data + "/cjk-" + ("sc" if i == 0 else "jp") + ".txt"
+        checks: int = 0
+        previous: int = 0
+        for ch in fs.read_text(range_path):
+            cp: int = ord(ch)
+            if cp > 32:
+                assert cp > previous, "unsorted or repeated CJK character " + ch
+                gid: int = dui_ttf_glyph_index(face.font, cp)
+                assert gid > 0 and dui_ttf_advance(face.font, gid) > 0, "missing CJK character " + ch
+                previous = cp
+                checks += 1
+        assert checks >= minimum[i], "incomplete CJK fixture " + regions[i]
+        for row in range(3):
+            px: int = 12 + 4 * row
+            family: int = tigr_ui_label_family(root, locales[i], 400, px)
+            extra: int = dui_font_family_at(family, 2)
+            assert extra > 0 and dui_font_family_pick(family, ord(level_two[i])) == extra
+            assert dui_font_family_pick(family, ord("骨")) == extra
+            handle: int = dui_font_family_handle(family, px)
+            assert dui_fonts_draw_text(sheet.pix, sheet.w, sheet.h, 0, 0, sheet.w, sheet.h,
+                i * 260 + 10, 5 + 42 * row, samples[i] + " · " + level_two[i], handle, INK) > 0
+        print(regions[i] + ": " + str(checks) + " glyphs with positive advance")
+    for px in [12, 16, 20]:
+        sc: Canvas = Canvas(40, 40)
+        jp: Canvas = Canvas(40, 40)
+        for i in range(2):
+            glyph: Canvas = sc if i == 0 else jp
+            family: int = tigr_ui_label_family(root, locales[i], 400, px)
+            handle: int = dui_font_family_handle(family, px)
+            assert dui_fonts_draw_text(glyph.pix, glyph.w, glyph.h, 0, 0, glyph.w, glyph.h,
+                5, 5, "骨", handle, INK) > 0
+        differences: int = 0
+        sc_ink: int = 0
+        jp_ink: int = 0
+        for p in range(len(sc.pix)):
+            if sc.pix[p] != jp.pix[p]:
+                differences += 1
+            if sc.pix[p] != 4294967295:
+                sc_ink += 1
+            if jp.pix[p] != 4294967295:
+                jp_ink += 1
+        assert differences > 0 and sc_ink > 0 and jp_ink > 0, "regional forms not rendered at " + str(px)
+        print("U+9AA8 " + str(px) + " px: " + str(differences) + " differing pixels")
+    sheet.vline(259)
+    fs.create_dir_all(output)
+    sheet.save(output + "/cjk-coverage.bmp")
+
+
 def main() -> None:
     out: str = sys.argv[1]
     if out == "locales":
@@ -534,6 +592,9 @@ def main() -> None:
         return
     if out == "label-layout":
         label_layout(sys.argv[2], sys.argv[3])
+        return
+    if out == "cjk-coverage":
+        cjk_coverage(sys.argv[2], sys.argv[3], sys.argv[4])
         return
     if out == "canonical-labels":
         canonical_labels(sys.argv[2], sys.argv[3])

@@ -150,9 +150,18 @@ Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~7
   chỉ khối Thái, đổi tên, kèm các dạng dấu đặt sẵn ở U+F700-F71A; công cụ `tools/thai_font.tg`.
   Cần `tigr_daomaiui` v0.4.10 trở lên để dấu đặt đúng (renderer không có GPOS). App phải nhúng thêm hai file này
   và thêm làm font dự phòng sau TigrUI (Regular sau Regular, Bold sau Bold). The app must embed these two files too.
-- **Lấy từ Noto Sans CJK** (SIL OFL 1.1, `data/OFL-NotoSansCJK.txt`): chỉ `TigrCJK-SC.ttf` (GB2312 cấp 1 và chữ trong giao diện)
-  và `TigrCJK-JP.ttf` (JIS X 0208 cấp 1). Đã cắt bớt, đổi đường cong sang TrueType và đổi tên; công cụ `tools/subset_cjk.tg`.
-- Dùng TigrCJK-JP cho tiếng Nhật và TigrCJK-SC cho tiếng Trung giản thể.
+- **Chữ Hán từ [Noto Sans CJK Sans2.004](https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004)** (SIL OFL 1.1, `data/OFL-NotoSansCJK.txt`).
+  `TigrCJK-SC.ttf` có 6.763 chữ Hán GB2312 cấp 1 và 2, cộng `語` để giữ tương thích.
+  `TigrCJK-JP.ttf` có 6.355 chữ Hán JIS X 0208 cấp 1 và 2. Mỗi tệp khoảng 2,2 MiB.
+  `build.ps1` ghim mã nguồn và kiểm SHA-256; `tools/subset_cjk.tg` chuyển đường cong sang TrueType và đổi tên.
+- Chọn TigrCJK-JP cho tiếng Nhật và TigrCJK-SC cho tiếng Trung giản thể. Phạm vi chữ Hán là hai bộ ký tự đã công bố.
+  Mã `zh-Hant` chưa có font riêng.
+
+`data/cjk-{sc,jp}.txt` chứa tập ký tự đã sắp xếp, sinh bằng `tools/cjk_charset.tg`
+từ bảng [GB18030 của WHATWG](https://encoding.spec.whatwg.org/index-gb18030.txt) và
+[JIS0208 của WHATWG](https://encoding.spec.whatwg.org/index-jis0208.txt) ngày 2024-09-18.
+Công cụ lọc đúng hai cấp chữ Hán và giữ thêm các ký tự đã khai báo trước đó.
+[Giấy phép nguồn WHATWG](https://github.com/whatwg/encoding/blob/main/LICENSE).
 
 ### Nạp font cho nhãn đa ngôn ngữ trong DaoMaiUI
 
@@ -295,6 +304,7 @@ các thư mục module vào đường dẫn khi chạy với DaoMai.
 score.exe roles C:/Windows/Fonts fonts/app
 score.exe app-icons <lucide.ttf> fonts/app
 readability.exe locales <out_dir> fonts
+readability.exe cjk-coverage <out_dir> fonts data
 ```
 
 `roles` báo độ giống vùng mực riêng cho từng ký tự và cả câu cùng tỷ lệ bề rộng.
@@ -321,6 +331,8 @@ thêm thứ tự bảng kerning, giá trị từng cặp và tính nhất quán 
 tiếng Nhật và tiếng Thái. Mẫu tiếng Nhật kiểm tra thêm katakana halfwidth và
 dấu đục/bán đục dạng rời dành cho halfwidth.
 Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng cụm vẫn cần kiểm riêng.
+`cjk-coverage` kiểm mã glyph và advance cho toàn bộ hai bộ chữ Hán, vẽ mẫu ngoài tập cũ,
+và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng bộ vẽ DaoMaiUI.
 
 Các bản chữ nhỏ dùng cùng hình thân chữ và bề rộng với bản scalable TigrUI.
 Chúng căn đường cơ sở, x-height và cap height vào hàng pixel của cỡ danh định.
