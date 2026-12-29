@@ -243,6 +243,35 @@ def fit_horned_body(original: Outline, donor: Outline, body_count: int, horn_cou
     return out
 
 
+def fit_console_horn_join(original: Outline, donor: Outline, row: list[int]) -> Outline:
+    """Fit the parent, then adjust the attached horn and detached tone separately."""
+    body_end: int = row[3]
+    horn_end: int = row[4]
+    out: Outline = fit_horned_body(original, donor, body_end, horn_end, row[5], row[6])
+    first: int = len(donor.xs)
+    stop: int = first + horn_end - body_end
+    for point in range(first, stop):
+        out.xs[point] += row[7]
+        out.ys[point] += row[8]
+    if stop == len(out.xs):
+        return out
+    left: int = out.xs[stop]
+    right: int = left
+    bottom: int = out.ys[stop]
+    top: int = bottom
+    for point in range(stop + 1, len(out.xs)):
+        left = min(left, out.xs[point])
+        right = max(right, out.xs[point])
+        bottom = min(bottom, out.ys[point])
+        top = max(top, out.ys[point])
+    center_x: int = (left + right) // 2
+    center_y: int = (bottom + top) // 2
+    for point in range(stop, len(out.xs)):
+        out.xs[point] = center_x + row[9] + ((out.xs[point] - center_x) * row[11] + 500) // 1000
+        out.ys[point] = center_y + row[10] + ((out.ys[point] - center_y) * row[12] + 500) // 1000
+    return out
+
+
 def fit_horn_tip(shape: Outline, base: VietnameseParts, toned: bool, shift: list[int]) -> Outline:
     """Move the exposed horn tip, with zero displacement at the shoulder."""
     # These forms have one horn and at most one detached tone, at the end.

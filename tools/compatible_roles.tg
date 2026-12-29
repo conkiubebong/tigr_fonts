@@ -10,14 +10,14 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
-from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK, CONSOLE_VIETNAMESE_CELLS
+from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK, CONSOLE_VIETNAMESE_CELLS, CONSOLE_HORN_JOINS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes, fit_role_box, normalize_role_cell
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body, fit_console_part
-from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_horned_body
+from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_horned_body, fit_console_horn_join
 
 ROLE_UPEM: int = 2048
 MONO_CELL: int = 1126
@@ -600,6 +600,17 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                     assert len(adjusted.xs) > 0 and min(adjusted.xs) >= 0 and max(adjusted.xs) <= advance
                     assert min(adjusted.ys) >= -font.descent and max(adjusted.ys) <= font.ascent
                     font.glyphs[gid] = adjusted
+                for row in CONSOLE_HORN_JOINS:
+                    if row[0] != px:
+                        continue
+                    cp: int = row[1]
+                    gid: int = dui_ttf_glyph_index(source, cp)
+                    parent: int = dui_ttf_glyph_index(source, ord(HORN_BASES[row[2]]))
+                    assert gid > 0 and font.cps[gid] == cp and parent > 0
+                    joined: Outline = fit_console_horn_join(glyphs[gid], font.glyphs[parent], row)
+                    assert min(joined.xs) >= 0 and max(joined.xs) <= font.advances[gid]
+                    assert min(joined.ys) >= -font.descent and max(joined.ys) <= font.ascent
+                    font.glyphs[gid] = joined
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 

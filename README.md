@@ -422,6 +422,11 @@ Các contour dấu Tigr giữ nguyên hình. Một số dấu dịch vị trí t
 Ở một số cỡ của họ `ơ` và `ư`, bộ sinh nội suy thân chữ rồi dịch nguyên khối
 móc và dấu thanh. Bài kiểm xác nhận móc liền thân và dấu thanh tách rời ở bốn
 pha ngang. Các ký tự chưa qua hiệu chỉnh giữ bản Tigr hiện hành.
+Các ô Ơ/Ư/ơ/ư được chọn tiếp tục dùng thân O/U/o/u đã căn nét và móc,
+dấu thanh do Tigr vẽ. Bộ sinh căn riêng chỗ nối móc và vị trí dấu thanh.
+`verify-role-pixels` kiểm công thức ráp và số vùng nét, lòng chữ ở bốn pha
+ngang. Chế độ `console-horn-holdout optical` đo riêng các dòng log có nhiều
+chữ mang dấu móc.
 Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
 glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
 pha ngang. Bề rộng ký tự, baseline và dấu chéo của số `0` console giữ nguyên.

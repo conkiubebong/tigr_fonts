@@ -23,7 +23,7 @@
     score.exe verify-digit-cells <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-ui-letter-ink <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-console-cells <before/fonts> <after/fonts> <Noto.ttf> <Cousine.ttf> [vietnamese]
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|console-render-holdout|console-vietnamese-holdout|digits-fresh] [optical]
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|console-horn-holdout|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|console-render-holdout|console-vietnamese-holdout|digits-fresh] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -57,14 +57,14 @@ from optical_stroke_metrics import UI_LETTER_FITS
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_role_ink, fit_role_box, normalize_role_cell, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
-from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK, CONSOLE_VIETNAMESE_CELLS
+from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK, CONSOLE_VIETNAMESE_CELLS, CONSOLE_HORN_JOINS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_mark, with_vietnamese_tone
-from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks, fit_console_horn_join
 from vietnamese_optical import console_body_prefix, fit_console_part, with_native_console_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
@@ -1611,10 +1611,51 @@ def verify_console_accents(original: TtfFont, scalable: TtfFont, face: DuiFace, 
     return count
 
 
-def verify_console_horn_rasters(original: TtfFont, scalable: TtfFont, face: DuiFace, px: int) -> int:
+def role_outline(raw: TtfOutline) -> Outline:
+    """Copy a parsed role outline for the font builder's contour operations."""
+    out: Outline = Outline()
+    out.xs.extend(raw.xs)
+    out.ys.extend(raw.ys)
+    out.on.extend(raw.on)
+    out.ends.extend(raw.ends)
+    return out
+
+
+def verify_console_horn_join(scalable: TtfFont, face: DuiFace, row: list[int]) -> None:
+    """Replay the contour assembly and check the joined horn, tone and counter."""
+    px: int = row[0]
+    cp: int = row[1]
+    group: int = row[2]
+    old: TtfOutline = TtfOutline()
+    parent: TtfOutline = TtfOutline()
+    new: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(scalable, dui_ttf_glyph_index(scalable, cp), old)
+    assert dui_ttf_outline(face.font, dui_ttf_glyph_index(face.font, ord(HORN_BASES[group])), parent)
+    gid: int = dui_ttf_glyph_index(face.font, cp)
+    assert gid > 0 and dui_ttf_outline(face.font, gid, new)
+    expected: Outline = fit_console_horn_join(role_outline(old), role_outline(parent), row)
+    detail: str = chr(cp) + " at " + str(px) + " px"
+    assert expected.xs == new.xs and expected.ys == new.ys, "unexpected horn fit: " + detail
+    assert expected.on == new.on and expected.ends == new.ends, "unexpected horn contours: " + detail
+    assert min(new.xs) >= 0 and max(new.xs) <= dui_ttf_advance(face.font, gid)
+    assert min(new.ys) >= face.font.descent and max(new.ys) <= face.font.ascent
+    for phase in range(4):
+        pixels: list[int] = phase_coverage(face, chr(cp), px, phase, False)
+        assert phase_regions(pixels, True) == (1 if cp == ord(HORN_FORMS[group][0]) else 2), "horn or tone merged: " + detail
+        assert phase_regions(pixels, False) == (2 if group % 2 == 0 else 1), "horned vowel counter differs: " + detail
+
+
+def verify_console_horn_rasters(original: TtfFont, scalable: TtfFont, face: DuiFace, px: int, with_noto: bool) -> int:
     count: int = 0
+    replaced: list[int] = []
+    if with_noto:
+        for row in CONSOLE_HORN_JOINS:
+            if row[0] == px:
+                verify_console_horn_join(scalable, face, row)
+                replaced.append(row[1])
+                count += 4
     for row in CONSOLE_HORN_BODIES:
-        if row[0] != px:
+        if row[0] != px or row[1] in replaced:
             continue
         cp: int = row[1]
         group: int = row[2]
@@ -1814,6 +1855,7 @@ def verify_role_pixels(root: str) -> None:
     roles: list[str] = ["digits", "console"]
     accent_fits: int = 0
     horn_checks: int = 0
+    with_noto: bool = fs.exists(app + "/OFL-NotoSansMono.txt")
     donor_fits: int = 0
     for role in roles:
         mono: bool = role == "console"
@@ -1876,7 +1918,7 @@ def verify_role_pixels(root: str) -> None:
                     if row[0] == px:
                         verify_role_redraw(face, row[1], px)
                 accent_fits += verify_console_accents(original, scalable.font, face, px)
-                horn_checks += verify_console_horn_rasters(original, scalable.font, face, px)
+                horn_checks += verify_console_horn_rasters(original, scalable.font, face, px, with_noto)
                 for row in CONSOLE_LATIN_DONORS:
                     if (row[1] & (1 << (px - 9))) != 0:
                         gid: int = dui_ttf_glyph_index(face.font, row[0])
@@ -2254,6 +2296,13 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
             "[AVISO] Conexão não concluída", "Arquivo válido: 36 registros", "Memória livre: 406 MiB",
             "[ERROR] Sesión inválida", "Se añadió la configuración", "Memoria disponible: 240 MiB",
         ]
+    elif mode == "console-horn-holdout":
+        logs = ["Ở chế độ thử, bộ nhớ giữ bản dự phòng",
+                "Đang chuyển dữ liệu từ thư mục nguồn",
+                "Tệp vừa sửa chưa được đồng bộ",
+                "[CẢNH BÁO] LƯU LƯỢNG VƯỢT NGƯỠNG",
+                "[LỖI] KHÔNG THỂ KHỞI ĐỘNG CHƯƠNG TRÌNH",
+                "ĐÃ MỞ CỬA SỔ Ở CHẾ ĐỘ KHÔI PHỤC"]
     elif mode == "horn-logs":
         logs = ["[INFO] CHƯƠNG TRÌNH đã gửi dữ liệu tới thư mục dự phòng",
                 "[WARN] Bộ nhớ vượt ngưỡng; đường dẫn vừa được gỡ",
