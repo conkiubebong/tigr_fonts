@@ -1,7 +1,7 @@
 """Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
 
 import tigrfs_windows as fs
-from fit import NARROW, ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, STEM_LEFT, ROUND_LEFT, STEM_RIGHT, ROUND_RIGHT, bearing_of
+from fit import ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, LSB, RSB, LSB_BOLD, RSB_BOLD, ASCENDERS, ASCENDER
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent
 from icons import ICONS, LUCIDE, BADGES
@@ -47,6 +47,7 @@ def fit(st: Style, c: str, skel: str) -> None:
         return
     w: int = width_of(skel)
     n: int = ord(c)
+    st.tall = 0.0
     if n < 33 or n > 126:                       # no measure: even bearings
         st.fit_sx = 1.0
         st.fit_left = float(65 + st.weight // 2)
@@ -57,30 +58,22 @@ def fit(st: Style, c: str, skel: str) -> None:
     if bold:
         adv = ADVANCE_BOLD[n - 33]
     st.fit_adv = adv
-    if not c.isalnum() or w == 0:               # punctuation and single stems: centred, as drawn
-        st.fit_sx = 1.0
-        if w > 0 and w + st.weight > adv - 30:  # narrowed only if it would touch its neighbours
-            st.fit_sx = float(adv - 30 - st.weight) / float(w)
-        st.fit_left = (float(adv) - float(w) * st.fit_sx) * 0.5
-        return
-    lsb: int = bearing_of(c, STEM_LEFT, ROUND_LEFT)
-    rsb: int = bearing_of(c, STEM_RIGHT, ROUND_RIGHT)
+    st.tall = ASCENDER if c in ASCENDERS else 0.0
+    lsb: int = LSB[n - 33]
+    rsb: int = RSB[n - 33]
     if bold:
-        lsb = lsb * 8 // 10
-        rsb = rsb * 8 // 10
-    if c == "r":
-        rsb = 6
-    elif c == "t":
-        lsb = 18
-        rsb = 12
-    elif c == "f":
-        lsb = 20
-        rsb = 2
-    st.fit_sx = float(adv - lsb - rsb - st.weight) / float(w)
+        lsb = LSB_BOLD[n - 33]
+        rsb = RSB_BOLD[n - 33]
+    ink: float = float(adv - lsb - rsb - st.weight)      # width left for the centre lines
+    if w == 0:                                           # a single stem
+        st.fit_sx = 1.0
+        st.fit_left = float(lsb + adv - rsb) * 0.5
+        return
+    st.fit_sx = ink / float(w)
     st.fit_left = float(lsb + st.weight // 2)
-    if st.fit_sx > 1.15 and not (c in NARROW):                        # a narrow shape in a tabular cell keeps its form
-        st.fit_left += (st.fit_sx - 1.15) * float(w) * 0.5
-        st.fit_sx = 1.15
+    if st.fit_sx > 1.7 or st.fit_sx < 0.3:               # a shape the measure does not suit
+        st.fit_sx = 1.7 if st.fit_sx > 1.7 else 0.3
+        st.fit_left = (float(lsb + adv - rsb) - float(w) * st.fit_sx) * 0.5
 
 def advance_of(skel: str, st: Style) -> int:
     if st.fitted:

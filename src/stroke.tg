@@ -14,6 +14,7 @@ class Style:
     fit_sx: float      # horizontal scale of the letter being drawn
     fit_left: float    # where its drawing starts
     fit_adv: int       # its advance width
+    tall: float        # height of its ascender, 0 = the cap height
 
     def __init__(self, weight: int, width: int, slant: int, cap: int) -> None:
         self.weight = weight
@@ -25,6 +26,7 @@ class Style:
         self.fit_sx = 1.0
         self.fit_left = 0.0
         self.fit_adv = 0
+        self.tall = 0.0
 
 
 CAP_BUTT: int = 0

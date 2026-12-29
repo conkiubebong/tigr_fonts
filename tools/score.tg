@@ -32,6 +32,24 @@ def pct(v: float) -> str:
     return str(n // 10) + "." + str(n % 10) + "%"
 
 
+def box(face: DuiFace, ch: str) -> str:
+    """Ink box at 96 px in 24 grid units from the icon's top left, in tenths."""
+    cov: list[int] = coverage(face, ch, 96)
+    x0: int = 999
+    y0: int = 999
+    x1: int = 0
+    y1: int = 0
+    for k in range(len(cov)):
+        if cov[k] > 127:
+            x: int = k % 288
+            y: int = k // 288
+            x0 = min(x0, x)
+            y0 = min(y0, y)
+            x1 = max(x1, x + 1)
+            y1 = max(y1, y + 1)
+    return str((x0 - 48) * 10 // 4) + "," + str((y0 - 96) * 10 // 4) + "," + str((x1 - 48) * 10 // 4) + "," + str((y1 - 96) * 10 // 4)
+
+
 def main() -> None:
     old: DuiFace = load(sys.argv[1])
     new: DuiFace = load(sys.argv[2])
@@ -90,6 +108,12 @@ def main() -> None:
     for k in range(min(20, len(order))):
         worst += " " + names[order[k] % 10000] + "=" + str(order[k] // 10000 // 100)
     print(worst)
+    if len(sys.argv) > 5:
+        for i in range(len(chars)):
+            was: str = box(old, chars[i])
+            now: str = box(new, chars[i])
+            if was != now:
+                print("box " + names[i] + " old " + was + " new " + now)
 
 
 main()
