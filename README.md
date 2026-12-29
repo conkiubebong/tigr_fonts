@@ -243,6 +243,9 @@ vào đúng hộp thân hiện có. Bộ sinh căn vị trí, bề ngang và chi
 một số dấu thanh, gồm dấu đơn, dấu nặng và dấu nằm trên dấu mũ hoặc dấu
 trăng. Các phép căn dùng bốn pha ngang, giữ thứ tự điểm và kiểm khoảng hở
 với thân, dấu liền kề và giới hạn dòng.
+Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
+hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
+bề rộng ký tự, vị trí và đường nét của các dấu rời.
 Dấu móc dính thân của `ơ` và `ư` giữ nguyên nét Tigr. Fallback cho kana,
 Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
 

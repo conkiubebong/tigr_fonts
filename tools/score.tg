@@ -35,7 +35,7 @@ from role_metrics import ROLE_STROKE_FITS
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_tone
-from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -453,6 +453,7 @@ def verify_optical_ui(root: str) -> None:
     pairs: int = 0
     accents: int = 0
     bodies: int = 0
+    interior_bodies: int = 0
     tones: int = 0
     for role in range(len(weights)):
         name: str = weights[role]
@@ -472,10 +473,16 @@ def verify_optical_ui(root: str) -> None:
                 shifts[row[0]] = row
             for row in VIETNAMESE_TONES[role][px - 9]:
                 tone_moves[row[0]] = row
+            for row in VIETNAMESE_BODY_INTERIOR[role][px - 9]:
+                cp: int = row[0]
+                verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [])
+                changed[cp] = 1
+                interior_bodies += 1
             for row in VIETNAMESE_BODIES[role][px - 9]:
                 cp: int = row[0]
-                verify_vietnamese_body(original_size, candidate, row, shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [])
-                changed[cp] = 1
+                if not (cp in changed):
+                    verify_vietnamese_body(original_size, candidate, row, shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [])
+                    changed[cp] = 1
                 bodies += 1
             for row in VIETNAMESE_TONES[role][px - 9]:
                 cp: int = row[0]
@@ -510,6 +517,7 @@ def verify_optical_ui(root: str) -> None:
     print("36 optical faces preserve " + str(advances) + " advances and match " + str(pairs) + " profiled kerning pairs")
     print(str(accents) + " Vietnamese mark fits checked")
     print(str(bodies) + " Vietnamese body fits preserve the body box")
+    print(str(interior_bodies) + " Vietnamese interior fits preserve the body box and detached marks")
     print(str(tones) + " Vietnamese tone fits preserve contour topology and avoid outline collisions")
     print("72 checks preserved the attached horns and tone points of ỡ and ữ")
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")

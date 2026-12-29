@@ -14,8 +14,8 @@ from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
 from optical_strokes import fit_stroke_interior, fit_stroke_weight
 from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_spacing_metrics import UI_PAIR_DELTAS
-from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_body, with_vietnamese_tone
-from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES
+from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_tone
+from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -159,6 +159,25 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         slot: int = glyph_ids[gid]
         adjusted: Outline = fit_stroke_interior(font.glyphs[slot], row[1], row[2], row[3], row[4])
         assert len(adjusted.xs) > 0, "invalid interior fit " + chr(row[0]) + " at " + str(px) + " px"
+        font.glyphs[slot] = adjusted
+    for row in VIETNAMESE_BODY_INTERIOR[role][px - 9]:
+        cp: int = row[0]
+        gid: int = dui_ttf_glyph_index(base, cp)
+        assert gid > 0 and gid in glyph_ids
+        slot: int = glyph_ids[gid]
+        original: VietnameseParts = VietnameseParts(fitted, cp, row[1])
+        assert original.body_count > 0
+        shape: Outline = font.glyphs[slot]
+        mark_points: int = len(original.shape.xs) - original.body_count
+        donor: Outline = Outline()
+        if row[2] == 1:
+            base_id: int = dui_ttf_glyph_index(base, row[1])
+            donor = font.glyphs[glyph_ids[base_id]]
+        elif row[2] == 2:
+            donor_id: int = dui_ttf_glyph_index(selawik, row[1])
+            donor = original_outline(selawik, selawik, row[1], donor_id)
+        adjusted: Outline = fit_vietnamese_body_interior(shape, len(shape.xs) - mark_points, donor, row[3:])
+        assert len(adjusted.xs) > 0, "invalid Vietnamese interior fit " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[slot] = adjusted
     for pair in kerning:
         amount: int = kerning[pair]

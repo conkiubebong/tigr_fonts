@@ -2,6 +2,7 @@
 
 from daomaiui.text.true_type import TtfFont, TtfOutline, dui_ttf_glyph_index, dui_ttf_outline
 from stroke import Outline
+from optical_strokes import fit_stroke_interior, fit_stroke_weight
 
 
 class VietnameseParts:
@@ -136,6 +137,26 @@ def with_vietnamese_body(glyph: Outline, count: int, donor: Outline) -> Outline:
         out.ys.append(glyph.ys[i])
         out.on.append(glyph.on[i])
     return out
+
+
+def fit_vietnamese_body_interior(glyph: Outline, count: int, donor: Outline, tuning: list[int]) -> Outline:
+    """Fit only the body; the detached marks retain their coordinates and contour flags."""
+    if count <= 0 or count >= len(glyph.xs) or not ((count - 1) in glyph.ends):
+        return Outline()
+    body: Outline = donor
+    if len(donor.xs) == 0:
+        body = Outline()
+        body.xs.extend(glyph.xs[:count])
+        body.ys.extend(glyph.ys[:count])
+        body.on.extend(glyph.on[:count])
+        for end in glyph.ends:
+            if end >= count:
+                break
+            body.ends.append(end)
+    body = fit_stroke_weight(body, tuning[0], tuning[1])
+    if tuning[3] != 0 or tuning[5] != 0:
+        body = fit_stroke_interior(body, tuning[2], tuning[3], tuning[4], tuning[5])
+    return with_vietnamese_body(glyph, count, body)
 
 
 def crosses(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> bool:
