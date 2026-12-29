@@ -373,6 +373,12 @@ tiếng Việt ở bốn pha ngang. Cột `raw` chỉ tắt căn lưới ở fon
 cùng đối chứng và chế độ độ phủ. Dùng cột này để chẩn đoán, và dùng
 `corpus` để nghiệm thu điểm cả dòng.
 Thay `independent` bằng `vietnamese` để đo thêm 12 nhãn giàu dấu tiếng Việt.
+Dùng `score.exe corpus <system_font_dir> fonts/app ui-labels optical per-size`
+để kiểm riêng 32 nhãn tác vụ tiếng Anh, Việt, Bồ Đào Nha và Tây Ban Nha. Tập này
+có nhãn chứa kích thước, số lớp, chữ hoa, dấu câu và câu dài. Mỗi độ đậm có
+384 phép đo ở cỡ 9–20 px. Thay `per-size` bằng `placement` để đo thêm ảnh hưởng
+của advance và kerning bằng phép phát lại vị trí.
+Trong các font giao diện, `¿` và `¡` dùng cùng advance với `?` và `!` tương ứng.
 
 ### Bản số và console tương thích tùy chọn
 

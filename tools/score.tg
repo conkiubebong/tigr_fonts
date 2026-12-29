@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese|kerning|horns] [compatible-bold|optical] [per-size|placement]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
@@ -448,6 +448,21 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
             ["Kiểm tra bản cập nhật", "Ẩn thư mục trống", "Đổi đường dẫn xuất dữ liệu"],
             ["Criar uma cópia de segurança", "Escolher a resolução", "Histórico de sessões"],
             ["Mostrar sólo archivos válidos", "Cambiar el tamaño", "Revisión de la conexión"],
+        ]
+    elif mode == "ui-labels":
+        texts = [
+            ["Save a copy as PNG", "Live preview is paused", "Open the last project again",
+             "Find text in this panel", "Mute the selected track", "Resize to 1280 x 720",
+             "Keep the original file name", "Show 3 hidden layers"],
+            ["Đã xác định một giới hạn bộ nhớ", "Giữ nguyên tên tệp gốc", "Tạm dừng xem trực tiếp",
+             "Xóa bản sao khỏi thư viện", "Đặt lại kích thước khung", "Mở dự án vừa chỉnh sửa",
+             "Thêm 3 lớp vào ảnh", "Đổi tốc độ phát âm thanh"],
+            ["Guardar uma cópia em PNG", "O áudio está desativado", "Definir a duração do vídeo",
+             "Exibir 3 camadas ocultas", "Restaurar as opções iniciais", "Mudar a cor do traçado",
+             "Ativar a prévia em tempo real", "Reabrir o último ficheiro"],
+            ["Guardar una copia en PNG", "El sonido está desactivado", "Añadir 3 capas a la imagen",
+             "Cambiar la duración del vídeo", "¿Qué archivo quieres abrir?", "¡Esa capa ya existe!",
+             "Volver a abrir el último proyecto", "Mostrar sólo los elementos visibles"],
         ]
     elif mode == "kerning":
         texts = [
@@ -913,6 +928,11 @@ def verify_optical_ui(root: str) -> None:
             face: DuiFace = load(path)
             candidate: TtfFont = face.font
             advances += check_compatible_ui_metrics(base, candidate, role, px)
+            for pair in ["¿?", "¡!"]:
+                opening: int = dui_ttf_glyph_index(candidate, ord(pair[0]))
+                closing: int = dui_ttf_glyph_index(candidate, ord(pair[1]))
+                assert opening > 0 and closing > 0
+                assert dui_ttf_advance(candidate, opening) == dui_ttf_advance(candidate, closing), "mismatched Spanish punctuation advance " + pair
             verify_accented_pairs(base, candidate, role)
             pairs += candidate.kern_count
             original_size: TtfFont = load(app + "/hint/TigrUI-" + name + "-" + str(px) + ".ttf").font

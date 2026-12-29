@@ -76,6 +76,9 @@ def fit_ink(st: Style, c: str, ink_x: list[float]) -> None:
     low: float = ink_x[0]
     span: float = ink_x[1] - ink_x[0]
     n: int = ord(c)
+    # Opening punctuation uses the advance profile of the matching closing mark.
+    if c == "¿" or c == "¡":
+        n = ord("?" if c == "¿" else "!")
     st.tall = 0.0
     if c == "·":
         st.fit_adv = MIDDLE_DOT_ADVANCE[st.ui_weight]
