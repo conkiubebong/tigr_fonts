@@ -3,6 +3,52 @@
 # Tones: composed code point, untoned body, x/y offset, optional x/y scale in thousandths.
 # For horned letters the body includes its attached horn. Only the separate tone moves.
 
+# Semibold grave stacks. Sizes, composed/base code points, then x/y offsets
+# and x/y scales for the circumflex and grave, applied in that order.
+SEMIBOLD_GRAVE_STACKS: list[list[int]] = [
+    [9, 7873, 101, 140, -30, 510, 940, -350, -90, 810, 780],  # ề
+    [9, 7872, 69, 60, -30, 900, 660, -310, -20, 770, 940],  # Ề
+    [9, 7890, 79, 0, -30, 940, 720, -380, -35, 890, 940],  # Ồ
+    [10, 7847, 97, 60, -20, 940, 660, -110, 30, 610, 720],  # ầ
+    [10, 7873, 101, 150, -30, 980, 780, -260, -55, 670, 720],  # ề
+    [10, 7891, 111, 0, -30, 1040, 840, -100, -70, 830, 800],  # ồ
+    [11, 7847, 97, 60, -30, 980, 680, -100, 0, 610, 800],  # ầ
+    [11, 7890, 79, 20, -20, 840, 900, -380, -15, 810, 920],  # Ồ
+    [12, 7847, 97, 60, -30, 650, 800, 0, -70, 750, 800],  # ầ
+    [12, 7872, 69, 0, -30, 940, 780, -310, 20, 610, 660],  # Ề
+    [12, 7890, 79, 60, -30, 630, 920, -310, -35, 730, 700],  # Ồ
+    [13, 7847, 97, 60, -30, 940, 660, -280, -10, 690, 700],  # ầ
+    [13, 7872, 69, 0, -30, 800, 840, -110, -35, 610, 660],  # Ề
+    [13, 7890, 79, 80, -30, 650, 700, -270, -70, 710, 800],  # Ồ
+    [14, 7847, 97, 0, -20, 1020, 840, -360, 0, 610, 920],  # ầ
+    [14, 7872, 69, 40, -30, 690, 820, -380, -35, 890, 860],  # Ề
+    [14, 7890, 79, 110, -30, 510, 780, -360, -70, 770, 940],  # Ồ
+    [16, 7873, 101, 60, -30, 630, 740, -310, -70, 850, 780],  # ề
+    [16, 7872, 69, 60, -30, 800, 820, -320, 0, 890, 900],  # Ề
+    [17, 7891, 111, 0, -30, 980, 680, -100, 60, 630, 740],  # ồ
+    [18, 7873, 101, 60, -30, 650, 800, -360, -70, 750, 800],  # ề
+    [18, 7891, 111, 20, -20, 860, 800, -350, -80, 610, 740],  # ồ
+    [18, 7872, 69, 60, -40, 650, 780, -360, -35, 810, 820],  # Ề
+    [19, 7847, 97, 70, 10, 740, 800, -360, -35, 890, 660],  # ầ
+    [19, 7891, 111, 60, -30, 650, 780, -260, -70, 750, 680],  # ồ
+    [19, 7872, 69, 60, -10, 710, 720, -310, -35, 750, 660],  # Ề
+    [19, 7890, 79, 130, -30, 760, 840, -350, -70, 730, 700],  # Ồ
+    [20, 7847, 97, 0, -10, 510, 900, -360, -35, 770, 840],  # ầ
+    [20, 7891, 111, 90, -30, 630, 940, -360, -35, 690, 860],  # ồ
+]
+
+
+def ui_grave_stack_refinements(role: int, px: int) -> list[list[int]]:
+    """Fit the two detached contours after the earlier optical mark pass."""
+    rows: list[list[int]] = []
+    if role == 1:
+        for stack in SEMIBOLD_GRAVE_STACKS:
+            if stack[0] == px:
+                rows.append(stack[1:3] + [0] + stack[3:7] + [0, 0])
+                rows.append(stack[1:3] + [1] + stack[7:11] + [0, 0])
+    return rows
+
+
 # Final detached contours, after body fits and position corrections.
 # Code point, unmarked body, contour index, x/y shift, x/y scale, x/y weight.
 # A horn is part of the unmarked body, so these rows only move its detached tone.

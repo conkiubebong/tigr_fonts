@@ -20,7 +20,7 @@ from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_b
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -258,7 +258,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
                 slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
                 blend: list[int] = horn_fits[cp]
                 font.glyphs[slot] = fit_horned_body(font.glyphs[slot], donor, parts.body_count, len(parts.shape.xs), blend[0], blend[1])
-    for row in UI_MARK_REFINEMENTS[role][px - 9]:
+    for row in UI_MARK_REFINEMENTS[role][px - 9] + ui_grave_stack_refinements(role, px):
         cp: int = row[0]
         slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
         parts: VietnameseParts = VietnameseParts(fitted, cp, row[1])

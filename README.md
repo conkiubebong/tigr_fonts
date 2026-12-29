@@ -290,6 +290,10 @@ Thêm `vi` vào cuối lệnh `verify-spacing-refinements` khi gói đối chi�
 Ở Semibold tương thích 11 px, chữ `ề` dùng dấu mũ hẹp hơn và dấu huyền
 đặt về bên trái. Phép kiểm ở bốn pha ngang yêu cầu thân chữ và hai dấu
 tạo thành ba vùng mực rời tại ngưỡng phủ 50%. Thân chữ và advance giữ nguyên.
+`ầ`, `ề`, `ồ`, `Ề` và `Ồ` còn có 29 hiệu chỉnh cụm dấu ở các cỡ đã đo
+trong khoảng 9–20 px. Thêm `grave` vào cuối lệnh `verify-mark-refinements`
+để kiểm riêng các hiệu chỉnh này với gói ngay trước đó. Công cụ kiểm tọa độ
+thân chữ, advance, thứ tự contour và khoảng âm trong ảnh ở bốn pha ngang.
 
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
