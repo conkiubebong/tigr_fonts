@@ -245,8 +245,23 @@ Dùng `TigrDigits-Compatible.ttf` cho chuỗi số và
 các mốc khớp lưới. Bản console giữ các ký tự ngoài ASCII của Tigr, dùng
 cùng một bề rộng cho từng ký tự và có gạch chéo bên trong số `0`.
 
-Lệnh `score.exe numeric-console <system_font_dir> fonts/app [holdout]` kiểm
-chuỗi số, log và độ lệch cột ở cỡ 9–20 px. Khi phân phối, kèm OFL của
+Mỗi vai trò có thêm bản khớp pixel 9–20 px trong `fonts/app/hint`. Truyền
+cỡ pixel sau DPI vào `tigr_ui_role_font` và dùng cùng cỡ để tạo handle.
+Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồi bản Regular.
+
+```tigr
+from daomaiui.text.labels import dui_font_handle
+from ui_font_family import tigr_ui_role_font
+
+font_id = tigr_ui_role_font("fonts", "console", px)
+handle = dui_font_handle(font_id, px)
+```
+
+`score.exe verify-role-pixels fonts` kiểm các tệp trong gói, gồm bề rộng,
+baseline, ô console và dấu gạch ở `0`. Lệnh
+`score.exe numeric-console <system_font_dir> fonts/app independent optical`
+đo chuỗi số, log và độ lệch cột trên tập độc lập với các bản theo cỡ.
+Khi phân phối, kèm OFL của
 [DINish](data/OFL-DINish.txt), [Cousine](data/OFL-Cousine.txt) và giấy phép MIT
 của Tigr.
 

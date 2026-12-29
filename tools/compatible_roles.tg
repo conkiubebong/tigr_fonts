@@ -7,7 +7,7 @@ from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
-from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS
+from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE
 from stroke import CAP_ROUND, Outline, Style, stroke
 from ttf import Font, build
 
@@ -69,17 +69,42 @@ def distinguish_zero(out: Outline, bounds: list[int]) -> None:
         out.on.append(1)
 
 
+def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
+    """Preserve the scalable face's glyph order and metrics at every fitted size."""
+    assert len(by_size) == 12
+    source: TtfFont = dui_ttf_load(data)
+    assert source.err == 0
+    glyphs: list[Outline] = font.glyphs[:]
+    family: str = font.family
+    stem: str = path + ("/TigrMono" if font.fixed_pitch else "/TigrDigits") + "-Compatible-"
+    fs.create_dir_all(path)
+    for px in range(9, 21):
+        rows: list[list[int]] = by_size[px - 9]
+        for bounds in rows:
+            cp: int = bounds[0]
+            gid: int = dui_ttf_glyph_index(source, cp)
+            assert gid > 0 and font.cps[gid] == cp
+            donor: TtfFont = original if bounds[1] == 2 else source
+            font.glyphs[gid] = fitted_glyph(donor, cp, bounds)
+        font.family = family + " " + str(px)
+        fs.write_file(stem + str(px) + ".ttf", build(font))
+        for bounds in rows:
+            gid: int = dui_ttf_glyph_index(source, bounds[0])
+            font.glyphs[gid] = glyphs[gid]
+
+
 def main() -> None:
-    assert len(sys.argv) == 4, "usage: compatible_roles <digits|console> <open.ttf> <fonts/app>"
-    role: str = sys.argv[1]
+    args: list[str] = sys.argv
+    assert len(args) == 4, "usage: compatible_roles <digits|console> <open.ttf> <fonts/app>"
+    role: str = args[1]
     assert role == "digits" or role == "console"
     mono: bool = role == "console"
     hash: str = COUSINE_SHA256 if mono else DINISH_SHA256
-    input: list[int] = fs.read_file(sys.argv[2])
+    input: list[int] = fs.read_file(args[2])
     assert sha256_hex(input) == hash, "unexpected source font; use the pinned " + role + " font"
     open_font: TtfFont = dui_ttf_load(input)
     assert open_font.err == 0
-    app: str = sys.argv[3]
+    app: str = args[3]
     prefix: str = "TigrMono" if mono else "TigrDigits"
     original: TtfFont = dui_ttf_load(fs.read_file(app + "/" + prefix + "-Regular.ttf"))
     assert original.err == 0 and original.kern_count == 0
@@ -113,9 +138,11 @@ def main() -> None:
             advance: int = MONO_CELL if mono else at_role_scale(dui_ttf_advance(original, gid), original.units_per_em)
             font.add(cp, advance, fallback_glyph(original, gid))
     assert measured == len(rows)
-    fs.write_file(app + "/" + prefix + "-Compatible.ttf", build(font))
+    data: list[int] = build(font)
+    fs.write_file(app + "/" + prefix + "-Compatible.ttf", data)
     fs.write_file(app + "/" + license_name, license_text)
     print(family + ": " + str(measured) + " measured glyph slots, " + str(len(font.cps) - 1) + " mapped code points")
+    write_pixel_roles(font, data, original, app + "/hint", MONO_BY_SIZE if mono else DIGITS_BY_SIZE)
 
 
 main()

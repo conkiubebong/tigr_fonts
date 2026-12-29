@@ -3,6 +3,23 @@
 from daomaiui.text.font_registry import dui_fonts_load_file, dui_font_family, dui_font_family_add, dui_font_family_len
 
 
+def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) -> int:
+    """Register digits or console at the physical pixel size. Use the returned ID with dui_font_handle."""
+    if role != "digits" and role != "console":
+        return 0
+    app: str = root + "/app"
+    prefix: str = "TigrDigits" if role == "digits" else "TigrMono"
+    if compatible:
+        if 9 <= px <= 20:
+            fitted: int = dui_fonts_load_file(app + "/hint/" + prefix + "-Compatible-" + str(px) + ".ttf")
+            if fitted > 0:
+                return fitted
+        scalable: int = dui_fonts_load_file(app + "/" + prefix + "-Compatible.ttf")
+        if scalable > 0:
+            return scalable
+    return dui_fonts_load_file(app + "/" + prefix + "-Regular.ttf")
+
+
 def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatible_bold: bool = False, compatible_text: bool = False) -> int:
     """Register a label family at the physical pixel size, or return 0 if a
     required face is missing. An empty language uses the default Latin family.

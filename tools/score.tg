@@ -5,7 +5,8 @@
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent] [compatible-bold|optical] [per-size]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [holdout]
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent] [optical]
+    score.exe verify-role-pixels <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe compatible-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe verify-ui-metrics <generated_fonts_app_dir>
@@ -25,7 +26,7 @@ from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import _dui_ttf_u16
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern, dui_ttf_text_advance
 from daomaiui.text.true_type_outline import dui_ttf_outline
-from ui_font_family import tigr_ui_label_family
+from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
 
 
 def number(s: str) -> int:
@@ -403,24 +404,64 @@ def check_role_map(original: TtfFont, fitted: TtfFont, reference: TtfFont, mono:
     print("verified " + str(matched) + " " + ("console" if mono else "numeric") + " code points and advances")
 
 
-def score_role_lines(reference: DuiFace, candidate: DuiFace, samples: list[str], label: str) -> None:
+def verify_role_pixels(root: str) -> None:
+    app: str = root + "/app"
+    roles: list[str] = ["digits", "console"]
+    for role in roles:
+        mono: bool = role == "console"
+        prefix: str = "TigrMono" if mono else "TigrDigits"
+        scalable_path: str = app + "/" + prefix + "-Compatible.ttf"
+        regular_path: str = app + "/" + prefix + "-Regular.ttf"
+        scalable: DuiFace = load(scalable_path)
+        scalable_id: int = dui_fonts_load_file(scalable_path)
+        regular_id: int = dui_fonts_load_file(regular_path)
+        assert scalable_id > 0 and regular_id > 0
+        assert tigr_ui_role_font(root, role, 8) == scalable_id and tigr_ui_role_font(root, role, 21) == scalable_id
+        assert tigr_ui_role_font(root, role, 12, False) == regular_id
+        zero: TtfOutline = TtfOutline()
+        if mono:
+            gid: int = dui_ttf_glyph_index(scalable.font, ord("0"))
+            assert dui_ttf_outline(scalable.font, gid, zero) and len(zero.ends) >= 3
+        for px in range(9, 21):
+            path: str = app + "/hint/" + prefix + "-Compatible-" + str(px) + ".ttf"
+            face: DuiFace = load(path)
+            assert tigr_ui_role_font(root, role, px) == dui_fonts_load_file(path)
+            check_role_map(scalable.font, face.font, scalable.font, mono)
+            assert face.font.ascent == scalable.font.ascent and face.font.descent == scalable.font.descent
+            assert face.font.typo_ascent == scalable.font.typo_ascent and face.font.typo_descent == scalable.font.typo_descent
+            assert face.font.typo_gap == scalable.font.typo_gap
+            if mono:
+                data: list[int] = fs.read_bytes(path)
+                assert be32(data, tables_of(data)["post"] + 12) == 1
+                test_zero: TtfOutline = TtfOutline()
+                gid: int = dui_ttf_glyph_index(face.font, ord("0"))
+                assert dui_ttf_outline(face.font, gid, test_zero)
+                assert test_zero.ends == zero.ends and test_zero.on == zero.on, "zero stroke topology changed"
+                assert coverage(face, "0", px) != coverage(face, "O", px), "zero and O look identical"
+    assert tigr_ui_role_font(root, "unknown", 12) == 0
+    print("24 optical digits and console faces preserve metrics, fixed pitch, and the console zero stroke")
+
+
+def score_role_lines(reference: DuiFace, candidate: DuiFace, samples: list[str], label: str, pixel_faces: list[DuiFace]) -> int:
     sum_score: float = 0.0
     low: float = 1.0
     max_drift: int = 0
     for px in range(9, 21):
+        face: DuiFace = pixel_faces[px - 9] if len(pixel_faces) > 0 else candidate
         subtotal: float = 0.0
         for text in samples:
-            score: float = line_similarity(reference, candidate, text, px)
+            score: float = line_similarity(reference, face, text, px)
             subtotal += score
             low = min(low, score)
-            max_drift = max(max_drift, prefix_drift(reference, candidate, text, px))
+            max_drift = max(max_drift, prefix_drift(reference, face, text, px))
         sum_score += subtotal
         print(label + " " + str(px) + "px line " + pct(subtotal / float(len(samples))))
     print(label + " mean/worst line " + pct(sum_score / float(12 * len(samples))) + "/" + pct(low) +
           ", largest prefix drift (1/64 px) " + str(max_drift))
+    return max_drift
 
 
-def numeric_console(system: str, app: str, holdout: bool) -> None:
+def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
     """Independent number and log labels, plus a long-column alignment check."""
     digits: DuiFace = load(system + "/bahnschrift.ttf")
     console: DuiFace = load(system + "/consola.ttf")
@@ -434,20 +475,33 @@ def numeric_console(system: str, app: str, holdout: bool) -> None:
     assert be32(mono_data, tables_of(mono_data)["post"] + 12) == 1, "console lacks the fixed-pitch flag"
     numbers: list[str] = ["13:07:52", "0.004%", "-206,93 +875.41", "722.594.631"]
     logs: list[str] = ["0O 1lI | _- []{}<>", "ERROR: config[2] != null", "Đã nạp cấu hình · mã 12", "y = (x + 4) / 2"]
-    if holdout:
+    if mode == "holdout":
         numbers = ["06:21:47", "+442,05 -61.20%", "595.656", "99.99%"]
         logs = ["2026-12-09 08:41:00", "[WARN] 0 != O; 1 != l", "Bộ nhớ đệm: 1.024 B", "if (size > 0) { ok(); }"]
-    score_role_lines(digits, old_digits, numbers, "original digits")
-    score_role_lines(digits, new_digits, numbers, "compatible digits")
-    score_role_lines(console, old_console, logs, "original console")
-    score_role_lines(console, new_console, logs, "compatible console")
+    elif mode == "independent":
+        numbers = ["17:24:39", "-1,205.77%", "+583,02 -46.19", "861.472.305"]
+        logs = ["[INFO] Renderer ready (pid=608)", "if (index >= 0) { return value; }",
+                "[WARN] Đường dẫn rỗng: /tmp/ảnh", "0O / _- : l1I [] {} != <="]
+    pixels_digits: list[DuiFace] = []
+    pixels_console: list[DuiFace] = []
+    if optical:
+        for px in range(9, 21):
+            pixels_digits.append(load(app + "/hint/TigrDigits-Compatible-" + str(px) + ".ttf"))
+            pixels_console.append(load(app + "/hint/TigrMono-Compatible-" + str(px) + ".ttf"))
+    score_role_lines(digits, old_digits, numbers, "original digits", [])
+    drift_digits: int = score_role_lines(digits, new_digits, numbers, "compatible digits", pixels_digits)
+    score_role_lines(console, old_console, logs, "original console", [])
+    drift_console: int = score_role_lines(console, new_console, logs, "compatible console", pixels_console)
+    if optical:
+        assert drift_digits == 0 and drift_console == 0, "a size variant changes a prefix width"
     for columns in [80, 132]:
         text: str = ""
         for i in range(columns):
             text += "W0I1. "[i % 6]
         old_drift: int = 0
         for px in range(9, 21):
-            assert prefix_drift(console, new_console, text, px) == 0, "console drift at " + str(px) + "px"
+            face: DuiFace = pixels_console[px - 9] if optical else new_console
+            assert prefix_drift(console, face, text, px) == 0, "console drift at " + str(px) + "px"
             old_drift = max(old_drift, prefix_drift(console, old_console, text, px))
         print(str(columns) + " columns: maximum drift " + str(old_drift) + "/64 px original, 0/64 px compatible")
 
@@ -564,7 +618,10 @@ def main() -> None:
         verify_optical_ui(args[2])
         return
     if args[1] == "numeric-console":
-        numeric_console(args[2], args[3], len(args) > 4 and args[4] == "holdout")
+        numeric_console(args[2], args[3], args[4] if len(args) > 4 else "", len(args) > 5 and args[5] == "optical")
+        return
+    if args[1] == "verify-role-pixels":
+        verify_role_pixels(args[2])
         return
     if args[1] == "app-icons":
         app_icons(load(args[2]), args[3])
