@@ -575,6 +575,10 @@ daomai install -y tigr_daomaiui
 .\tools\build-app-package.ps1 -Archive work/app-fonts.zip
 ```
 
+Gói ứng dụng dùng lại tệp nguồn Noto trong `work/noto/`. Bản dựng kiểm tra SHA-256 của
+cả bốn tệp nguồn Trung, Nhật và Thái trước khi tạo font. Các URL tải trỏ tới commit
+cố định của upstream.
+
 Trên Linux hoặc macOS, chuẩn bị `tigr_fs` và `tigr_daomaiui` trong `modules/`
 rồi chạy từ thư mục mã nguồn. Với DaoMai 0.2.64, dùng Windows hoặc Linux x64
 để cài module trước khi chép sang macOS. Dùng SHA-256 nhận từ nơi phát hành gói.

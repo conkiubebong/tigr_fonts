@@ -7,11 +7,16 @@ param(
     [string]$SelawikRegular,
     [string]$SelawikSemibold,
     [string]$DINishMedium,
-    [string]$CousineRegular
+    [string]$CousineRegular,
+    [string]$NotoCache
 )
 
 $ErrorActionPreference = 'Stop'
+if ($NotoCache) {
+    $NotoCache = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($NotoCache)
+}
 Set-Location $PSScriptRoot
+if (-not $NotoCache) { $NotoCache = Join-Path $PSScriptRoot 'work/noto' }
 New-Item -ItemType Directory -Force work | Out-Null
 $daomai = (Get-Command daomai -ErrorAction SilentlyContinue).Source
 if (-not $daomai) { $daomai = "$env:LOCALAPPDATA\Programs\Tigr\SelfHost\daomai.exe" }
@@ -62,38 +67,65 @@ if ($CousineRegular) {
 }
 if (-not $AppOnly) { & "$PSScriptRoot\tools\preview.ps1" }
 
+function Get-VerifiedNotoFont([string]$Path, [string]$Uri, [string]$Sha256) {
+    if ((Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Sha256) {
+        return
+    }
+
+    # Publish a cache entry only after the download matches the pinned source.
+    $temporary = "$Path.$([guid]::NewGuid().ToString('N')).download"
+    try {
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri $Uri -OutFile $temporary -TimeoutSec 45
+                break
+            } catch {
+                if ($attempt -eq 3) { throw "Failed to download $Uri after three attempts: $($_.Exception.Message)" }
+                Start-Sleep -Seconds $attempt
+            }
+        }
+        if ((Get-FileHash -LiteralPath $temporary).Hash -ne $Sha256) {
+            throw "SHA-256 mismatch for $Uri"
+        }
+        Move-Item -LiteralPath $temporary -Destination $Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary }
+    }
+}
+
 # Han outlines are derived from the pinned Noto Sans CJK Sans2.004 sources (SIL OFL 1.1).
 $cjkRevision = '523d033d6cb47f4a80c58a35753646f5c3608a78'
 $cjkChecksums = @{
     SC = 'FAA6C9DF652116DDE789D351359F3D7E5D2285A2B2A1F04A2D7244DF706D5EA9'
     JP = 'DFF723BA59D57D136764A04B9B2D03205544F7CD785A711442D6D2D085AC5073'
 }
-New-Item -ItemType Directory -Force work\noto, work\noto\sans-2.004, fonts\cjk | Out-Null
+$cjkCache = Join-Path $NotoCache 'sans-2.004'
+New-Item -ItemType Directory -Force $cjkCache, fonts\cjk | Out-Null
 & $daomai build tools\subset_cjk.tg @paths --path tools --target=windows -o work\subset_cjk.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-foreach ($l in 'SC', 'JP') {
-    $otf = "work\noto\sans-2.004\NotoSans$l-Regular.otf"
-    if (-not (Test-Path -LiteralPath $otf -PathType Leaf) -or (Get-FileHash -LiteralPath $otf).Hash -ne $cjkChecksums[$l]) {
-        $download = "$otf.download"
-        Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/notofonts/noto-cjk/$cjkRevision/Sans/SubsetOTF/$l/NotoSans$l-Regular.otf" -OutFile $download
-        if ((Get-FileHash -LiteralPath $download).Hash -ne $cjkChecksums[$l]) {
-            throw "SHA-256 mismatch for Noto Sans $l Sans2.004"
-        }
-        Move-Item -LiteralPath $download -Destination $otf -Force
-    }
-    & .\work\subset_cjk.exe $otf "data\cjk-$($l.ToLower()).txt" "fonts\cjk\TigrCJK-$l.ttf" "Tigr CJK $l"
+foreach ($locale in 'SC', 'JP') {
+    $name = "NotoSans$locale-Regular.otf"
+    $otf = Join-Path $cjkCache $name
+    $uri = "https://raw.githubusercontent.com/notofonts/noto-cjk/$cjkRevision/Sans/SubsetOTF/$locale/$name"
+    Get-VerifiedNotoFont $otf $uri $cjkChecksums[$locale]
+    & .\work\subset_cjk.exe $otf "data\cjk-$($locale.ToLower()).txt" "fonts\cjk\TigrCJK-$locale.ttf" "Tigr CJK $locale"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-# Thai: cut from Noto Sans Thai (SIL OFL 1.1), downloaded once from the notofonts repository.
+# Thai outlines come from the pinned hinted TTFs in the Noto distribution (SIL OFL 1.1).
+$thaiRevision = 'e0ddd89f2ace818daaa29029b6f19374b8ce4d77'
+$thaiChecksums = @{
+    Regular = '61CF814EEC46B294D6EA4401AC295D0CECD5207BD2331DCC5A15E7301D30EE44'
+    Bold = '2AC6C6E8A478E23B15F76E4894AF1FA2210F8F350E4E6E54AAD530BEC03EFBFB'
+}
 New-Item -ItemType Directory -Force fonts\thai | Out-Null
 & $daomai build tools\thai_font.tg @paths --path tools --target=windows -o work\thai_font.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-foreach ($w in @(@('Regular', 400), @('Bold', 700))) {
-    $ttf = "work\noto\NotoSansThai-$($w[0]).ttf"
-    if (-not (Test-Path $ttf)) {
-        Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansThai/hinted/ttf/NotoSansThai-$($w[0]).ttf" -OutFile $ttf
-    }
-    & .\work\thai_font.exe $ttf "fonts\thai\TigrThai-$($w[0]).ttf" $w[1]
+foreach ($entry in @(@('Regular', 400), @('Bold', 700))) {
+    $name = "NotoSansThai-$($entry[0]).ttf"
+    $ttf = Join-Path $NotoCache $name
+    $uri = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/$thaiRevision/fonts/NotoSansThai/hinted/ttf/$name"
+    Get-VerifiedNotoFont $ttf $uri $thaiChecksums[$entry[0]]
+    & .\work\thai_font.exe $ttf "fonts\thai\TigrThai-$($entry[0]).ttf" $entry[1]
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

@@ -40,6 +40,7 @@ $argsApp = @{
     SelawikBold = Find-Font $selawik 'selawkb.ttf'
     DINishMedium = Find-Font $dinish 'DINish-Medium.ttf'
     CousineRegular = $cousine
+    NotoCache = Join-Path (Get-Location).Path 'work/noto'
 }
 $staging = (New-Item -ItemType Directory ("work/package-" + [Guid]::NewGuid())).FullName
 try {

@@ -17,7 +17,7 @@
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-role-ink <baseline_fonts_dir> <fitted_fonts_dir>
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs] [optical]
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -1738,6 +1738,7 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
     assert be32(mono_data, tables_of(mono_data)["post"] + 12) == 1, "console lacks the fixed-pitch flag"
     numbers: list[str] = ["13:07:52", "0.004%", "-206,93 +875.41", "722.594.631"]
     logs: list[str] = ["0O 1lI | _- []{}<>", "ERROR: config[2] != null", "Đã nạp cấu hình · mã 12", "y = (x + 4) / 2"]
+    log_languages: list[str] = []
     if mode == "holdout":
         numbers = ["06:21:47", "+442,05 -61.20%", "595.656", "99.99%"]
         logs = ["2026-12-09 08:41:00", "[WARN] 0 != O; 1 != l", "Bộ nhớ đệm: 1.024 B", "if (size > 0) { ok(); }"]
@@ -1755,9 +1756,18 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
         logs = ["[DEBUG] logging enabled; stage=3", "if (flag) { tag = next; }", "Loading, please wait; retrying",
                 "Kiểm tra cấu hình, ghi log", "[WARN] missing argument; use -g"]
     elif mode == "accented-logs":
+        log_languages = ["vi", "pt", "es"]
         logs = ["[CẢNH BÁO] Không thể mở tệp cấu hình", "KẾT NỐI tới bộ nhớ đã sẵn sàng", "Đã gửi dữ liệu tới máy chủ",
                 "[ERRO] Falha na conexão: ação negada", "[INFO] Atualização concluída com êxito", "Já é possível abrir a página",
                 "[ERROR] Falló la conexión: sesión inválida", "[AVISO] No hay más espacio en el búfer", "Se guardó la configuración"]
+    elif mode == "console-fresh":
+        log_languages = ["en", "vi", "pt", "es"]
+        logs = [
+            "[WARN] No free buffer; retry=6", "path=/data/log_208/scan.txt", "task[42] => {done:false}",
+            "[LỖI] Không ghi được tệp", "Đã tải dữ liệu: 24 ảnh", "Bộ đệm đầy; thử lại sau 5 giây",
+            "[AVISO] Conexão não concluída", "Arquivo válido: 36 registros", "Memória livre: 406 MiB",
+            "[ERROR] Sesión inválida", "Se añadió la configuración", "Memoria disponible: 240 MiB",
+        ]
     elif mode == "horn-logs":
         logs = ["[INFO] CHƯƠNG TRÌNH đã gửi dữ liệu tới thư mục dự phòng",
                 "[WARN] Bộ nhớ vượt ngưỡng; đường dẫn vừa được gỡ",
@@ -1778,11 +1788,9 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
     drift_digits: int = score_role_lines(digits, new_digits, numbers, "compatible digits", pixels_digits)
     score_role_lines(console, old_console, logs, "original console", [])
     drift_console: int = score_role_lines(console, new_console, logs, "compatible console", pixels_console)
-    if mode == "accented-logs":
-        languages: list[str] = ["vi", "pt", "es"]
-        for i in range(len(languages)):
-            sample: list[str] = logs[i * 3:(i + 1) * 3]
-            score_role_lines(console, new_console, sample, "compatible console " + languages[i], pixels_console)
+    for i in range(len(log_languages)):
+        sample: list[str] = logs[i * 3:(i + 1) * 3]
+        score_role_lines(console, new_console, sample, "compatible console " + log_languages[i], pixels_console)
     if optical:
         assert drift_digits == 0 and drift_console == 0, "a size variant changes a prefix width"
     for columns in [80, 132]:
