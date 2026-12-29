@@ -1,0 +1,56 @@
+"""DaoMaiUI fallback families for the TigrUI font packages."""
+
+from daomaiui.text.font_registry import dui_fonts_load_file, dui_font_family, dui_font_family_add, dui_font_family_len
+
+
+def tigr_ui_label_family(root: str, locale: str, weight: int, px: int) -> int:
+    """Register a label family at the physical pixel size, or return 0 if a
+    required face is missing. An empty language uses the default Latin family.
+    Pass the result and the same pixel size to dui_font_family_handle.
+    """
+    face: str = ""
+    if weight == 400:
+        face = "Regular"
+    elif weight == 600:
+        face = "Semibold"
+    elif weight == 700:
+        face = "Bold"
+    else:
+        return 0
+
+    tag: str = locale.lower()
+    language: str = tag.split("-")[0] if tag != "" else "en"
+    if language == "zh" and (tag.startswith("zh-hant") or tag in ["zh-tw", "zh-hk", "zh-mo"]):
+        return 0
+    app: str = root + "/app"
+    file: str = "TigrUI-" + face
+    scalable: int = dui_fonts_load_file(app + "/" + file + ".ttf")
+    if scalable == 0:
+        return 0
+
+    language_face: str = ""
+    if language == "zh":
+        language_face = "/cjk/TigrCJK-SC.ttf"
+    elif language == "ja":
+        language_face = "/cjk/TigrCJK-JP.ttf"
+    elif language == "th":
+        thai_weight: str = "Bold" if weight == 700 else "Regular"
+        language_face = "/thai/TigrThai-" + thai_weight + ".ttf"
+    extra: int = 0
+    if language_face != "":
+        extra = dui_fonts_load_file(root + language_face)
+        if extra == 0:
+            return 0
+
+    fitted: int = 0
+    if 9 <= px and px <= 32:
+        fitted = dui_fonts_load_file(app + "/hint/" + file + "-" + str(px) + ".ttf")
+    name: str = "TigrUI/" + str(fitted) + "/" + str(scalable) + "/" + str(extra)
+    family: int = dui_font_family(name)
+    if dui_font_family_len(family) == 0:
+        if fitted > 0:
+            dui_font_family_add(family, fitted)
+        dui_font_family_add(family, scalable)
+        if extra > 0:
+            dui_font_family_add(family, extra)
+    return family

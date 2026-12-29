@@ -1,0 +1,167 @@
+"""Portable canonical composition for labels before measuring and drawing."""
+
+from display_text_data import CCC, COMPOSITION, DECOMPOSITION, NFC_NON_YES
+
+S_BASE: int = 0xAC00
+L_BASE: int = 0x1100
+V_BASE: int = 0x1161
+T_BASE: int = 0x11A7
+L_COUNT: int = 19
+V_COUNT: int = 21
+T_COUNT: int = 28
+N_COUNT: int = V_COUNT * T_COUNT
+S_COUNT: int = L_COUNT * N_COUNT
+CP_BITS: int = 21
+CP_MASK: int = (1 << CP_BITS) - 1
+
+
+def find_row(values: list[int], stride: int, key: int) -> int:
+    lo: int = 0
+    hi: int = len(values) // stride
+    while lo < hi:
+        mid: int = (lo + hi) // 2
+        if values[mid * stride] < key:
+            lo = mid + 1
+        else:
+            hi = mid
+    off: int = lo * stride
+    if off < len(values) and values[off] == key:
+        return off
+    return -1
+
+
+def combining_class(cp: int) -> int:
+    at: int = find_row(CCC, 2, cp)
+    return CCC[at + 1] if at >= 0 else 0
+
+
+def nfc_quick_yes(cp: int) -> bool:
+    lo: int = 0
+    hi: int = len(NFC_NON_YES) // 2
+    while lo < hi:
+        mid: int = (lo + hi) // 2
+        if cp < NFC_NON_YES[mid * 2]:
+            hi = mid
+        elif cp > NFC_NON_YES[mid * 2 + 1]:
+            lo = mid + 1
+        else:
+            return False
+    return True
+
+
+def decompose(cp: int, out: list[int]) -> None:
+    syllable: int = cp - S_BASE
+    if 0 <= syllable and syllable < S_COUNT:
+        out.append(L_BASE + syllable // N_COUNT)
+        out.append(V_BASE + (syllable % N_COUNT) // T_COUNT)
+        tail: int = syllable % T_COUNT
+        if tail != 0:
+            out.append(T_BASE + tail)
+        return
+    at: int = find_row(DECOMPOSITION, 3, cp)
+    if at < 0:
+        out.append(cp)
+        return
+    decompose(DECOMPOSITION[at + 1], out)
+    right: int = DECOMPOSITION[at + 2]
+    if right >= 0:
+        decompose(right, out)
+
+
+def order_marks(chars: list[int], classes: list[int]) -> None:
+    start: int = 0
+    while start < len(chars):
+        if classes[start] == 0:
+            start += 1
+            continue
+        end: int = start + 1
+        ordered: bool = True
+        while end < len(chars) and classes[end] != 0:
+            if classes[end - 1] > classes[end]:
+                ordered = False
+            end += 1
+        if not ordered:
+            size: int = end - start
+            order: list[int] = []
+            for i in range(start, end):
+                # The original position makes the order stable within one class.
+                key: int = classes[i] * size + (i - start)
+                order.append((key << CP_BITS) | chars[i])
+            order.sort()
+            for j in range(size):
+                chars[start + j] = order[j] & CP_MASK
+                classes[start + j] = (order[j] >> CP_BITS) // size
+        start = end
+
+
+def compose_pair(left: int, right: int) -> int:
+    lead: int = left - L_BASE
+    vowel: int = right - V_BASE
+    if 0 <= lead and lead < L_COUNT and 0 <= vowel and vowel < V_COUNT:
+        return S_BASE + (lead * V_COUNT + vowel) * T_COUNT
+    syllable: int = left - S_BASE
+    tail: int = right - T_BASE
+    if 0 <= syllable and syllable < S_COUNT and syllable % T_COUNT == 0 and 0 < tail and tail < T_COUNT:
+        return left + tail
+    key: int = (left << CP_BITS) | right
+    lo: int = 0
+    hi: int = len(COMPOSITION) // 3
+    while lo < hi:
+        mid: int = (lo + hi) // 2
+        at: int = mid * 3
+        pair: int = (COMPOSITION[at] << CP_BITS) | COMPOSITION[at + 1]
+        if pair < key:
+            lo = mid + 1
+        elif pair > key:
+            hi = mid
+        else:
+            return COMPOSITION[at + 2]
+    return -1
+
+
+def tigr_display_text(text: str) -> str:
+    """Return Unicode 17 NFC for a display label. Use the result for fallback,
+    measuring, wrapping and drawing together. Keep source text for editing.
+    """
+    normalize: bool = False
+    last_class: int = 0
+    for ch in text:
+        cp: int = ord(ch)
+        cls: int = 0
+        if cp >= 0x300:
+            cls = combining_class(cp)
+            if (cls != 0 and cls < last_class) or not nfc_quick_yes(cp):
+                normalize = True
+                break
+        last_class = cls
+    if not normalize:
+        return text
+
+    chars: list[int] = []
+    for ch in text:
+        decompose(ord(ch), chars)
+    classes: list[int] = []
+    for cp in chars:
+        classes.append(combining_class(cp))
+    order_marks(chars, classes)
+
+    result: list[int] = []
+    starter: int = -1
+    last_class = 0
+    for i in range(len(chars)):
+        cp: int = chars[i]
+        cls: int = classes[i]
+        if starter >= 0 and (last_class == 0 or last_class < cls):
+            composed: int = compose_pair(result[starter], cp)
+            if composed >= 0:
+                result[starter] = composed
+                continue
+        if cls == 0:
+            starter = len(result)
+        result.append(cp)
+        last_class = cls
+
+    result_chars: list[str] = []
+    for cp in result:
+        result_chars.append(chr(cp))
+    return "".join(result_chars)

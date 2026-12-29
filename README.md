@@ -150,7 +150,42 @@ Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~7
   và thêm làm font dự phòng sau TigrUI (Regular sau Regular, Bold sau Bold). The app must embed these two files too.
 - **Lấy từ Noto Sans CJK** (SIL OFL 1.1, `data/OFL-NotoSansCJK.txt`): chỉ `TigrCJK-SC.ttf` (GB2312 cấp 1 và chữ trong giao diện)
   và `TigrCJK-JP.ttf` (JIS X 0208 cấp 1). Đã cắt bớt, đổi đường cong sang TrueType và đổi tên; công cụ `tools/subset_cjk.tg`.
-- Ứng dụng nạp TigrCJK làm font dự phòng sau TigrUI: JP khi giao diện tiếng Nhật, SC cho các trường hợp còn lại.
+- Dùng TigrCJK-JP cho tiếng Nhật và TigrCJK-SC cho tiếng Trung giản thể.
+
+### Nạp font cho nhãn đa ngôn ngữ trong DaoMaiUI
+
+Thêm `src` vào đường dẫn import. Chọn mã ngôn ngữ `en`, `vi`, `zh`
+(giản thể), `ja`, `ko`, `th`, `pt` hoặc `es`. Truyền cỡ pixel thực sau DPI.
+
+```tigr
+from daomaiui.text.font_registry import dui_font_family_handle
+from display_text import tigr_display_text
+from ui_font_family import tigr_ui_label_family
+
+family = tigr_ui_label_family("fonts", "vi", 400, 14)
+if family > 0:
+    font = dui_font_family_handle(family, 14)
+    label = tigr_display_text("Đường dẫn")
+    ui.paint_text(x, y, label, font, color)
+```
+
+Chọn family khi đổi cỡ, độ đậm hoặc ngôn ngữ. Bản chữ khớp điểm ảnh đứng
+trước bản scalable cùng độ đậm. Bản scalable cung cấp kana và Hangul.
+Family thêm font SC, JP hoặc Thái theo ngôn ngữ. Thái dùng Regular ở mức
+400 và 600, Bold ở mức 700. Family trả 0 khi thiếu tệp bắt buộc.
+
+`tigr_display_text` tạo bản NFC theo Unicode 17 để đo, ngắt dòng và vẽ.
+Hàm ghép dấu tổ hợp Latin, dakuten tiếng Nhật và Jamo tiếng Hàn, đồng thời
+giữ các dạng tương thích như kana halfwidth. Giữ chuỗi gốc và chỉ số con
+trỏ trong ô chỉnh sửa. Mã chuyển đổi và bảng dữ liệu chạy bằng Tigr trên
+các nền tảng, với [giấy phép dữ liệu Unicode](data/LICENSE-unicode.txt).
+
+Tạo lại bảng bằng `tools/generate_nfc.tg` từ `UnicodeData.txt` và
+`DerivedNormalizationProps.txt` của [Unicode 17.0.0](https://www.unicode.org/Public/17.0.0/ucd/).
+Lệnh `readability.exe unicode-nfc <NormalizationTest.txt>` dùng bộ kiểm chuẩn
+cùng phiên bản. Lệnh `readability.exe canonical-labels <out_dir> fonts`
+so pixel và bề rộng của các nhãn tương đương qua DaoMaiUI.
+
 ## Build
 
 Windows, cần DaoMai (Tigr):
