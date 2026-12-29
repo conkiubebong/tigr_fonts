@@ -19,7 +19,8 @@
     score.exe verify-role-ink <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-console-parts <baseline_fonts_dir> <fitted_fonts_dir> [alignment|finish|residual]
     score.exe verify-console-noto <baseline_fonts_dir> <fitted_fonts_dir> <system_font_dir>
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout] [optical]
+    score.exe verify-digit-cells <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|digits-fresh] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -54,6 +55,7 @@ from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSO
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
 from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
+from role_metrics import DIGITS_CELL_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from stroke import Outline
@@ -1053,12 +1055,13 @@ def verify_optical_ui(root: str) -> None:
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
 
 
-def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int) -> None:
+def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int, cutoff: int = 128) -> None:
     for phase in range(4):
         a: list[int] = phase_coverage(before, ch, px, phase, False)
         b: list[int] = phase_coverage(after, ch, px, phase, False)
-        assert phase_regions(a, True) == phase_regions(b, True), "ink regions changed: " + ch
-        assert phase_regions(a, False) == phase_regions(b, False), "counters changed: " + ch
+        detail: str = ch + " at " + str(px) + " px, phase " + str(phase)
+        assert phase_regions(a, True, cutoff) == phase_regions(b, True, cutoff), "ink regions changed: " + detail
+        assert phase_regions(a, False, cutoff) == phase_regions(b, False, cutoff), "counters changed: " + detail
 
 
 def verify_grave_stack(face: DuiFace) -> None:
@@ -1815,6 +1818,50 @@ def verify_role_pixels(root: str) -> None:
     print(str(donor_fits) + " console Latin donor fits preserve the measured bounds and fixed advance")
 
 
+def verify_digit_cells(before: str, after: str) -> None:
+    """Check the measured cell adjustments against unchanged advances and counter geometry."""
+    changed: int = 0
+    for px in range(9, 21):
+        path: str = "/app/hint/TigrDigits-Compatible-" + str(px) + ".ttf"
+        a: DuiFace = load(before + path)
+        b: DuiFace = load(after + path)
+        check_role_map(a.font, b.font, a.font, False)
+        assert a.font.num_glyphs == b.font.num_glyphs
+        assert a.font.ascent == b.font.ascent and a.font.descent == b.font.descent
+        fitted: dict[int, list[int]] = {}
+        for row in DIGITS_CELL_FITS:
+            if row[0] == px:
+                gid: int = dui_ttf_glyph_index(a.font, row[1])
+                assert gid > 0 and gid == dui_ttf_glyph_index(b.font, row[1]) and not (gid in fitted)
+                fitted[gid] = row
+        for gid in range(a.font.num_glyphs):
+            old: TtfOutline = TtfOutline()
+            new: TtfOutline = TtfOutline()
+            exists: bool = dui_ttf_outline(a.font, gid, old)
+            assert dui_ttf_outline(b.font, gid, new) == exists
+            assert new.on == old.on and new.ends == old.ends
+            if not (gid in fitted):
+                assert old.xs == new.xs and old.ys == new.ys
+                continue
+            row: list[int] = fitted[gid]
+            source: Outline = Outline()
+            source.xs.extend(old.xs)
+            source.ys.extend(old.ys)
+            source.ends.extend(old.ends)
+            source.on.extend(old.on)
+            expected: Outline = fit_role_alignment(fit_role_ink(source, row[6:]), [0] + row[:6])
+            assert new.xs == expected.xs and new.ys == expected.ys
+            assert min(new.xs) >= 0 and max(new.xs) <= dui_ttf_advance(b.font, gid)
+            assert min(new.ys) >= b.font.descent and max(new.ys) <= b.font.ascent
+            # Match the opening checks for small 3 and 9 in verify-role-pixels.
+            cp: int = row[1]
+            cutoff: int = 64 if cp == ord("3") and px <= 12 else (96 if cp == ord("9") and px == 13 else 128)
+            verify_phase_topology(a, b, chr(cp), px, cutoff)
+            changed += 1
+    assert changed == len(DIGITS_CELL_FITS)
+    print(str(changed) + " numeric fits preserve advances and four-phase topology; other outlines match")
+
+
 def verify_percent(root: str) -> None:
     """Check two reversed counters, the separate bar, and the scalable advance."""
     stem: str = root + "/app/"
@@ -1887,6 +1934,9 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
         numbers = ["17:24:39", "-1,205.77%", "+583,02 -46.19", "861.472.305"]
         logs = ["[INFO] Renderer ready (pid=608)", "if (index >= 0) { return value; }",
                 "[WARN] Đường dẫn rỗng: /tmp/ảnh", "0O / _- : l1I [] {} != <="]
+    elif mode == "digits-fresh":
+        numbers = ["05:36:28", "-7,516.40 +283.09", "340.692.718", "12.76%  -35,08%",
+                   "29.06.2026", "08:13-12:49", "6.509,83", "+1,029.51 -47.62"]
     elif mode == "percent":
         numbers = ["+6.25%  -0,18%", "12.345%  76,54", "001,05%  +24.04%", "7:08:09  -135,79%"]
     elif mode == "punctuation":
@@ -2137,6 +2187,9 @@ def main() -> None:
         return
     if args[1] == "verify-role-pixels":
         verify_role_pixels(args[2])
+        return
+    if args[1] == "verify-digit-cells":
+        verify_digit_cells(args[2], args[3])
         return
     if args[1] == "verify-percent":
         verify_percent(args[2])
