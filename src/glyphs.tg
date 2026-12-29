@@ -372,69 +372,78 @@ def _curve(xs: list[float], ys: list[float], cx: float, cy: float, rx: float, ry
         d += step
 
 
-def accent(out: Outline, kind: int, x: float, capital: bool, shape: str, st: Style) -> None:
-    """An accent of the interface faces, placed in font units. `kind` follows mark_kind; `shape` is
-    "circ" or "breve" when the letter already carries that mark, so the tone goes beside or above it."""
-    thin: int = 82
-    if st.weight > 90:
-        thin = 72
-    pen: Style = Style(st.weight * thin // 100, 100, st.slant, st.cap)
+# The accents are drawn for 9 to 14 pixel text: each stands a clear pixel off its letter, is wide
+# enough to keep its shape there and differs from the others in outline.
+
+def mark_weight(st: Style) -> int:
+    return 90 if st.weight > 90 else 76
+
+
+def mark_foot(st: Style, capital: bool) -> float:
+    """The lowest centre line of a mark over a letter."""
+    top: int = 700 if capital else 500
+    gap: int = 80 if capital else 115
+    return float(top + gap + mark_weight(st) // 2)
+
+
+def mark_shape(out: Outline, kind: int, x: float, y: float, k: float, s: float, st: Style) -> None:
+    """A tone (0 acute, 1 grave, 2 hook, 3 tilde) or a circumflex (5) or breve (6) whose lowest
+    centre line is at y; k scales its height, s its width."""
+    pts: list[int] = [-55, 0, 80, 165]
+    if kind == 1:
+        pts = [55, 0, -80, 165]
+    elif kind == 2:
+        pts = [-75, 150, -30, 190, 35, 190, 75, 150, 70, 105, 5, 60, 0, 0]
+    elif kind == 3:
+        pts = [-200, 0, -125, 100, -55, 100, 55, 0, 125, 0, 200, 100]
+    elif kind == 5:
+        pts = [-150, 0, 0, 135, 150, 0]
+    elif kind == 6:
+        pts = [-145, 135, -108, 48, -50, 0, 50, 0, 108, 48, 145, 135]
     xs: list[float] = []
     ys: list[float] = []
-    lo: float = 592.0
-    tall: float = 1.0
-    if capital:
-        lo = 778.0
-        tall = 0.84
+    i: int = 0
+    while i + 1 < len(pts):
+        xs.append(x + float(pts[i]) * s)
+        ys.append(y + float(pts[i + 1]) * k)
+        i += 2
+    weight: int = mark_weight(st)
+    if kind == 3:                                        # a thinner pen keeps crest and trough apart
+        weight = weight * 76 // 100
+    stroke(out, xs, ys, Style(weight, 100, st.slant, st.cap))
+
+
+def accent(out: Outline, kind: int, x: float, capital: bool, shape: str, st: Style) -> None:
+    """An accent of the interface faces, placed in font units. `kind` follows mark_kind. For the horn
+    x is the right stroke of the letter and `shape` is "round" when that side curves away (o)."""
     if kind == 4:                                        # dot below
-        blob(out, x, -128.0, float(st.weight) * 0.68, 24, st)
+        size: int = 108 if st.weight > 90 else 96
+        stroke(out, [x], [-80.0 - float(size) * 0.62], Style(size, 100, st.slant, st.cap))
         return
     if kind == 7:                                        # horn, leaving the right shoulder
-        up: float = 200.0 if capital else 0.0
-        xs = [x - 20.0]
-        ys = [436.0 + up]
-        _curve(xs, ys, x - 5.0, 510.0 + up, 70.0, 68.0, -80, 0)
-        xs.append(x + 62.0)
-        ys.append(578.0 + up)
-    elif kind == 5:                                      # circumflex
-        xs = [x - 112.0, x, x + 112.0]
-        ys = [lo, lo + 108.0 * tall, lo]
-    elif kind == 6:                                      # breve
-        _curve(xs, ys, x, lo + 112.0 * tall, 112.0, 108.0 * tall, 195, 345)
-    elif kind == 3:                                      # tilde
-        base: float = lo + 58.0
-        amp: float = 64.0
-        half: float = 68.0
-        if shape != "":
-            base = lo + 190.0 * tall
-            amp = 46.0
-            half = 58.0
-        _curve(xs, ys, x - half, base - 8.0, half, amp, 165, 0)
-        _curve(xs, ys, x + half, base - 8.0, half, amp, 180, 345)
-    else:
-        at: float = x
-        y0: float = lo
-        h: float = 165.0 * tall
-        if shape == "circ":
-            at = x + 158.0
-            y0 = lo + 62.0 * tall
-            h = 148.0 * tall
-        elif shape == "breve":
-            y0 = lo + 172.0 * tall
-            h = 128.0 * tall
-        if kind == 0:                                    # acute
-            xs = [at - h * 0.27, at + h * 0.36]
-            ys = [y0, y0 + h]
-        elif kind == 1:                                  # grave
-            xs = [at + h * 0.27, at - h * 0.36]
-            ys = [y0, y0 + h]
-        else:                                            # hook above
-            rx: float = h * 0.34
-            _curve(xs, ys, at, y0 + h * 0.70, rx, h * 0.30, 165, -90)
-            xs.append(at)
-            ys.append(y0)
-    stroke(out, xs, ys, pen)
+        top: float = 700.0 if capital else 500.0
+        lean: float = x - 62.0 if shape == "round" else x
+        low: float = top - (100.0 if shape == "round" else 45.0)
+        stroke(out, [lean, x + 45.0, x + 100.0, x + 95.0], [low, low + 30.0, top + 25.0, top + 115.0],
+               Style(mark_weight(st), 100, st.slant, st.cap))
+        return
+    mark_shape(out, kind, x, mark_foot(st, capital), 0.8 if capital else 1.0, 1.0, st)
 
+
+def stacked(out: Outline, shape: int, tone: int, x: float, capital: bool, st: Style) -> None:
+    """A circumflex (5) or breve (6) with a tone. Acute, grave and hook lean on the right of a
+    circumflex, as Vietnamese type does; everything else goes on top."""
+    foot: float = mark_foot(st, capital)
+    if shape == 5 and tone != 3:
+        k: float = 0.75 if capital else 0.9
+        mark_shape(out, 5, x - 35.0, foot, k, 1.0, st)
+        right: float = x + (205.0 if tone == 2 else 185.0)
+        mark_shape(out, tone, right, foot + 115.0 * k, k * 0.9, 0.85, st)
+        return
+    under: float = 0.6 if capital else 0.8
+    mark_shape(out, shape, x, foot, under, 1.0, st)
+    gap: float = -10.0 if capital else 40.0
+    mark_shape(out, tone, x, foot + 135.0 * under + float(mark_weight(st)) + gap, 0.7 if capital else 1.0, 0.9, st)
 
 def draw(out: Outline, skel: str, dx: int, dy: int, left: int, st: Style, sc: int = 100, ox: int = 0, oy: int = 0, lift: int = 0) -> None:
     """Stroke every path of `skel`, moved by (dx, dy) on the design grid; `left` is the side bearing."""

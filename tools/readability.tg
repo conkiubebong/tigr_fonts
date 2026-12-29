@@ -1,0 +1,92 @@
+"""readability.exe out_dir regular.ttf bold.ttf ref_regular.ttf ref_bold.ttf
+Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
+uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
+lines.bmp / marks.bmp enlarged so every pixel can be judged, and ui.bmp at true size."""
+
+import sys
+import tigrfs_windows as fs
+from daomaiui.text.font_registry import dui_fonts_load_file
+from daomaiui.text.font_registry_text import dui_fonts_draw_text
+from daomaiui.text.labels import dui_font_handle
+from canvas import Canvas
+
+INK: int = 0xFF1F2328
+GREY: int = 0xFF8A7878
+
+LINES: list[str] = [
+    "Gõ chữ / phím",
+    "Gõ trực tiếp khi đang mở màn lớn",
+    "Gõ Gô Gơ Gờ Gở Gỗ Gỡ Gộ trước sau",
+    "Đường dẫn, thiết bị đã kết nối",
+    "¿Señor, está aquí? Niño, año, según",
+    "abcdefghijklmnopqrstuvwxyz rk ft",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "0123456789 .,:;!?()[]/+-=%@#&",
+    "Привет, настройки Ελληνικά łčšžő",
+]
+MARKS: list[str] = [
+    "a á à ả ã ạ  ă ắ ằ ẳ ẵ ặ",
+    "â ấ ầ ẩ ẫ ậ  ê ế ề ể ễ ệ",
+    "o ó ò ỏ õ ọ  ô ố ồ ổ ỗ ộ",
+    "ơ ớ ờ ở ỡ ợ  ư ứ ừ ử ữ ự",
+    "i í ì ỉ ĩ ị  y ý ỳ ỷ ỹ ỵ",
+    "Á À Ả Ã Ạ Ấ Ầ Ẩ Ẫ Ế Ề Ể Ễ",
+    "Ố Ồ Ổ Ỗ Ớ Ờ Ở Ỡ Ứ Ữ Ñ ñ ü",
+]
+
+
+def draw(c: Canvas, x: int, y: int, s: str, face: int, px: int, color: int) -> int:
+    return dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, x, y, s, dui_font_handle(face, px), color)
+
+
+def enlarge(c: Canvas, k: int) -> Canvas:
+    big: Canvas = Canvas(c.w * k, c.h * k)
+    for j in range(c.h):
+        for i in range(c.w):
+            v: int = c.pix[j * c.w + i]
+            if v != 4294967295:
+                for dy in range(k):
+                    at: int = (j * k + dy) * big.w + i * k
+                    for dx in range(k):
+                        big.pix[at + dx] = v
+    return big
+
+
+def sheet(path: str, texts: list[str], faces: list[int], sizes: list[int], color: int, col: int, k: int) -> None:
+    """One row per text and size; column 0 the face under test, column 1 the reference."""
+    rows: int = 0
+    for px in sizes:
+        rows += len(texts) * (px * 3 // 2 + 2) + 8
+    c: Canvas = Canvas(col * 2, rows + 8)
+    y: int = 4
+    for px in sizes:
+        for s in texts:
+            draw(c, 4, y, s, faces[0], px, color)
+            draw(c, col + 4, y, s, faces[1], px, color)
+            y += px * 3 // 2 + 2
+        c.line(y + 3)
+        y += 8
+    c.vline(col - 2)
+    enlarge(c, k).save(path)
+
+
+def main() -> None:
+    out: str = sys.argv[1]
+    ids: list[int] = []
+    for i in range(2, 6):
+        ids.append(dui_fonts_load_file(sys.argv[i]))
+    regular: list[int] = [ids[0], ids[2]]
+    bold: list[int] = [ids[1], ids[3]]
+    fs.create_dir_all(out)
+    for px in [9, 10, 11, 12, 13, 14]:
+        col: int = px * 18
+        sheet(out + "\\lines-" + str(px) + "-grey.bmp", LINES, regular, [px], GREY, col, 6)
+        sheet(out + "\\lines-" + str(px) + "-black.bmp", LINES, regular, [px], INK, col, 6)
+        sheet(out + "\\lines-" + str(px) + "-bold.bmp", LINES, bold, [px], INK, col, 6)
+        sheet(out + "\\marks-" + str(px) + "-grey.bmp", MARKS, regular, [px], GREY, px * 14, 6)
+        sheet(out + "\\marks-" + str(px) + "-bold.bmp", MARKS, bold, [px], INK, px * 14, 6)
+    sheet(out + "\\ui.bmp", LINES + MARKS, regular, [9, 10, 11, 12, 13, 14], INK, 260, 1)
+    sheet(out + "\\ui-grey.bmp", LINES + MARKS, regular, [11, 12, 13], GREY, 260, 1)
+
+
+main()

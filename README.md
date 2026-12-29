@@ -124,3 +124,7 @@ Windows, cần DaoMai (Tigr):
 daomai install -y tigr_fs
 .\build.ps1
 ```
+
+Kiểm tra chữ nhỏ / small-text check: `tools/readability.tg` draws Vietnamese and Spanish at 9-14 px through tigr_daomaiui's
+own text path, beside a reference face. Build it with `--path tools` and tigr_daomaiui, then
+`readability.exe <out_dir> TigrUI-Regular.ttf TigrUI-Bold.ttf <ref.ttf> <ref-bold.ttf>`.

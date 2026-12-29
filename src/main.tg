@@ -3,7 +3,7 @@
 import tigrfs_windows as fs
 from fit import ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, LSB, RSB, LSB_BOLD, RSB_BOLD, ASCENDERS, ASCENDER
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
-from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent
+from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent, stacked
 from icons import ICONS, LUCIDE, BADGES
 from more import MORE_ICONS, SYMBOLS
 from ttf import Font, build
@@ -41,17 +41,44 @@ def units_of(px_count: int, st: Style) -> int:
     return nearest(float(px_count) * 1000.0 / float(st.px))
 
 
+def ink_of(skel: str, st: Style) -> list[float]:
+    """Left and right end of the centre lines of a skeleton, design units. The width a skeleton
+    declares is not it: the arm of r or the arcs of c, e and S stop short."""
+    o: Outline = Outline()
+    draw(o, skel, 0, 0, 0, Style(st.weight, 100, 0, CAP_ROUND))
+    if len(o.xs) == 0:
+        return [0.0, 0.0]
+    low: int = o.xs[0]
+    high: int = o.xs[0]
+    for x in o.xs:
+        low = min(low, x)
+        high = max(high, x)
+    half: float = float(st.weight) * 0.5
+    return [float(low) + half, float(high) - half]
+
+
 def fit(st: Style, c: str, skel: str) -> None:
-    """Choose how the letter c, drawn from skel, sits in its advance width."""
+    """Choose how the letter c, drawn from skel, sits in its advance width: its ink, not the width
+    the skeleton declares, fills the space between the side bearings."""
     if not st.fitted:
         return
-    w: int = width_of(skel)
+    ink_x: list[float] = ink_of(skel, st)
+    if not c.isalnum():                          # punctuation keeps the air its drawing declares
+        ink_x = [0.0, float(width_of(skel))]
+    fit_ink(st, c, ink_x)
+    st.fit_mid = st.fit_left + (ink_x[0] + ink_x[1]) * 0.5 * st.fit_sx
+    st.fit_right = st.fit_left + ink_x[1] * st.fit_sx
+
+
+def fit_ink(st: Style, c: str, ink_x: list[float]) -> None:
+    low: float = ink_x[0]
+    span: float = ink_x[1] - ink_x[0]
     n: int = ord(c)
     st.tall = 0.0
     if n < 33 or n > 126:                       # no measure: even bearings
         st.fit_sx = 1.0
-        st.fit_left = float(65 + st.weight // 2)
-        st.fit_adv = w + 130 + st.weight
+        st.fit_left = float(65 + st.weight // 2) - low
+        st.fit_adv = int(span + 0.5) + 130 + st.weight
         return
     bold: bool = st.weight > 90
     adv: int = ADVANCE[n - 33]
@@ -65,15 +92,16 @@ def fit(st: Style, c: str, skel: str) -> None:
         lsb = LSB_BOLD[n - 33]
         rsb = RSB_BOLD[n - 33]
     ink: float = float(adv - lsb - rsb - st.weight)      # width left for the centre lines
-    if w == 0:                                           # a single stem
+    if span < 20.0:                                      # a single stem
         st.fit_sx = 1.0
-        st.fit_left = float(lsb + adv - rsb) * 0.5
+        st.fit_left = float(lsb + adv - rsb) * 0.5 - low
         return
-    st.fit_sx = ink / float(w)
-    st.fit_left = float(lsb + st.weight // 2)
+    st.fit_sx = ink / span
+    st.fit_left = float(lsb + st.weight // 2) - low * st.fit_sx
     if st.fit_sx > 1.7 or st.fit_sx < 0.3:               # a shape the measure does not suit
         st.fit_sx = 1.7 if st.fit_sx > 1.7 else 0.3
-        st.fit_left = (float(lsb + adv - rsb) - float(w) * st.fit_sx) * 0.5
+        st.fit_left = (float(lsb + adv - rsb) - span * st.fit_sx) * 0.5 - low * st.fit_sx
+
 
 def advance_of(skel: str, st: Style) -> int:
     if st.fitted:
@@ -84,23 +112,25 @@ def advance_of(skel: str, st: Style) -> int:
     return width_of(skel) * st.width // 100 + 2 * bearing(st)
 
 
-def vietnamese_marks(o: Outline, st: Style, w: int, mid: int, upper: bool, shape: str, k: int) -> None:
+def vietnamese_marks(o: Outline, st: Style, base: str, upper: bool, shape: str, k: int) -> None:
     """The shape and tone of a Vietnamese letter on an interface face; k is its place in VN_LOWER."""
-    centre: float = st.fit_left + float(w // 2) * st.fit_sx
-    if shape == "circ":
-        accent(o, 5, centre, upper, "", st)
-    elif shape == "breve":
-        accent(o, 6, centre, upper, "", st)
-    elif shape == "horn":
-        accent(o, 7, st.fit_left + float(w) * st.fit_sx, upper, "", st)
-        shape = ""
+    centre: float = st.fit_mid
+    tone: int = [-1, 0, 1, 2, 3, -1][k]
+    if shape == "circ" or shape == "breve":
+        if tone < 0:
+            accent(o, 5 if shape == "circ" else 6, centre, upper, "", st)
+        else:
+            stacked(o, 5 if shape == "circ" else 6, tone, centre, upper, st)
+    else:
+        if shape == "horn":
+            accent(o, 7, st.fit_right, upper, "round" if base.lower() == "o" else "", st)
+        if tone >= 0:
+            accent(o, tone, centre, upper, "", st)
     if k == 5:
         below: float = centre
-        if mid < 0:                              # under y the dot stands right of the tail
-            below = st.fit_left + float(w) * st.fit_sx * 0.86
+        if base.lower() == "y":                  # under y the dot stands right of the tail
+            below = st.fit_right - 30.0
         accent(o, 4, below, False, "", st)
-    elif k > 0:
-        accent(o, [0, 0, 1, 2, 3][k], centre, upper, shape, st)
 
 
 def vietnamese(f: Font, st: Style) -> None:
@@ -132,8 +162,9 @@ def vietnamese(f: Font, st: Style) -> None:
                     lift: int = 0
                     aside: int = 0
                     if st.fitted:
-                        vietnamese_marks(o, st, width_of(body), -1 if base.lower() == "y" else mid, upper, VN_SHAPE[r], k)
-                        f.add(ord(ch), advance_of(body, st), o)
+                        vietnamese_marks(o, st, base, upper, VN_SHAPE[r], k)
+                        # the horn stands outside the letter: give it room before the next one
+                        f.add(ord(ch), advance_of(body, st) + (25 if VN_SHAPE[r] == "horn" else 0), o)
                         k += 1
                         continue
                     if VN_SHAPE[r] == "circ":
@@ -253,6 +284,8 @@ def accented(f: Font, st: Style, shapes: Shapes, pairs: str, mark: str, below: b
                 at = w - 70
         o: Outline = Outline()
         fit(st, base, skel)
+        if st.fitted and at == w // 2 and st.fit_sx > 0.0:
+            at = int((st.fit_mid - st.fit_left) / st.fit_sx + 0.5)     # over the ink, not the width
         draw(o, skel, 0, 0, bearing(st), st)
         draw(o, mark, at, up, bearing(st), st, lift=lift)
         f.add(ord(c), advance_of(wide, st) + (width_of(wide) - w if st.fitted else 0), o)
