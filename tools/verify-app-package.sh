@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 3 || ! $2 =~ ^[0-9a-fA-F]{64}$ ]]; then
+    echo "Usage: bash tools/verify-app-package.sh <archive.zip> <sha256> <preview-dir>" >&2
+    exit 2
+fi
+
+archive="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+expected="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
+mkdir -p "$3"
+preview="$(cd "$3" && pwd -P)"
+compiler="${DAOMAI:-daomai}"
+workspace="$(mktemp -d)"
+trap 'rm -rf -- "$workspace"' EXIT
+
+actual="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
+[[ "$actual" == "$expected" ]] || { echo "Archive checksum differs" >&2; exit 1; }
+unzip -q "$archive" -d "$workspace"
+(cd "$workspace" && shasum -a 256 -c SHA256SUMS)
+fonts="$workspace/fonts"
+
+cd "$(dirname "$0")/.."
+"$compiler" --version
+paths=(--path src --path tools)
+for dir in modules/*/; do paths+=(--path "$dir"); done
+lucide="modules/tigr_daomaiui/daomaiui/resources/lucide.ttf"
+
+score() { "$compiler" run --native --mem-stats "${paths[@]}" tools/score.tg -- "$@"; }
+draw() {
+    "$compiler" run --native --mem-stats --features font-existing-output "${paths[@]}" tools/readability.tg -- "$@"
+}
+
+score verify-optical-ui "$fonts"
+score verify-compatible-bold "$fonts"
+score verify-role-pixels "$fonts"
+score verify-percent "$fonts"
+score compatible-icons "$lucide" "$fonts/app"
+draw locales "$preview" "$fonts" optical
+draw canonical-labels "$preview" "$fonts"
+draw label-layout "$preview" "$fonts"
+draw cjk-coverage "$preview" "$fonts" data
+draw icon-compat "$preview" "$lucide" "$fonts/app"
+draw icon-sets "$preview" "$fonts/app"
+
+(cd "$preview" && shasum -a 256 canonical-labels.bmp cjk-coverage.bmp icon-compatibility.bmp icon-sets.bmp label-layout.bmp locales-optical.bmp > PREVIEW-SHA256SUMS)

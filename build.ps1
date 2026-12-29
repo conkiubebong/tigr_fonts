@@ -1,5 +1,6 @@
 # Builds the fonts into fonts\ and draws preview\sample.png.
 param(
+    [switch]$AppOnly,
     [switch]$CompatibleIcons,
     [string]$LucideReference = 'modules/tigr_daomaiui/daomaiui/resources/lucide.ttf',
     [string]$SelawikBold,
@@ -18,8 +19,17 @@ $paths = @('--path', 'src', '--path', 'modules')
 foreach ($d in Get-ChildItem modules -Directory) { $paths += @('--path', "modules\$($d.Name)") }
 & $daomai build src\main.tg @paths --target=windows -o work\tigr_fonts.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& .\work\tigr_fonts.exe
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$quick = 'work\quick'
+$createdQuickMarker = $AppOnly -and -not (Test-Path -LiteralPath $quick)
+if ($createdQuickMarker) {
+    New-Item -ItemType File -Path $quick | Out-Null
+}
+try {
+    & .\work\tigr_fonts.exe
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} finally {
+    if ($createdQuickMarker) { Remove-Item -LiteralPath $quick }
+}
 if ($CompatibleIcons) {
     if (-not (Test-Path -LiteralPath $LucideReference -PathType Leaf)) {
         throw 'Lucide font missing. Install tigr_daomaiui or pass -LucideReference pointing to lucide-static 0.460.0.'
@@ -50,7 +60,7 @@ if ($CousineRegular) {
     & $daomai run --native @paths --path tools tools\compatible_roles.tg -- console $CousineRegular fonts/app
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-& "$PSScriptRoot\tools\preview.ps1"
+if (-not $AppOnly) { & "$PSScriptRoot\tools\preview.ps1" }
 
 # Han outlines are derived from the pinned Noto Sans CJK Sans2.004 sources (SIL OFL 1.1).
 $cjkRevision = '523d033d6cb47f4a80c58a35753646f5c3608a78'

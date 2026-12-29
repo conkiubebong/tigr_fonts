@@ -429,6 +429,30 @@ Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng c
 `cjk-coverage` kiểm mã glyph và advance cho toàn bộ hai bộ chữ Hán, vẽ mẫu ngoài tập cũ,
 và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng bộ vẽ DaoMaiUI.
 
+### Tạo và kiểm gói font ứng dụng
+
+Trên Windows, cài các module cần cho DaoMai rồi tạo gói ZIP mới từ các bản
+font đầu vào đã ghim. Lệnh in SHA-256 của gói sau khi build.
+
+```powershell
+daomai install -y tigr_fs
+daomai install -y tigr_win32
+daomai install -y tigr_daomaiui
+.\tools\build-app-package.ps1 -Archive work/app-fonts.zip
+```
+
+Trên Linux hoặc macOS, cài `tigr_fs` và `tigr_daomaiui` rồi chạy từ thư mục
+mã nguồn. Dùng SHA-256 nhận từ nơi phát hành gói.
+
+```bash
+bash tools/verify-app-package.sh /path/to/app-fonts.zip "$package_sha256" work/font-preview
+```
+
+Bài kiểm xác minh checksum gói và các tệp bên trong, rồi dùng DaoMaiUI để
+kiểm chữ, cách xuống dòng và icon. Thư mục ảnh có `PREVIEW-SHA256SUMS` để
+đối chiếu kết quả giữa các máy. Có thể đặt `DAOMAI` thành đường dẫn tuyệt đối
+đến trình biên dịch cần dùng.
+
 ### Kiểm gói font trên Linux
 
 Giải nén gói ứng dụng vào `release-check` rồi chạy `sha256sum -c SHA256SUMS`
