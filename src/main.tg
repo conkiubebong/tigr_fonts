@@ -1,7 +1,7 @@
 """Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
 
 import tigrfs_windows as fs
-from fit import ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, LSB, RSB, LSB_BOLD, RSB_BOLD, ASCENDERS, ASCENDER
+from fit import ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, LSB, RSB, LSB_BOLD, RSB_BOLD, ASCENDERS, ASCENDER, XHEIGHT, CAPHEIGHT
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent, stacked
 from icons import ICONS, LUCIDE, BADGES
@@ -566,6 +566,56 @@ def emit(f: Font, path: str) -> None:
     fs.write_file(path, build(f))
 
 
+def ui_hint_outline(source: Outline, x_height: int, cap_height: int) -> Outline:
+    """Fit the vertical writing bands while retaining the scalable bearings and contours."""
+    out: Outline = Outline()
+    out.xs.extend(source.xs)
+    out.ends.extend(source.ends)
+    out.on.extend(source.on)
+    for y in source.ys:
+        v: int = y
+        if y > CAPHEIGHT:
+            v = y + cap_height - CAPHEIGHT
+        elif y > XHEIGHT:
+            v = x_height + ((y - XHEIGHT) * (cap_height - x_height) + (CAPHEIGHT - XHEIGHT) // 2) // (CAPHEIGHT - XHEIGHT)
+        elif y >= 0:
+            v = (y * x_height + XHEIGHT // 2) // XHEIGHT
+        out.ys.append(v)
+    return out
+
+
+def fit_ui_variant(target: Font, scalable: Font, st: Style) -> None:
+    target.ascent = scalable.ascent
+    target.descent = scalable.descent
+    x_rows: int = nearest(float(XHEIGHT * st.px) / 1000.0)
+    cap_rows: int = max(x_rows + 1, nearest(float(CAPHEIGHT * st.px) / 1000.0))
+    x_height: int = units_of(x_rows, st)
+    cap_height: int = units_of(cap_rows, st)
+    for i in range(len(target.cps)):
+        cp: int = target.cps[i]
+        if cp > 0x1FFF or not (cp in scalable.cps):
+            continue
+        j: int = scalable.cps.index(cp)
+        source: Outline = scalable.glyphs[j]
+        if len(source.ref) != 0:
+            continue
+        target.glyphs[i] = ui_hint_outline(source, x_height, cap_height)
+        target.advances[i] = scalable.advances[j]
+
+
+def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, weight_class: int) -> None:
+    st: Style = Style(base_weight, 100, 0, CAP_ROUND)
+    st.fitted = True
+    scalable: Font = make(family, st, weight_class)
+    emit(scalable, "fonts\\app\\TigrUI-" + face + ".ttf")
+    for px in range(9, 33):
+        hint: Style = Style(hint_weight, 93, 0, CAP_ROUND)
+        hint.px = px
+        hinted: Font = make("Tigr UI " + face + " " + str(px), hint, weight_class)
+        fit_ui_variant(hinted, scalable, hint)
+        emit(hinted, "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
+
+
 def main() -> None:
     wn: list[str] = ["Thin", "Light", "Regular", "Bold", "Black"]
     wv: list[int] = [36, 54, 72, 116, 156]
@@ -577,10 +627,6 @@ def main() -> None:
     fs.create_dir_all("fonts\\text")
     fs.create_dir_all("fonts\\icons")
     fs.create_dir_all("fonts\\app")
-    ui_r: Style = Style(79, 100, 0, CAP_ROUND)
-    ui_r.fitted = True
-    ui_b: Style = Style(107, 100, 0, CAP_ROUND)
-    ui_b.fitted = True
     app_names: list[str] = []
     emit(make_app_icons(app_names), "fonts\\app\\TigrApp-Icons.ttf")
     fs.write_text("fonts\\app\\TigrApp-Icons.txt", "\n".join(app_names) + "\n")
@@ -591,22 +637,11 @@ def main() -> None:
         emit(make_app_icons(icon_names, px), "fonts\\app\\hint\\TigrApp-Icons-" + str(px) + ".ttf")
     if fs.exists("work\\icons-only"):
         return
-    emit(make("Tigr UI", ui_r, 400), "fonts\\app\\TigrUI-Regular.ttf")
-    emit(make("Tigr UI Bold", ui_b, 700), "fonts\\app\\TigrUI-Bold.ttf")
+    emit_ui_faces("Regular", "Tigr UI", 79, 84, 400)
+    emit_ui_faces("Bold", "Tigr UI Bold", 107, 122, 700)
     mono: Style = Style(76, 92, 0, CAP_ROUND)
     emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
     emit(make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
-    for px in range(9, 33):
-        for bold in [False, True]:
-            face: str = "Regular"
-            st: Style = Style(84, 93, 0, CAP_ROUND)
-            wclass: int = 400
-            if bold:
-                face = "Bold"
-                st = Style(122, 93, 0, CAP_ROUND)
-                wclass = 700
-            st.px = px
-            emit(make("Tigr UI " + face + " " + str(px), st, wclass), "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
     print("hinted faces: 48")
     if fs.exists("work\\quick"):
         return

@@ -153,6 +153,9 @@ readability.exe locales <out_dir> fonts
 ```
 
 `roles` báo độ giống vùng mực riêng cho từng ký tự và cả câu cùng tỷ lệ bề rộng.
+Thêm `scalable` ở cuối lệnh `roles` để đo font chữ thường/đậm dạng scalable
+qua cùng bộ vẽ. Báo cáo gồm điểm bình quân từng glyph và sai số advance
+trung bình/lớn nhất theo đơn vị phần nghìn em.
 `app-icons` đo 140 mã Lucide tương thích, dùng file từ [DaoMaiUI](https://github.com/conkiubebong/tigr_daomaiui/blob/f983decb3afe0bea32aff8ac6fbd05e925832cc7/daomaiui/resources/lucide.ttf)
 có SHA-256 `55e868f053500d4e4298fac5515f2d4f63a10aa7b263b022ff96c126cd9e95dc`.
 Các font đối chứng chỉ được nạp để đo.
@@ -162,3 +165,8 @@ Các font đối chứng chỉ được nạp để đo.
 tiếng Nhật và tiếng Thái. Mẫu tiếng Nhật kiểm tra thêm katakana halfwidth và
 dấu đục/bán đục dạng rời dành cho halfwidth.
 Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng cụm vẫn cần kiểm riêng.
+
+Các bản chữ nhỏ dùng cùng hình thân chữ và bề rộng với bản scalable TigrUI.
+Chúng căn đường cơ sở, x-height và cap height vào hàng pixel của cỡ danh định.
+Advance của các glyph UI trong vùng đến U+1FFF có thể kiểm lại bằng
+`score.exe verify-ui-metrics <fonts_app_dir>` cho tất cả cỡ 9–32 px.

@@ -1,8 +1,9 @@
 """How close the new faces render to the old ones, on the applications' own renderer.
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
-    score.exe roles <system_font_dir> <generated_fonts_app_dir>
+    score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable]
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
+    score.exe verify-ui-metrics <generated_fonts_app_dir>
 
 Each glyph is drawn by both faces from the same pen position and baseline. The score is
 1 - sum|a-b| / sum max(a,b) over ink coverage, so blank paper adds nothing."""
@@ -34,6 +35,25 @@ def pct(v: float) -> str:
     return str(n // 10) + "." + str(n % 10) + "%"
 
 
+def verify_ui_metrics(app: str) -> None:
+    count: int = 0
+    for weight in ["Regular", "Bold"]:
+        base: DuiFace = load(app + "/TigrUI-" + weight + ".ttf")
+        for px in range(9, 33):
+            fitted: DuiFace = load(app + "/hint/TigrUI-" + weight + "-" + str(px) + ".ttf")
+            assert base.font.units_per_em == fitted.font.units_per_em
+            for cp in range(32, 8192):
+                g: int = dui_ttf_glyph_index(fitted.font, cp)
+                if g == 0:
+                    continue
+                original: int = dui_ttf_glyph_index(base.font, cp)
+                assert original > 0, "glyph missing in scalable face " + str(cp)
+                assert dui_ttf_advance(fitted.font, g) == dui_ttf_advance(base.font, original), "advance differs: " + weight + " " + str(px) + "px " + str(cp)
+                count += 1
+    assert count > 0
+    print("matched UI advances " + str(count) + " across 48 faces")
+
+
 def box(face: DuiFace, ch: str) -> str:
     """Ink box at 96 px in 24 grid units from the icon's top left, in tenths."""
     cov: list[int] = coverage(face, ch, 96)
@@ -52,22 +72,42 @@ def box(face: DuiFace, ch: str) -> str:
     return str((x0 - 48) * 10 // 4) + "," + str((y0 - 96) * 10 // 4) + "," + str((x1 - 48) * 10 // 4) + "," + str((y1 - 96) * 10 // 4)
 
 
-def score_role(label: str, reference: DuiFace, app: str, face: str, glyphs: str, line: str) -> None:
+def score_role(label: str, reference: DuiFace, app: str, face: str, glyphs: str, line: str, scalable: bool) -> None:
     mean_glyphs: float = 0.0
     mean_line: float = 0.0
     for px in range(9, 21):
         path: str = app + "/" + face + ".ttf"
-        if face == "TigrUI-Regular" or face == "TigrUI-Bold":
+        if not scalable and (face == "TigrUI-Regular" or face == "TigrUI-Bold"):
             path = app + "/hint/" + face + "-" + str(px) + ".ttf"
         candidate: DuiFace = load(path)
         diff: int = 0
         union: int = 0
+        macro: float = 0.0
+        scored: int = 0
+        advance_error: int = 0
+        max_advance_error: int = 0
         for ch in glyphs:
+            ga: int = dui_ttf_glyph_index(reference.font, ord(ch))
+            gb: int = dui_ttf_glyph_index(candidate.font, ord(ch))
+            assert ga > 0 and gb > 0, "missing " + ch + " when scoring " + label + " against " + path
+            width_a: int = dui_ttf_advance(reference.font, ga) * 1000 // reference.font.units_per_em
+            width_b: int = dui_ttf_advance(candidate.font, gb) * 1000 // candidate.font.units_per_em
+            error: int = abs(width_a - width_b)
+            advance_error += error
+            max_advance_error = max(max_advance_error, error)
             a: list[int] = coverage(reference, ch, px)
             b: list[int] = coverage(candidate, ch, px)
+            d: int = 0
+            u: int = 0
             for i in range(len(a)):
-                diff += abs(a[i] - b[i])
-                union += max(a[i], b[i])
+                d += abs(a[i] - b[i])
+                u += max(a[i], b[i])
+            diff += d
+            union += u
+            if u > 0:
+                macro += 1.0 - float(d) / float(u)
+                scored += 1
+        assert union > 0
         glyph_score: float = 1.0 - float(diff) / float(union)
         a_line: list[int] = coverage(reference, line, px)
         b_line: list[int] = coverage(candidate, line, px)
@@ -76,22 +116,25 @@ def score_role(label: str, reference: DuiFace, app: str, face: str, glyphs: str,
         for i in range(len(a_line)):
             line_diff += abs(a_line[i] - b_line[i])
             line_union += max(a_line[i], b_line[i])
+        assert line_union > 0
         line_score: float = 1.0 - float(line_diff) / float(line_union)
         mean_glyphs += glyph_score
         mean_line += line_score
         old_width: int = dui_glyph_measure_text_fx(reference, line, px)
         new_width: int = dui_glyph_measure_text_fx(candidate, line, px)
         print(label + " " + str(px) + "px glyph " + pct(glyph_score) + " line " + pct(line_score) +
-              " advance(new/ref) " + pct(float(new_width) / float(old_width)))
+              " advance(new/ref) " + pct(float(new_width) / float(old_width)) +
+              " equal-weight glyph " + pct(macro / float(scored)) +
+              " advance error mean/max (per 1000 em) " + str(advance_error // len(glyphs)) + "/" + str(max_advance_error))
     print(label + " mean glyph " + pct(mean_glyphs / 12.0) + " mean line " + pct(mean_line / 12.0))
 
 
-def roles(system: str, app: str) -> None:
+def roles(system: str, app: str, scalable: bool) -> None:
     glyphs: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzĐđĂăƠơƯưấễộữệãñüç0123456789"
     regular: str = "segoeui.ttf" if fs.exists(system + "/segoeui.ttf") else "arial.ttf"
-    score_role("regular/" + regular, load(system + "/" + regular), app, "TigrUI-Regular", glyphs, "Đường dẫn · Configuração · Inicio 123")
-    score_role("semibold/seguisb.ttf", load(system + "/seguisb.ttf"), app, "TigrUI-Bold", glyphs, "Thiết bị · Configuración · Edit 123")
-    score_role("bold/segoeuib.ttf", load(system + "/segoeuib.ttf"), app, "TigrUI-Bold", glyphs, "Tiếng Việt · Español · Settings 123")
+    score_role("regular/" + regular, load(system + "/" + regular), app, "TigrUI-Regular", glyphs, "Đường dẫn · Configuração · Inicio 123", scalable)
+    score_role("semibold/seguisb.ttf", load(system + "/seguisb.ttf"), app, "TigrUI-Bold", glyphs, "Thiết bị · Configuración · Edit 123", scalable)
+    score_role("bold/segoeuib.ttf", load(system + "/segoeuib.ttf"), app, "TigrUI-Bold", glyphs, "Tiếng Việt · Español · Settings 123", scalable)
     numeric: str = "0123456789.,:+-%"
     digits: DuiFace = load(system + "/bahnschrift.ttf")
     console: DuiFace = load(system + "/consola.ttf")
@@ -99,10 +142,9 @@ def roles(system: str, app: str) -> None:
         gid: int = dui_ttf_glyph_index(digits.font, ord(ch))
         print("Bahnschrift advance " + ch + " " + str(dui_ttf_advance(digits.font, gid)) + "/" + str(digits.font.units_per_em))
     print("Consolas cell " + str(dui_ttf_advance(console.font, dui_ttf_glyph_index(console.font, 48))) + "/" + str(console.font.units_per_em))
-    number_face: str = "TigrDigits-Regular" if fs.exists(app + "/TigrDigits-Regular.ttf") else "TigrUI-Regular"
-    score_role("digits/bahnschrift.ttf", digits, app, number_face, numeric, "09:48 +12,34% -567.80")
+    score_role("digits/bahnschrift.ttf", digits, app, "TigrDigits-Regular", numeric, "09:48 +12,34% -567.80", scalable)
     score_role("console/consola.ttf", console, app, "TigrMono-Regular", glyphs + "[]():=-_",
-               "[INFO] id=01 task_ok := 37")
+               "[INFO] id=01 task_ok := 37", scalable)
 
 
 def app_icons(reference: DuiFace, app: str) -> None:
@@ -137,10 +179,13 @@ def app_icons(reference: DuiFace, app: str) -> None:
 
 def main() -> None:
     if sys.argv[1] == "roles":
-        roles(sys.argv[2], sys.argv[3])
+        roles(sys.argv[2], sys.argv[3], len(sys.argv) > 4 and sys.argv[4] == "scalable")
         return
     if sys.argv[1] == "app-icons":
         app_icons(load(sys.argv[2]), sys.argv[3])
+        return
+    if sys.argv[1] == "verify-ui-metrics":
+        verify_ui_metrics(sys.argv[2])
         return
     old: DuiFace = load(sys.argv[1])
     new: DuiFace = load(sys.argv[2])
