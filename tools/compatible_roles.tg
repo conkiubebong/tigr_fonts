@@ -8,11 +8,12 @@ from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
-from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES
+from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body
+from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_console_horn_cell
 
 ROLE_UPEM: int = 2048
 MONO_CELL: int = 1126
@@ -202,6 +203,29 @@ def fit_console_accents(font: Font, source: TtfFont, original: TtfFont, px: int)
             font.glyphs[glyph] = with_vietnamese_body(shape, count, font.glyphs[body])
 
 
+def fit_console_horns(font: Font, source: TtfFont, original: TtfFont, px: int) -> None:
+    for row in CONSOLE_HORN_BODIES:
+        if row[0] != px:
+            continue
+        cp: int = row[1]
+        group: int = row[2]
+        parent: int = ord(HORN_BASES[group])
+        plain: int = ord(HORN_FORMS[group][0])
+        glyph: int = dui_ttf_glyph_index(source, cp)
+        body: int = dui_ttf_glyph_index(source, parent)
+        raw: TtfOutline = TtfOutline()
+        raw_horn: TtfOutline = TtfOutline()
+        raw_body: TtfOutline = TtfOutline()
+        assert glyph > 0 and body > 0
+        assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), raw)
+        assert dui_ttf_outline(original, dui_ttf_glyph_index(original, plain), raw_horn)
+        assert dui_ttf_outline(original, dui_ttf_glyph_index(original, parent), raw_body)
+        cut: int = console_body_prefix(raw, raw_body)
+        horn: int = len(raw_horn.xs) if cp == plain else console_body_prefix(raw, raw_horn)
+        assert 0 < cut and cut < horn, "unrecognized horned console body: " + chr(cp)
+        font.glyphs[glyph] = fit_console_horn_cell(font.glyphs[glyph], font.glyphs[body], cut, horn, row[3], row[4])
+
+
 def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
     """Preserve the scalable face's glyph order and metrics at every fitted size."""
     assert len(by_size) == 12
@@ -258,6 +282,7 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
                     assert cp == ord(",") or cp == ord(";")
                     font.glyphs[gid] = console_comma_shape(original_shape, cp == ord(";"), row[2], row[3], row[4])
             fit_console_accents(font, source, original, px)
+            fit_console_horns(font, source, original, px)
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 

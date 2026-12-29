@@ -318,7 +318,9 @@ dùng đuôi cong do Tigr vẽ ở các cỡ qua kiểm tra hình nét. Bài ki�
 chữ và kiểm chấm tách khỏi đuôi ở cả bốn pha ngang.
 Bản console theo cỡ dùng thân chữ tương thích cho một số ký tự Latin có dấu.
 Các contour dấu Tigr giữ nguyên hình. Một số dấu dịch vị trí theo thân chữ mới.
-Các ký tự chưa qua hiệu chỉnh giữ bản Tigr hiện hành, gồm `ơ` và `ư` có móc.
+Ở một số cỡ của họ `ơ` và `ư`, bộ sinh nội suy thân chữ rồi dịch nguyên khối
+móc và dấu thanh. Bài kiểm xác nhận móc liền thân và dấu thanh tách rời ở bốn
+pha ngang. Các ký tự chưa qua hiệu chỉnh giữ bản Tigr hiện hành.
 Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
 glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
 pha ngang. Bề rộng ký tự, baseline và dấu chéo của số `0` console giữ nguyên.
@@ -345,6 +347,7 @@ vị trí vùng mực, contour và advance của bước căn vị trí sau đó
 `punctuation optical` của `numeric-console` đo thêm các dòng có dấu câu và toán tử.
 `console-shapes optical` đo riêng các dòng có `g`, dấu phẩy và chấm phẩy.
 `accented-logs optical` báo điểm riêng cho log tiếng Việt, Bồ Đào Nha và Tây Ban Nha.
+`horn-logs optical` kiểm thêm các dòng tiếng Việt giàu nguyên âm có móc.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
 số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.

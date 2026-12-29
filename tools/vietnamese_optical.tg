@@ -194,6 +194,55 @@ def with_native_console_body(shape: Outline, body: Outline, count: int) -> Outli
     return out
 
 
+def blend_bound(old: int, new: int, blend: int) -> int:
+    return old + ((new - old) * blend + 500) // 1000
+
+def fit_console_horn_cell(original: Outline, donor: Outline, body_count: int, horn_count: int, blend_x: int, blend_y: int) -> Outline:
+    """Fit the base, translating the horn at its shoulder and tone at its baseline anchor."""
+    assert 0 < body_count and body_count < horn_count and horn_count <= len(original.xs)
+    assert (body_count - 1) in original.ends and (horn_count - 1) in original.ends
+    old_x: list[int] = original.xs[:body_count]
+    old_y: list[int] = original.ys[:body_count]
+    left: int = min(old_x)
+    right: int = max(old_x)
+    bottom: int = min(old_y)
+    top: int = max(old_y)
+    dx0: int = min(donor.xs)
+    dx1: int = max(donor.xs)
+    dy0: int = min(donor.ys)
+    dy1: int = max(donor.ys)
+    nx0: int = blend_bound(left,dx0,blend_x)
+    nx1: int = blend_bound(right,dx1,blend_x)
+    ny0: int = blend_bound(bottom,dy0,blend_y)
+    ny1: int = blend_bound(top,dy1,blend_y)
+    dw: int = dx1-dx0
+    dh: int = dy1-dy0
+    assert dw > 0 and dh > 0
+    out: Outline = Outline()
+    for i in range(len(donor.xs)):
+        out.xs.append(nx0+((donor.xs[i]-dx0)*(nx1-nx0)+dw//2)//dw)
+        out.ys.append(ny0+((donor.ys[i]-dy0)*(ny1-ny0)+dh//2)//dh)
+    out.on.extend(donor.on)
+    out.ends.extend(donor.ends)
+    start: int = body_count
+    for stop in original.ends:
+        if stop < body_count:
+            continue
+        sx: int = nx1-right
+        sy: int = ny1-top
+        if start >= horn_count:
+            sx = (nx0+nx1-left-right)//2
+            if original.ys[start] < (bottom+top)//2:
+                sy = ny0-bottom
+        for i in range(start,stop+1):
+            out.xs.append(original.xs[i]+sx)
+            out.ys.append(original.ys[i]+sy)
+            out.on.append(original.on[i])
+        out.ends.append(len(out.xs)-1)
+        start = stop+1
+    return out
+
+
 def fit_vietnamese_body_interior(glyph: Outline, count: int, donor: Outline, tuning: list[int]) -> Outline:
     """Fit only the body; the detached marks retain their coordinates and contour flags."""
     if count <= 0 or count >= len(glyph.xs) or not ((count - 1) in glyph.ends):
