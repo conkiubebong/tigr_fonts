@@ -1,7 +1,17 @@
 # Regular, Semibold, Bold. Row: left code point, signed change in 1000-upem units, right code points.
-# Quantized measurements of isolated Latin pairs; accented changes refine only inherited Tigr pairs.
+# Quantized measurements of isolated Latin pairs and related accented forms.
 UI_PAIR_DELTAS: list[list[list[int]]] = [
     [  # Regular
+        # Extend lowercase spacing to selected accented forms with comparable side bearings.
+        [111, -12, 224, 225, 226, 227, 228, 257, 259],
+        [112, -12, 224, 225, 226, 227, 228, 257, 259],
+        [114, -12, 232, 233, 234, 235, 275, 242, 243, 244, 245, 246, 333],
+        [116, -8, 232, 233, 234, 235, 275],
+        [242, -12, 97, 120],
+        [243, -12, 97, 120],
+        [244, -12, 97, 120],
+        [245, -12, 97, 120],
+        [246, -12, 97, 120],
         [39, -32, 115],
         [39, -24, 114],
         [40, 116, 106],
@@ -298,6 +308,21 @@ UI_PAIR_DELTAS: list[list[list[int]]] = [
         [376, 74, 44, 46],
     ],
     [  # Semibold
+        # Extend lowercase spacing to selected accented forms with comparable side bearings.
+        [111, -12, 224, 225, 226, 227, 228, 257, 259],
+        [112, -12, 224, 225, 226, 227, 228, 257, 259],
+        [114, -8, 232, 233, 234, 235, 275, 242, 243, 244, 245, 246, 333],
+        [116, -6, 232, 233, 234, 235, 275],
+        [242, -12, 97],
+        [242, -16, 120],
+        [243, -12, 97],
+        [243, -16, 120],
+        [244, -12, 97],
+        [244, -16, 120],
+        [245, -12, 97],
+        [245, -16, 120],
+        [246, -12, 97],
+        [246, -16, 120],
         [39, -40, 115],
         [39, -28, 114],
         [40, 104, 106],
@@ -603,6 +628,21 @@ UI_PAIR_DELTAS: list[list[list[int]]] = [
         [376, 74, 44, 46],
     ],
     [  # Bold
+        # Extend lowercase spacing to selected accented forms with comparable side bearings.
+        [111, -8, 224, 225, 226, 227, 228, 257, 259],
+        [112, -8, 224, 225, 226, 227, 228, 257, 259],
+        [114, -4, 232, 233, 234, 235, 275, 242, 243, 244, 245, 246, 333],
+        [116, -4, 232, 233, 234, 235, 275],
+        [242, -8, 97],
+        [242, -20, 120],
+        [243, -8, 97],
+        [243, -20, 120],
+        [244, -8, 97],
+        [244, -20, 120],
+        [245, -8, 97],
+        [245, -20, 120],
+        [246, -8, 97],
+        [246, -20, 120],
         [39, -52, 115],
         [39, -32, 114],
         [40, 92, 106],

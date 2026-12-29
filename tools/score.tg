@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese] [compatible-bold|optical] [per-size|placement]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese|kerning] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir>
@@ -344,6 +344,13 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
             ["Criar uma cópia de segurança", "Escolher a resolução", "Histórico de sessões"],
             ["Mostrar sólo archivos válidos", "Cambiar el tamaño", "Revisión de la conexión"],
         ]
+    elif mode == "kerning":
+        texts = [
+            ["Reconnect to the proxy", "Choose a paper size", "Export to another folder"],
+            ["Đổi tên kết nối từ xa", "Xem bản nháp đã xóa", "Rẽ sang lối khác"],
+            ["Mover para a página anterior", "Acrescentar a próxima imagem", "Prévia da atualização"],
+            ["Abre la próxima carpeta", "Mostrar el tamaño de la página", "Añadir una página vacía"],
+        ]
     if mode == "vietnamese":
         texts[1] = ["Đã xác định một giới hạn bộ nhớ", "Đổi định dạng ảnh để tiết kiệm bộ nhớ",
                     "Tắt tự động cập nhật phần mềm", "Xuất bản nháp có độ phân giải thấp",
@@ -553,6 +560,22 @@ def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int]
         assert prefix_ends == donor.ends and prefix_on == donor.on, "Vietnamese donor topology changed: " + chr(cp)
 
 
+def verify_accented_pairs(base: TtfFont, fitted: TtfFont, role: int) -> None:
+    """Check the public measurement path on representative pairs and their reversals."""
+    pair_text: list[str] = ["tê", "pá", "ró", "ré", "óa", "óx"]
+    expected: list[list[int]] = [[-8, -12, -12, -12, -12, -12],
+                                 [-6, -12, -8, -8, -12, -16],
+                                 [-4, -8, -4, -4, -8, -20]]
+    for i in range(len(pair_text)):
+        pair: str = pair_text[i]
+        first: str = pair[0]
+        second: str = pair[1]
+        separate: int = dui_ttf_text_advance(fitted, first) + dui_ttf_text_advance(fitted, second)
+        assert dui_ttf_text_advance(fitted, pair) - separate == expected[role][i], "optical pair width differs: " + pair
+        reverse: str = second + first
+        assert dui_ttf_text_advance(fitted, reverse) == dui_ttf_text_advance(base, reverse), "reverse pair width differs: " + reverse
+
+
 def verify_optical_ui(root: str) -> None:
     app: str = root + "/app"
     weights: list[str] = ["Regular", "Semibold", "Bold"]
@@ -573,6 +596,7 @@ def verify_optical_ui(root: str) -> None:
             path: str = app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + ".ttf"
             candidate: TtfFont = load(path).font
             advances += check_compatible_ui_metrics(base, candidate, role)
+            verify_accented_pairs(base, candidate, role)
             pairs += candidate.kern_count
             original_size: TtfFont = load(app + "/hint/TigrUI-" + name + "-" + str(px) + ".ttf").font
             shifts: dict[int, list[int]] = {}

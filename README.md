@@ -259,6 +259,9 @@ Font Segoe UI cài trên máy chỉ dùng để đo. Các tệp xuất ra giữ 
 advance và baseline. Kerning Latin của các bản 9–20 px có hiệu chỉnh riêng
 cho từng độ đậm, từ số đo cặp chữ ở 11, 15 và 20 px qua DaoMaiUI. Các bản
 TigrUI mặc định và bản tương thích Bold scalable vẫn dùng kerning gốc.
+Nhóm chữ thường có dấu bổ sung các cặp như `tê`, `pá`, `ré`, `ró`, `óa` và
+`óx`. Dùng `corpus ... kerning optical per-size` để đo trên các nhãn khác
+với các cặp được dùng lúc tinh chỉnh.
 
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
