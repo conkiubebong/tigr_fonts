@@ -267,6 +267,11 @@ trắng kín tại ngưỡng phủ 50%. `score.exe verify-stroke-fit <before_fon
 <after_fonts_dir>` kiểm hộp điểm điều khiển và cấu trúc contour của các
 glyph đã hiệu chỉnh.
 
+Một số glyph UI còn được căn độ rộng, chiều cao và khoảng lề trái quanh
+đường cơ sở. Bước này giữ advance, kerning và khoảng dòng. Dùng
+`score.exe verify-optical-position <before_fonts_dir> <after_fonts_dir>`
+để đối chiếu các glyph đã căn.
+
 Các bản 9–20 px còn căn riêng một số nét bên trong chữ Latin và chữ số.
 Bộ sinh dời mốc bên trong glyph, giữ biên ngoài, advance và hướng contour.
 Các cấu hình được chọn qua bốn pha ngang của bộ vẽ, giữ số vùng mực rời và
@@ -278,6 +283,10 @@ font. `score.exe corpus <system_font_dir> fonts/app independent optical`
 đo nhóm nhãn kiểm độc lập ở 9–20 px. Thêm `per-size` ở cuối lệnh để xem
 kết quả riêng theo độ đậm, ngôn ngữ và cỡ. Font dẫn xuất kèm OFL của Selawik và
 thông báo MIT của Tigr.
+`score.exe optical-phases <system_font_dir> fonts/app` đo glyph Latin và
+tiếng Việt ở bốn pha ngang. Cột `raw` chỉ tắt căn lưới ở font Tigr, giữ
+cùng đối chứng và chế độ độ phủ. Dùng cột này để chẩn đoán, và dùng
+`corpus` để nghiệm thu điểm cả dòng.
 Thay `independent` bằng `vietnamese` để đo thêm 12 nhãn giàu dấu tiếng Việt.
 
 ### Bản số và console tương thích tùy chọn

@@ -5,6 +5,8 @@
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese] [compatible-bold|optical] [per-size]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
+    score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent] [optical]
     score.exe verify-role-pixels <fonts_dir>
@@ -22,15 +24,18 @@ from canvas import Canvas, load
 from icons import LUCIDE
 from sfnt import be32, tables_of
 from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
+from daomaiui.text.glyph_cache_text import _dui_glyph_blit
+from daomaiui.text.glyph_hint import dui_hint_wanted
 from daomaiui.text.font_registry import dui_font_family_at, dui_font_family_pick, dui_fonts_load_file
 from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import _dui_ttf_u16
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern, dui_ttf_text_advance
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
-from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
-from optical_strokes import signed_area
+from optical_stroke_metrics import OPTICAL_POSITIONS, STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
+from optical_strokes import fit_optical_position, signed_area
 from role_metrics import ROLE_STROKE_FITS
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from stroke import Outline
@@ -58,12 +63,22 @@ def pct(v: float) -> str:
     return str(n // 10) + "." + str(n % 10) + "%"
 
 
-def line_similarity(reference: DuiFace, candidate: DuiFace, line: str, px: int) -> float:
-    for ch in line:
-        assert dui_ttf_glyph_index(reference.font, ord(ch)) > 0, "reference lacks " + ch
-        assert dui_ttf_glyph_index(candidate.font, ord(ch)) > 0, "Tigr font lacks " + ch
-    a: list[int] = coverage(reference, line, px)
-    b: list[int] = coverage(candidate, line, px)
+def phase_coverage(face: DuiFace, ch: str, px: int, phase: int, raw: bool) -> list[int]:
+    """Draw one glyph at a fixed origin and baseline with independent hint control."""
+    cp: int = ord(ch)
+    gid: int = dui_ttf_glyph_index(face.font, cp)
+    assert gid > 0, "missing glyph: " + ch
+    hint: bool = dui_hint_wanted(face, cp, px * 64)
+    entry: int = _dui_glyph_get_64(face, gid, px * 64, phase, hint and not raw)
+    c: Canvas = Canvas(36, 40)
+    _dui_glyph_blit(face, entry, c.pix, c.w, 0, 0, c.w, c.h,
+                    6 + face.e_left[entry], 28 - face.e_top[entry],
+                    0xFF000000, False, hint and face.light_face and px <= 12)
+    return [255 - (pixel & 255) for pixel in c.pix]
+
+
+def coverage_similarity(a: list[int], b: list[int]) -> float:
+    assert len(a) == len(b)
     diff: int = 0
     union: int = 0
     for i in range(len(a)):
@@ -71,6 +86,38 @@ def line_similarity(reference: DuiFace, candidate: DuiFace, line: str, px: int) 
         union += max(a[i], b[i])
     assert union > 0
     return 1.0 - float(diff) / float(union)
+
+
+def optical_phases(system: str, app: str) -> None:
+    """Report glyph-level overlap by phase with and without candidate grid fitting."""
+    weights: list[str] = ["Regular", "Semibold", "Bold"]
+    regular: str = "segoeui.ttf" if fs.exists(system + "/segoeui.ttf") else "arial.ttf"
+    refs: list[str] = [regular, "seguisb.ttf", "segoeuib.ttf"]
+    alphabets: list[str] = ["ADeghnOostx", "ẤầậắặẾểễịộởữỳỹự"]
+    for role in range(len(weights)):
+        weight: str = weights[role]
+        reference: DuiFace = load(system + "/" + refs[role])
+        for px in range(9, 21):
+            candidate: DuiFace = load(app + "/hint/TigrUI-Compatible-" + weight + "-" + str(px) + ".ttf")
+            for group in range(len(alphabets)):
+                chars: str = alphabets[group]
+                for phase in range(4):
+                    fitted_sum: float = 0.0
+                    raw_sum: float = 0.0
+                    for ch in chars:
+                        expected: list[int] = phase_coverage(reference, ch, px, phase, False)
+                        fitted_sum += coverage_similarity(expected, phase_coverage(candidate, ch, px, phase, False))
+                        raw_sum += coverage_similarity(expected, phase_coverage(candidate, ch, px, phase, True))
+                    print(weight + " " + (["Latin", "Vietnamese"][group]) + " " + str(px) + "px phase " +
+                          str(phase) + "/4 fitted " + pct(fitted_sum / float(len(chars))) +
+                          " raw " + pct(raw_sum / float(len(chars))))
+
+
+def line_similarity(reference: DuiFace, candidate: DuiFace, line: str, px: int) -> float:
+    for ch in line:
+        assert dui_ttf_glyph_index(reference.font, ord(ch)) > 0, "reference lacks " + ch
+        assert dui_ttf_glyph_index(candidate.font, ord(ch)) > 0, "Tigr font lacks " + ch
+    return coverage_similarity(coverage(reference, line, px), coverage(candidate, line, px))
 
 
 def prefix_drift(reference: DuiFace, candidate: DuiFace, line: str, px: int) -> int:
@@ -406,7 +453,7 @@ def verify_vietnamese_fit(original: TtfFont, candidate: TtfFont, row: list[int])
         assert min(body_y) - lower >= min(35, parts.body_box[1] - parts.below[1])
 
 
-def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int], mark_row: list[int], tone: list[int], details: list[list[int]]) -> None:
+def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int], mark_row: list[int], tone: list[int], details: list[list[int]], position: list[int] = []) -> None:
     cp: int = row[0]
     parts: VietnameseParts = VietnameseParts(original, cp, row[1])
     delta: list[int] = mark_row[2:] if len(mark_row) > 0 else [0] * 7
@@ -417,6 +464,8 @@ def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int]
         before = with_vietnamese_mark(before, parts.body_count, candidate.descent, candidate.ascent, detail)
         assert len(before.xs) > 0, "invalid detached mark fit: " + chr(cp)
     assert len(before.xs) > 0, "invalid fitted Vietnamese outline: " + chr(cp)
+    if len(position) > 0:
+        before = fit_optical_position(before, position[2], position[3], position[4])
     actual: TtfOutline = TtfOutline()
     gid: int = dui_ttf_glyph_index(candidate, cp)
     assert gid > 0 and parts.body_count > 0 and dui_ttf_outline(candidate, gid, actual)
@@ -485,10 +534,16 @@ def verify_optical_ui(root: str) -> None:
                 group: list[list[int]] = details[cp]
                 group.append(row)
                 detailed_marks += 1
+            for row in OPTICAL_POSITIONS[role][px - 9]:
+                cp: int = row[0]
+                if row[1] > 0:
+                    verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], details[cp] if cp in details else [], row)
+                    changed[cp] = 1
             for cp in details:
-                group: list[list[int]] = details[cp]
-                verify_vietnamese_body(original_size, candidate, group[0][:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], group)
-                changed[cp] = 1
+                if not (cp in changed):
+                    group: list[list[int]] = details[cp]
+                    verify_vietnamese_body(original_size, candidate, group[0][:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], group)
+                    changed[cp] = 1
             for row in VIETNAMESE_BODY_INTERIOR[role][px - 9]:
                 cp: int = row[0]
                 if not (cp in changed):
@@ -539,6 +594,36 @@ def verify_optical_ui(root: str) -> None:
     print(str(detailed_marks) + " detached Vietnamese mark fits retain the body box and mark clearance")
     print("72 checks preserved the attached horns and tone points of ỡ and ữ")
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
+
+
+def verify_optical_position(before: str, after: str) -> None:
+    """Compare the generated glyphs to the baseline-relative affine fit."""
+    weights: list[str] = ["Regular", "Semibold", "Bold"]
+    count: int = 0
+    for role in range(len(weights)):
+        for px in range(9, 21):
+            suffix: str = "/app/hint/TigrUI-Compatible-" + weights[role] + "-" + str(px) + ".ttf"
+            original: TtfFont = load(before + suffix).font
+            fitted: TtfFont = load(after + suffix).font
+            for row in OPTICAL_POSITIONS[role][px - 9]:
+                cp: int = row[0]
+                go: int = dui_ttf_glyph_index(original, cp)
+                gn: int = dui_ttf_glyph_index(fitted, cp)
+                old: TtfOutline = TtfOutline()
+                new: TtfOutline = TtfOutline()
+                assert go > 0 and gn > 0
+                assert dui_ttf_outline(original, go, old) and dui_ttf_outline(fitted, gn, new)
+                assert dui_ttf_advance(original, go) == dui_ttf_advance(fitted, gn)
+                source: Outline = Outline()
+                source.xs.extend(old.xs)
+                source.ys.extend(old.ys)
+                source.on.extend(old.on)
+                source.ends.extend(old.ends)
+                expected: Outline = fit_optical_position(source, row[2], row[3], row[4])
+                assert new.on == expected.on and new.ends == expected.ends
+                assert new.xs == expected.xs and new.ys == expected.ys, "optical position differs: " + chr(cp)
+                count += 1
+    print(str(count) + " optical position fits match their baseline-relative outline with unchanged advances")
 
 
 def verify_stroke_fit(before: str, after: str, mode: str) -> None:
@@ -840,6 +925,12 @@ def main() -> None:
         return
     if args[1] == "verify-optical-ui":
         verify_optical_ui(args[2])
+        return
+    if args[1] == "verify-optical-position":
+        verify_optical_position(args[2], args[3])
+        return
+    if args[1] == "optical-phases":
+        optical_phases(args[2], args[3])
         return
     if args[1] == "verify-stroke-fit":
         verify_stroke_fit(args[2], args[3], args[4] if len(args) > 4 else "")

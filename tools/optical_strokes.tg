@@ -19,6 +19,20 @@ def nearest_unit(value: float) -> int:
     return int(value + 0.5)
 
 
+def fit_optical_position(original: Outline, shift_x: int, scale_x: int, scale_y: int) -> Outline:
+    """Fit the horizontal bearing and outline size around the center and baseline."""
+    assert len(original.xs) > 0 and scale_x > 0 and scale_y > 0
+    out: Outline = Outline()
+    center_twice: int = min(original.xs) + max(original.xs)
+    for i in range(len(original.xs)):
+        x: int = original.xs[i]
+        out.xs.append(x + shift_x + ((2 * x - center_twice) * (scale_x - 1000) + 1000) // 2000)
+        out.ys.append((original.ys[i] * scale_y + 500) // 1000)
+    out.ends.extend(original.ends)
+    out.on.extend(original.on)
+    return out
+
+
 def fit_interior_axis(points: list[int], fraction: int, shift: int) -> list[int]:
     """Move one interior axis position, interpolating to fixed outside bounds."""
     if shift == 0:
