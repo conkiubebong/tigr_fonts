@@ -46,9 +46,10 @@ score verify-percent "$fonts"
 score compatible-icons "$lucide" "$fonts/app"
 draw locales "$preview" "$fonts" optical
 draw canonical-labels "$preview" "$fonts"
+draw console-preview "$preview" "$fonts"
 draw label-layout "$preview" "$fonts"
 draw cjk-coverage "$preview" "$fonts" data
 draw icon-compat "$preview" "$lucide" "$fonts/app"
 draw icon-sets "$preview" "$fonts/app"
 
-(cd "$preview" && shasum -a 256 canonical-labels.bmp cjk-coverage.bmp icon-compatibility.bmp icon-sets.bmp label-layout.bmp locales-optical.bmp > PREVIEW-SHA256SUMS)
+(cd "$preview" && shasum -a 256 canonical-labels.bmp cjk-coverage.bmp console-optical.bmp icon-compatibility.bmp icon-sets.bmp label-layout.bmp locales-optical.bmp > PREVIEW-SHA256SUMS)

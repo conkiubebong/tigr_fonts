@@ -8,6 +8,7 @@
    readability.exe label-layout out_dir fonts
    readability.exe cjk-coverage out_dir fonts data
    readability.exe locales out_dir fonts [optical]
+   readability.exe console-preview out_dir fonts
 Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
 uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
 lines.bmp / marks.bmp enlarged so every pixel can be judged, and ui.bmp at true size."""
@@ -29,7 +30,7 @@ from canvas import Canvas, load
 from display_text import tigr_display_text
 from graphemes import tigr_grapheme_boundaries
 from label_layout import tigr_wrap_label, tigr_ellipsize_label, tigr_label_width
-from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path
+from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path, tigr_ui_role_font
 from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
@@ -826,9 +827,47 @@ def cjk_coverage(output: str, root: str, data: str) -> None:
     sheet.save(output + "/cjk-coverage.bmp")
 
 
+def console_preview(output: str, root: str) -> None:
+    """Rasterize localized console rows through the app's actual role selection."""
+    labels: list[str] = ["[INFO] Console ready: 42 jobs", "Bộ đệm đầy; đã ghi 18 mục",
+                         "Sessão encerrada às 11h", "Conexión restablecida: 5 ms"]
+    scalable: int = dui_fonts_load_file(root + "/app/TigrMono-Compatible.ttf")
+    assert scalable > 0
+    sheet: Canvas = Canvas(900, 760)
+    title: DuiFace = load(root + "/app/TigrUI-Regular.ttf")
+    count: int = 0
+    for px in range(8, 22):
+        id: int = tigr_ui_role_font(root, "console", px)
+        expected: int = scalable
+        if 9 <= px and px <= 20:
+            expected = dui_fonts_load_file(root + "/app/hint/TigrMono-Compatible-" + str(px) + ".ttf")
+        assert id > 0 and id == expected, "wrong console face at " + str(px) + " px"
+        handle: int = dui_font_handle(id, px)
+        cell: int = dui_fonts_text_advance_64("0", handle)
+        assert cell > 0
+        y: int = 6 + (px - 8) * 54
+        sheet.text(title, 9, y + 13, str(px) + " px", 11, GREY)
+        for i in range(len(labels)):
+            sample: str = labels[i]
+            x: int = 61 + (i % 2) * 416
+            row: int = y + (i // 2) * 25
+            width: int = dui_text_width(sample, handle)
+            assert 0 < width and width < 398
+            assert dui_fonts_text_advance_64(sample, handle) == cell * len(sample), "console cell drift"
+            actual: int = dui_fonts_draw_text(sheet.pix, sheet.w, sheet.h, 0, 0, sheet.w, sheet.h,
+                x, row, sample, handle, INK)
+            assert actual == width, "console draw advance mismatch"
+            count += 1
+    prepare_output(output)
+    sheet.save(output + "/console-optical.bmp")
+    print(str(count) + " console labels rendered with fixed cells at 8–21 physical pixels")
+
 def main() -> None:
     args: list[str] = sys.argv
     out: str = args[1]
+    if out == "console-preview":
+        console_preview(args[2], args[3])
+        return
     if out == "locales":
         locale_faces(args[2], args[3], len(args) > 4 and args[4] == "optical")
         return
