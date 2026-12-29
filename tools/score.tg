@@ -9,7 +9,7 @@
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
-    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes] [optical]
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
@@ -22,6 +22,7 @@ Each glyph is drawn by both faces from the same pen position and baseline. The s
 import sys
 import fs
 from canvas import Canvas, load
+from display_text import tigr_display_text
 from icons import LUCIDE
 from sfnt import be32, tables_of
 from daomaiui.text.glyph_cache_face import DuiFace
@@ -37,11 +38,12 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
 from optical_stroke_metrics import OPTICAL_POSITIONS, STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_strokes import fit_optical_position, fit_role_alignment, signed_area
-from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES
+from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body
+from vietnamese_optical import console_body_prefix
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
@@ -869,9 +871,65 @@ def verify_console_shape(face: DuiFace, cp: int, px: int) -> None:
         assert max(tail) >= 128, "console tail is missing below the baseline"
 
 
+def verify_console_accents(original: TtfFont, scalable: TtfFont, face: DuiFace, px: int) -> int:
+    bit: int = 1 << (px - 9)
+    count: int = 0
+    for row in CONSOLE_LATIN_BODIES:
+        if ((row[2] | row[3]) & bit) == 0:
+            continue
+        cp: int = row[0]
+        parent: int = row[1]
+        raw: TtfOutline = TtfOutline()
+        plain: TtfOutline = TtfOutline()
+        a: TtfOutline = TtfOutline()
+        b: TtfOutline = TtfOutline()
+        donor: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), raw)
+        assert dui_ttf_outline(original, dui_ttf_glyph_index(original, parent), plain)
+        assert dui_ttf_outline(scalable, dui_ttf_glyph_index(scalable, cp), a)
+        assert dui_ttf_outline(face.font, dui_ttf_glyph_index(face.font, cp), b)
+        assert dui_ttf_outline(face.font, dui_ttf_glyph_index(face.font, parent), donor)
+        prefix: int = console_body_prefix(raw, plain)
+        assert prefix > 0 and len(a.xs) > prefix
+        tail: int = len(b.xs) - (len(a.xs) - prefix)
+        assert tail == len(donor.xs) and tail > 0 and (tail - 1) in b.ends
+        assert b.on[:tail] == donor.on
+        start: int = prefix
+        for end in a.ends:
+            if end < prefix:
+                continue
+            offset: int = tail - prefix
+            assert (end + offset) in b.ends
+            dx: int = b.xs[start + offset] - a.xs[start]
+            dy: int = b.ys[start + offset] - a.ys[start]
+            if (row[2] & bit) != 0:
+                assert dx == 0 and dy == 0
+            for i in range(start, end + 1):
+                assert b.on[i + offset] == a.on[i]
+                assert b.xs[i + offset] - a.xs[i] == dx and b.ys[i + offset] - a.ys[i] == dy
+            start = end + 1
+        if (row[3] & bit) != 0:
+            assert b.xs[:tail] == donor.xs and b.ys[:tail] == donor.ys
+        count += 1
+    return count
+
+
+def verify_console_normalization(face: DuiFace, px: int) -> None:
+    plain: list[str] = ["Tệp đã lưu", "Ação negada", "Página inválida"]
+    decomposed: list[str] = ["Te" + chr(0x0323) + chr(0x0302) + "p đa" + chr(0x0303) + " lưu",
+                             "Ac" + chr(0x0327) + "a" + chr(0x0303) + "o negada",
+                             "Pa" + chr(0x0301) + "gina inva" + chr(0x0301) + "lida"]
+    for i in range(len(plain)):
+        normalized: str = tigr_display_text(decomposed[i])
+        assert normalized == plain[i]
+        assert dui_glyph_measure_text_fx(face, normalized, px) == dui_glyph_measure_text_fx(face, plain[i], px)
+        assert coverage(face, normalized, px) == coverage(face, plain[i], px)
+
+
 def verify_role_pixels(root: str) -> None:
     app: str = root + "/app"
     roles: list[str] = ["digits", "console"]
+    accent_fits: int = 0
     for role in roles:
         mono: bool = role == "console"
         prefix: str = "TigrMono" if mono else "TigrDigits"
@@ -887,6 +945,7 @@ def verify_role_pixels(root: str) -> None:
         if mono:
             gid: int = dui_ttf_glyph_index(scalable.font, ord("0"))
             assert dui_ttf_outline(scalable.font, gid, zero) and len(zero.ends) >= 3
+        original: TtfFont = load(regular_path).font
         for px in range(9, 21):
             path: str = app + "/hint/" + prefix + "-Compatible-" + str(px) + ".ttf"
             face: DuiFace = load(path)
@@ -906,9 +965,12 @@ def verify_role_pixels(root: str) -> None:
                 for row in CONSOLE_SHAPES:
                     if row[0] == px:
                         verify_console_shape(face, row[1], px)
+                accent_fits += verify_console_accents(original, scalable.font, face, px)
+                verify_console_normalization(face, px)
     assert tigr_ui_role_font(root, "unknown", 12) == 0
     print("24 optical digits and console faces preserve metrics, fixed pitch, and the console zero stroke")
     print(str(len(CONSOLE_SHAPES) * 4) + " console shape rasters preserve the intended regions and counters")
+    print(str(accent_fits) + " console Latin fits retain their Tigr mark contours, with NFC/NFD checks in three languages")
 
 
 def verify_percent(root: str) -> None:
@@ -991,6 +1053,10 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
     elif mode == "console-shapes":
         logs = ["[DEBUG] logging enabled; stage=3", "if (flag) { tag = next; }", "Loading, please wait; retrying",
                 "Kiểm tra cấu hình, ghi log", "[WARN] missing argument; use -g"]
+    elif mode == "accented-logs":
+        logs = ["[CẢNH BÁO] Không thể mở tệp cấu hình", "KẾT NỐI tới bộ nhớ đã sẵn sàng", "Đã gửi dữ liệu tới máy chủ",
+                "[ERRO] Falha na conexão: ação negada", "[INFO] Atualização concluída com êxito", "Já é possível abrir a página",
+                "[ERROR] Falló la conexión: sesión inválida", "[AVISO] No hay más espacio en el búfer", "Se guardó la configuración"]
     pixels_digits: list[DuiFace] = []
     pixels_console: list[DuiFace] = []
     if optical:
@@ -1001,6 +1067,11 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
     drift_digits: int = score_role_lines(digits, new_digits, numbers, "compatible digits", pixels_digits)
     score_role_lines(console, old_console, logs, "original console", [])
     drift_console: int = score_role_lines(console, new_console, logs, "compatible console", pixels_console)
+    if mode == "accented-logs":
+        languages: list[str] = ["vi", "pt", "es"]
+        for i in range(len(languages)):
+            sample: list[str] = logs[i * 3:(i + 1) * 3]
+            score_role_lines(console, new_console, sample, "compatible console " + languages[i], pixels_console)
     if optical:
         assert drift_digits == 0 and drift_console == 0, "a size variant changes a prefix width"
     for columns in [80, 132]:

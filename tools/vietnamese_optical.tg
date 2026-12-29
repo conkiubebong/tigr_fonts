@@ -143,6 +143,57 @@ def with_vietnamese_body(glyph: Outline, count: int, donor: Outline) -> Outline:
     return out
 
 
+def console_body_prefix(shape: TtfOutline, plain: TtfOutline) -> int:
+    """Match a Latin body after the original console font centers each glyph independently."""
+    count: int = len(plain.xs)
+    if count == 0 or count >= len(shape.xs) or not (count - 1 in shape.ends):
+        return 0
+    if plain.ys != shape.ys[:count] or plain.on != shape.on[:count]:
+        return 0
+    for i in range(len(plain.ends)):
+        if plain.ends[i] != shape.ends[i]:
+            return 0
+    left: int = min(plain.xs)
+    width: int = max(plain.xs) - left
+    body_x: list[int] = shape.xs[:count]
+    new_left: int = min(body_x)
+    new_width: int = max(body_x) - new_left
+    if width <= 0 or new_width <= 0:
+        return 0
+    for i in range(count):
+        projected: int = new_left + ((plain.xs[i] - left) * new_width + width // 2) // width
+        if abs(projected - body_x[i]) > 2:
+            return 0
+    return count
+
+def with_native_console_body(shape: Outline, body: Outline, count: int) -> Outline:
+    """Retain each Tigr accent contour and position it relative to the new body."""
+    old_x: list[int] = shape.xs[:count]
+    old_y: list[int] = shape.ys[:count]
+    shift_x: int = (min(body.xs) + max(body.xs) - min(old_x) - max(old_x)) // 2
+    shift_top: int = max(body.ys) - max(old_y)
+    shift_bottom: int = min(body.ys) - min(old_y)
+    mid: int = (min(old_y) + max(old_y)) // 2
+    out: Outline = Outline()
+    out.xs.extend(body.xs)
+    out.ys.extend(body.ys)
+    out.on.extend(body.on)
+    out.ends.extend(body.ends)
+    start: int = count
+    for end in shape.ends:
+        if end < count:
+            continue
+        mark_y: list[int] = shape.ys[start:end + 1]
+        shift_y: int = shift_top if min(mark_y) + max(mark_y) > 2 * mid else shift_bottom
+        for point in range(start, end + 1):
+            out.xs.append(shape.xs[point] + shift_x)
+            out.ys.append(shape.ys[point] + shift_y)
+            out.on.append(shape.on[point])
+        out.ends.append(len(out.xs) - 1)
+        start = end + 1
+    return out
+
+
 def fit_vietnamese_body_interior(glyph: Outline, count: int, donor: Outline, tuning: list[int]) -> Outline:
     """Fit only the body; the detached marks retain their coordinates and contour flags."""
     if count <= 0 or count >= len(glyph.xs) or not ((count - 1) in glyph.ends):

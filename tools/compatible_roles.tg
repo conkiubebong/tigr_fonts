@@ -8,10 +8,11 @@ from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
-from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES
+from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
+from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body
 
 ROLE_UPEM: int = 2048
 MONO_CELL: int = 1126
@@ -177,6 +178,30 @@ def percent_outline(profile: list[int], advance: int) -> Outline:
     return out
 
 
+def fit_console_accents(font: Font, source: TtfFont, original: TtfFont, px: int) -> None:
+    bit: int = 1 << (px - 9)
+    for row in CONSOLE_LATIN_BODIES:
+        if ((row[2] | row[3]) & bit) == 0:
+            continue
+        cp: int = row[0]
+        parent: int = row[1]
+        glyph: int = dui_ttf_glyph_index(source, cp)
+        body: int = dui_ttf_glyph_index(source, parent)
+        original_glyph: int = dui_ttf_glyph_index(original, cp)
+        original_body: int = dui_ttf_glyph_index(original, parent)
+        raw: TtfOutline = TtfOutline()
+        plain: TtfOutline = TtfOutline()
+        assert glyph > 0 and body > 0 and original_glyph > 0 and original_body > 0
+        assert dui_ttf_outline(original, original_glyph, raw) and dui_ttf_outline(original, original_body, plain)
+        count: int = console_body_prefix(raw, plain)
+        assert count > 0, "unrecognized console Latin body: " + chr(cp)
+        shape: Outline = font.glyphs[glyph]
+        if (row[3] & bit) != 0:
+            font.glyphs[glyph] = with_native_console_body(shape, font.glyphs[body], count)
+        else:
+            font.glyphs[glyph] = with_vietnamese_body(shape, count, font.glyphs[body])
+
+
 def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
     """Preserve the scalable face's glyph order and metrics at every fitted size."""
     assert len(by_size) == 12
@@ -232,6 +257,7 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
                 else:
                     assert cp == ord(",") or cp == ord(";")
                     font.glyphs[gid] = console_comma_shape(original_shape, cp == ord(";"), row[2], row[3], row[4])
+            fit_console_accents(font, source, original, px)
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
