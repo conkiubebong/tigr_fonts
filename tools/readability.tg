@@ -324,9 +324,11 @@ def icon_sets(output: str, app: str) -> None:
     fitted: list[DuiFace] = []
     for px in range(9, 21):
         fitted.append(load(app + "/hint/TigrApp-Icons-" + str(px) + ".ttf"))
-    c: Canvas = Canvas(936, 480)
+    c: Canvas = Canvas(936, len(APP_ICON_SET_NAMES) * 160)
     title: DuiFace = load(app + "/TigrUI-Semibold.ttf")
     count: int = 0
+    used_codes: list[int] = []
+    used_names: list[str] = []
     for group in range(len(APP_ICON_SET_NAMES)):
         theme: str = APP_ICON_SET_NAMES[group]
         stem: str = app + "/sets/TigrApp-Icons-" + theme
@@ -342,6 +344,9 @@ def icon_sets(output: str, app: str) -> None:
         for i in range(len(rows)):
             cp: int = APP_ICON_SET_STARTS[group] + i
             name: str = rows[i][:rows[i].find("=")]
+            assert cp not in used_codes and name not in used_names, "duplicate themed icon: " + name
+            used_codes.append(cp)
+            used_names.append(name)
             assert names[i] == str(cp) + " " + name
             gid: int = dui_ttf_glyph_index(face.font, cp)
             together: int = dui_ttf_glyph_index(combined.font, cp)

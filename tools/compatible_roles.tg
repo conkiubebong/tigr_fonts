@@ -9,6 +9,7 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
+from role_metrics import CONSOLE_LATIN_DONORS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
@@ -226,7 +227,7 @@ def fit_console_horns(font: Font, source: TtfFont, original: TtfFont, px: int) -
         font.glyphs[glyph] = fit_console_horn_cell(font.glyphs[glyph], font.glyphs[body], cut, horn, row[3], row[4])
 
 
-def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
+def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:
     """Preserve the scalable face's glyph order and metrics at every fitted size."""
     assert len(by_size) == 12
     source: TtfFont = dui_ttf_load(data)
@@ -283,6 +284,13 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, path: str,
                     font.glyphs[gid] = console_comma_shape(original_shape, cp == ord(";"), row[2], row[3], row[4])
             fit_console_accents(font, source, original, px)
             fit_console_horns(font, source, original, px)
+            size_bit: int = 1 << (px - 9)
+            for row in CONSOLE_LATIN_DONORS:
+                if (row[1] & size_bit) != 0:
+                    cp: int = row[0]
+                    gid: int = dui_ttf_glyph_index(source, cp)
+                    assert gid > 0 and font.cps[gid] == cp
+                    font.glyphs[gid] = fitted_glyph(open_font, cp, row)
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
@@ -336,7 +344,7 @@ def main() -> None:
     fs.write_file(app + "/" + prefix + "-Compatible.ttf", data)
     fs.write_file(app + "/" + license_name, license_text)
     print(family + ": " + str(measured) + " measured glyph slots, " + str(len(font.cps) - 1) + " mapped code points")
-    write_pixel_roles(font, data, original, app + "/hint", MONO_BY_SIZE if mono else DIGITS_BY_SIZE)
+    write_pixel_roles(font, data, original, open_font, app + "/hint", MONO_BY_SIZE if mono else DIGITS_BY_SIZE)
 
 
 main()

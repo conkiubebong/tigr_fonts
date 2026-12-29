@@ -17,7 +17,7 @@ includes the Lucide ISC and Feather MIT notices.
 | `tigr-fonts-icons.zip` | 20 TTF icon, mỗi file 199 hình gốc + 1.990 hình ghép dấu phụ (`names.txt` ghi mã) |
 | `tigr-fonts-hinted.zip` | TTF giao diện khớp lưới điểm ảnh (cỡ 9–32) |
 | `TigrApp-Icons.ttf` | mọi icon mà DaoMaiUI gọi theo tên Lucide, cùng số đo với lucide.ttf, để nhúng vào app |
-| `TigrApp-Icons-Compatible.ttf` | toàn bộ 1.539 mã Lucide 0.460.0 và 367 icon riêng Tigr, có các bản 9–20 px |
+| `TigrApp-Icons-Compatible.ttf` | toàn bộ 1.539 mã Lucide 0.460.0 và 439 icon riêng Tigr, có các bản 9–20 px |
 | `TigrMono-Regular.ttf` | Font đơn cách cho console và nhật ký, ô chữ rộng 550/1000 em theo Consolas |
 | `TigrDigits-Regular.ttf` | Chữ số tỷ lệ và dấu số, với bề rộng theo Bahnschrift ở cấu hình mặc định |
 | `TigrDigits-Compatible.ttf` | Chữ số và dấu số từ DINish, với bề rộng chính xác theo Bahnschrift mặc định |
@@ -58,7 +58,7 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 
 ## TigrApp-Icons
 
-543 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
+579 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
 Cùng mã ký tự với các tên Lucide mà DaoMaiUI gọi; không chép đường vẽ của bộ icon nào.
 All drawn here on a 24 grid; code points match the Lucide names DaoMaiUI asks for, no artwork is taken from any icon set.
 Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và tên).
@@ -66,16 +66,19 @@ Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và
 32 icon ảnh, âm thanh, video và công cụ phát triển được nối tiếp ở U+F1D1–U+F1F0.
 Các ứng dụng dùng mã của 475 icon trước đó có thể nạp file mới trực tiếp.
 
-### Ba bộ icon theo chủ đề
+### Sáu bộ icon theo chủ đề
 
 | Bộ | Phạm vi | Mã |
 |---|---|---|
 | Capture | Chụp màn hình, vùng chọn, lưới pixel và xử lý ảnh | U+F200–U+F20B |
 | Automation | Nút kích hoạt, rẽ nhánh, hàng đợi và chạy lại | U+F210–U+F21B |
 | Monitor | CPU, RAM, thời gian khung hình, mạng và trạng thái hệ thống | U+F220–U+F22B |
+| Imaging | Tìm ảnh mẫu, mặt nạ, khử nhiễu, kênh màu và biến dạng lưới | U+F230–U+F23B |
+| Motion | Keyframe, tracking, ổn định, cắt ghép và xuất video | U+F240–U+F24B |
+| Remote | Phiên điều khiển, clipboard, chất lượng mạng và chuyển màn hình | U+F250–U+F25B |
 
 Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
-Cả 36 icon cũng có trong `TigrApp-Icons.ttf` và các bản khớp pixel 9–20 px.
+Cả 72 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
 `dui_icon_glyph`. Lệnh `readability.exe icon-sets <out_dir> fonts/app`
 kiểm bản riêng, bản tổng và dựng bảng mẫu ở 9, 12, 20 px.
@@ -348,6 +351,10 @@ vị trí vùng mực, contour và advance của bước căn vị trí sau đó
 `console-shapes optical` đo riêng các dòng có `g`, dấu phẩy và chấm phẩy.
 `accented-logs optical` báo điểm riêng cho log tiếng Việt, Bồ Đào Nha và Tây Ban Nha.
 `horn-logs optical` kiểm thêm các dòng tiếng Việt giàu nguyên âm có móc.
+Ở một số cỡ 9–20 px, bản console dùng contour Cousine cho các chữ Latin
+được chọn, giữ bề rộng ô và baseline của bản scalable. Các cỡ đã ráp dấu
+bằng nét Tigr vẫn dùng bản ráp dấu. Chế độ `donor-logs optical` kiểm thêm
+các dòng log có chữ hoa và dấu bằng tiếng Việt, Bồ Đào Nha và Tây Ban Nha.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
 số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.
