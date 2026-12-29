@@ -15,7 +15,7 @@ from optical_strokes import fit_local_interior, fit_optical_position, fit_stroke
 from optical_stroke_metrics import ui_optical_positions, STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_stroke_metrics import UI_LOCAL_INTERIORS
 from optical_spacing_metrics import UI_PAIR_DELTAS, ui_sized_pair_deltas
-from optical_spacing_metrics import UI_VI_ROUNDING_FOLLOWERS, ui_kern_after_rounding, ui_vi_rounding_rows
+from optical_spacing_metrics import ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
@@ -111,13 +111,13 @@ def remap_kerning(values: dict[int, int], glyph_ids: dict[int, int]) -> dict[int
     return adjusted
 
 
-def apply_vietnamese_rounding(values: dict[int, int], base: TtfFont, px: int) -> None:
+def apply_vietnamese_rounding(values: dict[int, int], base: TtfFont, px: int, rows: list[list[int]]) -> None:
     """Correct rounded spacing between letters without changing hmtx."""
-    right_ids: list[int] = [dui_ttf_glyph_index(base, ord(ch)) for ch in UI_VI_ROUNDING_FOLLOWERS]
-    for row in ui_vi_rounding_rows(px):
+    for row in rows:
         left: int = dui_ttf_glyph_index(base, row[0])
         assert left > 0
-        for right in right_ids:
+        for ch in ui_vi_rounding_followers(row[0]):
+            right: int = dui_ttf_glyph_index(base, ord(ch))
             assert right > 0
             key: int = left * 65536 + right
             current: int = values[key] if key in values else 0
@@ -281,8 +281,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         font.family = family + " ES"
         font.kern = remap_kerning(compatible_kerning(base, role, px, True), glyph_ids)
         fs.write_file(app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + "-es.ttf", build(font))
-    if role == 1 and len(ui_vi_rounding_rows(px)) > 0:
-        apply_vietnamese_rounding(kerning, base, px)
+    vietnamese: list[list[int]] = ui_vi_rounding_rows(role, px)
+    if len(vietnamese) > 0:
+        apply_vietnamese_rounding(kerning, base, px, vietnamese)
         font.family = family + " VI"
         font.kern = remap_kerning(kerning, glyph_ids)
         fs.write_file(app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + "-vi.ttf", build(font))

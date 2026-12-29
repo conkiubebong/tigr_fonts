@@ -1165,16 +1165,133 @@ UI_VI_ROUNDING: list[list[int]] = [
     [7929, 1, 0xa80],
 ]
 
+# Regular round-off measured separately at each physical size.
+# Rows: left code point, signed step in 1/64 px, bit mask starting at 9 px.
+UI_VI_REGULAR_ROUNDING: list[list[int]] = [
+    [32, -1, 0x020],
+    [65, 1, 0x080],
+    [66, 1, 0x820],
+    [67, 1, 0x808],
+    [68, 1, 0x808],
+    [70, 1, 0x260],
+    [71, 1, 0x080],
+    [73, 1, 0xa80],
+    [75, 1, 0x808],
+    [76, -1, 0x200],
+    [78, 1, 0x808],
+    [80, 1, 0x080],
+    [82, 1, 0x881],
+    [84, -1, 0x020],
+    [85, 1, 0x080],
+    [86, 1, 0x220],
+    [87, 1, 0x080],
+    [89, -1, 0x001],
+    [90, 1, 0x041],
+    [97, -1, 0x840],
+    [99, -1, 0x040],
+    [100, -1, 0x200],
+    [103, -1, 0x200],
+    [105, 1, 0x041],
+    [106, 1, 0x041],
+    [108, 1, 0x041],
+    [109, 1, 0x828],
+    [113, -1, 0x200],
+    [115, 1, 0x280],
+    [116, -1, 0x200],
+    [118, 1, 0x080],
+    [121, -1, 0xa00],
+    [192, 1, 0x080],
+    [193, 1, 0x080],
+    [194, 1, 0x080],
+    [195, 1, 0x080],
+    [204, 1, 0xa80],
+    [205, 1, 0xa80],
+    [217, 1, 0x080],
+    [218, 1, 0x080],
+    [221, -1, 0x001],
+    [224, -1, 0x840],
+    [225, -1, 0x840],
+    [226, -1, 0x840],
+    [227, -1, 0x840],
+    [236, 1, 0x041],
+    [237, 1, 0x041],
+    [253, -1, 0xa00],
+    [258, 1, 0x080],
+    [259, -1, 0x840],
+    [272, 1, 0x808],
+    [273, -1, 0x200],
+    [296, 1, 0xa80],
+    [297, 1, 0x041],
+    [360, 1, 0x080],
+    [416, -1, 0x820],
+    [417, 1, 0x088],
+    [7840, 1, 0x080],
+    [7841, -1, 0x840],
+    [7842, 1, 0x080],
+    [7843, -1, 0x840],
+    [7844, 1, 0x080],
+    [7845, -1, 0x840],
+    [7846, 1, 0x080],
+    [7847, -1, 0x840],
+    [7848, 1, 0x080],
+    [7849, -1, 0x840],
+    [7850, 1, 0x080],
+    [7851, -1, 0x840],
+    [7852, 1, 0x080],
+    [7853, -1, 0x840],
+    [7854, 1, 0x080],
+    [7855, -1, 0x840],
+    [7856, 1, 0x080],
+    [7857, -1, 0x840],
+    [7858, 1, 0x080],
+    [7859, -1, 0x840],
+    [7860, 1, 0x080],
+    [7861, -1, 0x840],
+    [7862, 1, 0x080],
+    [7863, -1, 0x840],
+    [7880, 1, 0xa80],
+    [7881, 1, 0x041],
+    [7882, 1, 0xa80],
+    [7883, 1, 0x041],
+    [7898, -1, 0x820],
+    [7899, 1, 0x088],
+    [7900, -1, 0x820],
+    [7901, 1, 0x088],
+    [7902, -1, 0x820],
+    [7903, 1, 0x088],
+    [7904, -1, 0x820],
+    [7905, 1, 0x088],
+    [7906, -1, 0x820],
+    [7907, 1, 0x088],
+    [7908, 1, 0x080],
+    [7910, 1, 0x080],
+    [7922, -1, 0x001],
+    [7923, -1, 0xa00],
+    [7924, -1, 0x001],
+    [7925, -1, 0xa00],
+    [7926, -1, 0x001],
+    [7927, -1, 0xa00],
+    [7928, -1, 0x001],
+    [7929, -1, 0xa00],
+]
+
 # Common Vietnamese letter followers and ordinary word boundaries.
 # Keep special spaces, marks and joined clusters outside the profile.
 UI_VI_ROUNDING_FOLLOWERS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzàáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ .,;:?!"
 
 
-def ui_vi_rounding_rows(px: int) -> list[list[int]]:
-    if px < 9 or px > 20:
+def ui_vi_rounding_rows(role: int, px: int) -> list[list[int]]:
+    """Return the measured corrections for Regular (0) or Semibold (1)."""
+    if px < 9 or px > 20 or role > 1:
         return []
     bit: int = 1 << (px - 9)
-    return [row for row in UI_VI_ROUNDING if (row[2] & bit) != 0]
+    source: list[list[int]] = UI_VI_REGULAR_ROUNDING if role == 0 else UI_VI_ROUNDING
+    return [row for row in source if (row[2] & bit) != 0]
+
+
+def ui_vi_rounding_followers(left: int) -> str:
+    """Preserve the spacing inside runs of consecutive blanks."""
+    return UI_VI_ROUNDING_FOLLOWERS.replace(" ", "") if left == 32 else UI_VI_ROUNDING_FOLLOWERS
 
 
 def ui_kern_after_rounding(original: int, size: int, step: int) -> int:

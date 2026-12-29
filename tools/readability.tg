@@ -22,7 +22,7 @@ from daomaiui.core.types import UiInput
 from daomaiui.kit.icon_font import dui_icon_font_load, dui_icon_glyph, dui_icon_name
 from daomaiui.render.raster import UiFramebuffer, dui_render
 from daomaiui.text.font_registry import dui_fonts_load_file, dui_fonts_size_px, dui_font_family_at, dui_font_family_handle, dui_font_family_len, dui_font_family_pick
-from daomaiui.text.font_registry_text import dui_fonts_draw_text
+from daomaiui.text.font_registry_text import dui_fonts_draw_text, dui_fonts_text_advance_64
 from daomaiui.text.labels import dui_font_handle, dui_text_width
 from daomaiui.text.layout import dui_text_wrap
 from canvas import Canvas, load
@@ -552,13 +552,16 @@ def vietnamese_optical_layout(root: str) -> None:
     nbsp: str = chr(0xA0)
     narrow: str = chr(0x202F)
     checks: int = 0
-    for px in [11, 14, 15, 16]:
-        family: int = tigr_ui_label_family(root, "vi-VN", 600, px, False, True)
+    for sample in [[400, 9], [400, 14], [400, 19], [400, 20], [600, 11], [600, 14], [600, 15], [600, 16]]:
+        px: int = sample[1]
+        family: int = tigr_ui_label_family(root, "vi-VN", sample[0], px, False, True)
         assert family > 0
         font: int = dui_font_family_handle(family, px)
         whole: int = dui_text_width(label, font)
         assert whole > 1 and dui_text_width(nbsp, font) == dui_text_width(" ", font)
-        assert 0 < dui_text_width(narrow, font) and dui_text_width(narrow, font) < dui_text_width(" ", font)
+        # At 9 px, both spaces can round to the same whole-pixel width.
+        narrow_advance: int = dui_fonts_text_advance_64(narrow, font)
+        assert 0 < narrow_advance and narrow_advance < dui_fonts_text_advance_64(" ", font)
         assert dui_text_width(chr(0x2060), font) == 0 and dui_text_width(chr(0x200B), font) == 0
         assert tigr_display_text(decomposed) == label
         assert tigr_wrap_label(decomposed, font, whole) == [label]
