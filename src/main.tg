@@ -1,7 +1,8 @@
 """Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
 
 import tigrfs_windows as fs
-from fit import ADVANCE, ADVANCE_BOLD, SPACE, SPACE_BOLD, LSB, RSB, LSB_BOLD, RSB_BOLD, ASCENDERS, ASCENDER, XHEIGHT, CAPHEIGHT
+from fit import ADVANCE, ADVANCE_SEMIBOLD, SPACE, SPACE_SEMIBOLD, LSB, RSB, LSB_SEMIBOLD, RSB_SEMIBOLD, ASCENDERS, ASCENDER, XHEIGHT, CAPHEIGHT
+from fit import ADVANCE_BOLD, LSB_BOLD, RSB_BOLD, SPACE_BOLD
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
 from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent, stacked
 from icons import ICONS, LUCIDE, BADGES
@@ -75,22 +76,30 @@ def fit_ink(st: Style, c: str, ink_x: list[float]) -> None:
     span: float = ink_x[1] - ink_x[0]
     n: int = ord(c)
     st.tall = 0.0
+    if c == "·" and st.ui_weight == 700:
+        st.fit_sx = 1.0
+        st.fit_left = (271.0 - low - ink_x[1]) * 0.5
+        st.fit_adv = 271
+        return
     if n < 33 or n > 126:                       # no measure: even bearings
         st.fit_sx = 1.0
         st.fit_left = float(65 + st.weight // 2) - low
         st.fit_adv = int(span + 0.5) + 130 + st.weight
         return
-    bold: bool = st.weight > 90
-    adv: int = ADVANCE[n - 33]
-    if bold:
-        adv = ADVANCE_BOLD[n - 33]
-    st.fit_adv = adv
+    index: int = n - 33
+    adv: int = ADVANCE[index]
     st.tall = ASCENDER if c in ASCENDERS else 0.0
-    lsb: int = LSB[n - 33]
-    rsb: int = RSB[n - 33]
-    if bold:
-        lsb = LSB_BOLD[n - 33]
-        rsb = RSB_BOLD[n - 33]
+    lsb: int = LSB[index]
+    rsb: int = RSB[index]
+    if st.ui_weight == 700:
+        adv = ADVANCE_BOLD[index]
+        lsb = LSB_BOLD[index]
+        rsb = RSB_BOLD[index]
+    elif st.ui_weight == 600:
+        adv = ADVANCE_SEMIBOLD[index]
+        lsb = LSB_SEMIBOLD[index]
+        rsb = RSB_SEMIBOLD[index]
+    st.fit_adv = adv
     ink: float = float(adv - lsb - rsb - st.weight)      # width left for the centre lines
     if span < 20.0:                                      # a single stem
         st.fit_sx = 1.0
@@ -163,8 +172,13 @@ def vietnamese(f: Font, st: Style) -> None:
                     aside: int = 0
                     if st.fitted:
                         vietnamese_marks(o, st, base, upper, VN_SHAPE[r], k)
-                        # the horn stands outside the letter: give it room before the next one
-                        f.add(ord(ch), advance_of(body, st) + (25 if VN_SHAPE[r] == "horn" else 0), o)
+                        extra: int = 0
+                        if VN_SHAPE[r] == "horn":
+                            # Account for the horn before placing the next letter.
+                            extra = 25
+                            if st.ui_weight == 700:
+                                extra = 19 if base.lower() == "o" else (60 if upper else 63)
+                        f.add(ord(ch), advance_of(body, st) + extra, o)
                         k += 1
                         continue
                     if VN_SHAPE[r] == "circ":
@@ -208,7 +222,8 @@ def vietnamese(f: Font, st: Style) -> None:
             draw(o, "0|250,620 450,620", 0, 0, bearing(st), st)
         else:
             draw(o, "0|-60,360 160,360", 0, 0, bearing(st), st)
-        f.add(ord(pair[0]), advance_of(body, st), o)
+        extra: int = 13 if st.fitted and st.ui_weight == 700 and pair[0] == "đ" else 0
+        f.add(ord(pair[0]), advance_of(body, st) + extra, o)
 
 
 class Shapes:
@@ -428,8 +443,10 @@ def make(family: str, st: Style, weight_class: int) -> Font:
         space = units_of(nearest(float(st.px) * 0.26) + 1, st)
     if st.fitted:
         space = SPACE
-        if st.weight > 90:
+        if st.ui_weight == 700:
             space = SPACE_BOLD
+        elif st.ui_weight == 600:
+            space = SPACE_SEMIBOLD
     f.add(32, space, Outline())
     i: int = 0
     while i < len(CHARS):
@@ -606,6 +623,7 @@ def fit_ui_variant(target: Font, scalable: Font, st: Style) -> None:
 def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, weight_class: int) -> None:
     st: Style = Style(base_weight, 100, 0, CAP_ROUND)
     st.fitted = True
+    st.ui_weight = weight_class
     scalable: Font = make(family, st, weight_class)
     emit(scalable, "fonts\\app\\TigrUI-" + face + ".ttf")
     for px in range(9, 33):
@@ -638,11 +656,12 @@ def main() -> None:
     if fs.exists("work\\icons-only"):
         return
     emit_ui_faces("Regular", "Tigr UI", 79, 84, 400)
-    emit_ui_faces("Bold", "Tigr UI Bold", 107, 122, 700)
+    emit_ui_faces("Semibold", "Tigr UI Semibold", 107, 122, 600)
+    emit_ui_faces("Bold", "Tigr UI Bold", 132, 144, 700)
     mono: Style = Style(76, 92, 0, CAP_ROUND)
     emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
     emit(make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
-    print("hinted faces: 48")
+    print("hinted faces: 72")
     if fs.exists("work\\quick"):
         return
     count: int = 0
