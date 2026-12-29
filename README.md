@@ -419,6 +419,9 @@ pha ngang. Các ký tự chưa qua hiệu chỉnh giữ bản Tigr hiện hành.
 Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
 glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
 pha ngang. Bề rộng ký tự, baseline và dấu chéo của số `0` console giữ nguyên.
+Một số glyph số và console có thêm hiệu chỉnh độ dày và vị trí nét bên trong
+hộp bao theo từng cỡ. Lệnh `score.exe verify-role-ink <fonts_trước> <fonts_sau>`
+kiểm bề rộng, hộp bao, nét liền và lòng chữ ở bốn vị trí dưới pixel.
 Ở 9–20 px, dấu `%` của bộ chữ số dùng hai vòng và nét chéo do Tigr vẽ.
 Bộ sinh căn từng phần, giữ hai lòng vòng, khe giữa vòng và nét chéo, cùng
 bề rộng ký tự của bản scalable.

@@ -9,8 +9,8 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS
-from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS
+from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body
@@ -384,6 +384,14 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
             redrawn: Outline = redraw_role_glyph(cp, font.glyphs[gid], settings, font.advances[gid])
             assert len(redrawn.xs) > 0
             font.glyphs[gid] = redrawn
+        for row in ROLE_INK_FITS[role][px - 9]:
+            cp: int = row[0]
+            gid: int = dui_ttf_glyph_index(source, cp)
+            assert gid > 0 and font.cps[gid] == cp
+            settings: list[int] = row[1:]
+            adjusted: Outline = fit_role_ink(font.glyphs[gid], settings)
+            assert len(adjusted.xs) > 0, "invalid role interior fit for " + chr(cp)
+            font.glyphs[gid] = adjusted
         if font.fixed_pitch:
             fit_console_accents(font, source, original, px)
             fit_console_horns(font, source, original, px)

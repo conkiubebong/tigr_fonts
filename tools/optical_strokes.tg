@@ -119,6 +119,16 @@ def fit_local_interior(original: Outline, axis: int, lower: int, middle: int, up
     return out
 
 
+def fit_role_ink(original: Outline, settings: list[int]) -> Outline:
+    """Tune stroke weight and one anchor per axis inside the original role outline box."""
+    out: Outline = fit_stroke_weight(original, settings[0], settings[1])
+    if settings[3] != 0:
+        out = fit_local_interior(out, 0, 0, settings[2], 1000, settings[3])
+    if settings[5] != 0 and len(out.xs) > 0:
+        out = fit_local_interior(out, 1, 0, settings[4], 1000, settings[5])
+    return out
+
+
 def fit_stroke_weight(original: Outline, x_weight: int, y_weight: int) -> Outline:
     """Move TrueType edges along the outward miter, then restore the original glyph bounds."""
     if (x_weight == 0 and y_weight == 0) or len(original.xs) == 0:
