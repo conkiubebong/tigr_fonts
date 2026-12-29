@@ -49,11 +49,31 @@ class Outline:
     xs: list[int]
     ys: list[int]
     ends: list[int]
+    on: list[int]        # 1 on the curve, 0 a quadratic control point; empty = all on
+    ref: list[int]       # a composite glyph instead: glyph id, dx, dy per part
+    box: list[int]       # its x0, y0, x1, y1
 
     def __init__(self) -> None:
         self.xs = []
         self.ys = []
         self.ends = []
+        self.on = []
+        self.ref = []
+        self.box = []
+
+    def part(self, gid: int, dx: int, dy: int, source: Outline) -> None:
+        """Make this a composite that includes `source`, glyph number `gid`, moved by (dx, dy)."""
+        if len(source.xs) == 0:
+            return
+        x0: int = min(source.xs) + dx
+        y0: int = min(source.ys) + dy
+        x1: int = max(source.xs) + dx
+        y1: int = max(source.ys) + dy
+        if len(self.box) == 0:
+            self.box = [x0, y0, x1, y1]
+        else:
+            self.box = [min(self.box[0], x0), min(self.box[1], y0), max(self.box[2], x1), max(self.box[3], y1)]
+        self.ref.extend([gid, dx, dy])
 
     def add(self, px: list[float], py: list[float], st: Style, hole: bool = False) -> None:
         n: int = len(px)

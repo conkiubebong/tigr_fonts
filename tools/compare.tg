@@ -83,23 +83,31 @@ def sheet(new: DuiFace, items: list[str], label: DuiFace, prefix: str) -> None:
         start += per
 
 
-def glyphs(old: DuiFace, new: DuiFace, chars: str, label: DuiFace, prefix: str) -> None:
+def glyphs(old: DuiFace, new: DuiFace, items: str, label: DuiFace, prefix: str, px: int = 56) -> None:
     """Every character of `chars`, old (grey) beside new, large, on a common baseline."""
+    chars: list[str] = []
+    if " " in items:
+        chars = items.split(" ")
+    else:
+        chars = [ch for ch in items]
     cols: int = 10
     rows: int = 10
     page: int = 0
     start: int = 0
     while start < len(chars):
         n: int = min(cols * rows, len(chars) - start)
-        c: Canvas = Canvas(cols * 130, ((n + cols - 1) // cols) * 92)
+        cw: int = px * 130 // 56
+        tall: int = px * 92 // 56
+        base: int = px * 72 // 56
+        c: Canvas = Canvas(cols * cw, ((n + cols - 1) // cols) * tall)
         for i in range(n):
-            x: int = (i % cols) * 130
-            y: int = (i // cols) * 92
+            x: int = (i % cols) * cw
+            y: int = (i // cols) * tall
             c.line(y)
-            c.line(y + 72)
+            c.line(y + base)
             c.vline(x)
-            c.text(old, x + 6, y + 72, chars[start + i], 56, 4288256409)
-            c.text(new, x + 68, y + 72, chars[start + i], 56)
+            c.text(old, x + 6, y + base, chars[start + i], px, 4288256409)
+            c.text(new, x + cw // 2, y + base, chars[start + i], px)
         c.save(prefix + str(page) + ".bmp")
         page += 1
         start += cols * rows
@@ -126,14 +134,37 @@ def words(faces: list[DuiFace], path: str) -> None:
     c.save(path)
 
 
+def mix(faces: list[DuiFace], text: str, path: str) -> None:
+    """Every language on one line each, at interface sizes, on light and dark."""
+    lines: list[str] = text.strip().split("\n")
+    sizes: list[int] = [12, 14, 18, 24]
+    height: int = 16
+    for px in sizes:
+        height += px * 3 // 2 * len(lines) + 12
+    c: Canvas = Canvas(1500, height)
+    for j in range(height):
+        for i in range(750, 1500):
+            c.pix[j * 1500 + i] = 4280165417
+    y: int = 8
+    for px in sizes:
+        for s in lines:
+            y += px * 3 // 2
+            c.mixed(faces, 8, y, s.strip(), px)
+            c.mixed(faces, 758, y, s.strip(), px, 4293980400)
+        y += 12
+    c.save(path)
+
+
 def main() -> None:
     a: list[str] = sys.argv
     if a[1] == "icons":
         pairs(load(a[2]), load(a[3]), entries(a[4]), load(a[5]), a[6])
     elif a[1] == "sheet":
         sheet(load(a[2]), entries(a[3]), load(a[4]), a[5])
+    elif a[1] == "mix":
+        mix([load(p) for p in a[4].split(",")], fs.read_text(a[2]), a[3])
     elif a[1] == "glyphs":
-        glyphs(load(a[2]), load(a[3]), fs.read_text(a[4]).strip(), load(a[5]), a[6])
+        glyphs(load(a[2]), load(a[3]), fs.read_text(a[4]).strip(), load(a[5]), a[6], number(a[7]) if len(a) > 7 else 56)
     else:
         words([load(a[2]), load(a[3]), load(a[4]), load(a[5])], a[6])
 

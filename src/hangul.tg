@@ -1,0 +1,231 @@
+"""All 11172 Hangul syllables as composites of jamo drawn for this repository.
+
+A consonant is a drawing in a unit square (y down) stretched into the box its place in the syllable
+gives it; the pen keeps its width. Syllable = U+AC00 + (lead * 21 + vowel) * 28 + tail."""
+
+from stroke import Outline
+from ttf import Font
+from ui_pen import paint_map
+
+ADVANCE: int = 920
+
+BASIC_KEYS: str = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ"
+BASIC: list[str] = [
+    "0,0 1,0 q:1,0.55,0.8,1",
+    "0,0 0,1 1,1",
+    "1,0 0,0 0,1 1,1",
+    "0,0 1,0 1,0.5 0,0.5 0,1 1,1",
+    "0,0 1,0 1,1 0,1 0,0",
+    "0,0 0,1 1,1 1,0;0,0.5 1,0.5",
+    "0.5,0 q:0.45,0.6,0,1;0.52,0.4 q:0.68,0.78,1,1",
+    "e:0.5,0.5,0.5,0.5",
+    "0.04,0 0.96,0;0.5,0 q:0.42,0.65,0,1;0.54,0.45 q:0.7,0.8,1,1",
+    "0.3,0 0.7,0;0.02,0.25 0.98,0.25;0.5,0.25 q:0.42,0.72,0,1;0.54,0.6 q:0.7,0.86,1,1",
+    "0,0 1,0 q:1,0.6,0.75,1;0,0.5 0.94,0.5",
+    "1,0 0,0 0,1 1,1;0,0.5 0.9,0.5",
+    "0,0 1,0;0,1 1,1;0.3,0 0.3,1;0.7,0 0.7,1",
+    "0.3,0 0.7,0;0,0.24 1,0.24;e:0.5,0.7,0.4,0.3",
+]
+
+LEADS: list[str] = ["ㄱ", "ㄱㄱ", "ㄴ", "ㄷ", "ㄷㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅂㅂ", "ㅅ", "ㅅㅅ", "ㅇ", "ㅈ", "ㅈㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+TAILS: list[str] = ["ㄱ", "ㄱㄱ", "ㄱㅅ", "ㄴ", "ㄴㅈ", "ㄴㅎ", "ㄷ", "ㄹ", "ㄹㄱ", "ㄹㅁ", "ㄹㅂ", "ㄹㅅ", "ㄹㅌ", "ㄹㅍ", "ㄹㅎ", "ㅁ", "ㅂ", "ㅂㅅ", "ㅅ", "ㅅㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+
+
+def shape_of(c: str) -> str:
+    i: int = 0
+    while i < len(BASIC_KEYS):
+        if BASIC_KEYS[i] == c:
+            return BASIC[i]
+        i += 1
+    return ""
+
+
+def consonant(o: Outline, jamo: str, weight: int, x: int, y: int, w: int, h: int) -> None:
+    """One letter, or two side by side, in the box with top left (x, y), in font units (y up)."""
+    if len(jamo) == 1:
+        paint_map(o, shape_of(jamo), weight, float(x), float(w), float(y), float(-h))
+        return
+    half: int = w * 43 // 100
+    pen: int = weight * 9 // 10
+    paint_map(o, shape_of(jamo[0]), pen, float(x), float(half), float(y), float(-h))
+    paint_map(o, shape_of(jamo[1]), pen, float(x + w - half), float(half), float(y), float(-h))
+
+
+def line(o: Outline, weight: int, x0: int, y0: int, x1: int, y1: int) -> None:
+    paint_map(o, str(x0) + "," + str(y0) + " " + str(x1) + "," + str(y1), weight, 0.0, 1.0, 0.0, 1.0)
+
+
+def upright(o: Outline, weight: int, v: int, top: int, bottom: int, shift: int, width: int) -> None:
+    """The vertical part of vowel v: stems with their side ticks."""
+    mid: int = (top + bottom) // 2
+    third: int = (top - bottom) * 17 // 100
+    left: list[int] = []          # heights of ticks
+    stems: list[int] = []
+    tick_from: int = 0
+    tick_to: int = 0
+    if v == 0 or v == 2 or v == 9:                       # a, ya
+        stems = [660]
+        tick_from = 660
+        tick_to = 830
+    elif v == 1 or v == 3 or v == 10:                    # ae, yae
+        stems = [630, 800]
+        tick_from = 630
+        tick_to = 800
+    elif v == 4 or v == 6 or v == 14:                    # eo, yeo
+        stems = [750]
+        tick_from = 750
+        tick_to = 590
+    elif v == 5 or v == 7 or v == 15:                    # e, ye
+        stems = [670, 830]
+        tick_from = 670
+        tick_to = 540
+    else:                                                # i, and the i of oe, wi, ui
+        stems = [740]
+    if v == 0 or v == 1 or v == 4 or v == 5 or v == 9 or v == 10 or v == 14 or v == 15:
+        left = [mid]
+    elif v == 2 or v == 3 or v == 6 or v == 7:
+        left = [mid + third, mid - third]
+    for s in stems:
+        line(o, weight, s * width // 1000 + shift, top, s * width // 1000 + shift, bottom)
+    for y in left:
+        line(o, weight, tick_from * width // 1000 + shift, y, tick_to * width // 1000 + shift, y)
+
+
+def flat(o: Outline, weight: int, v: int, x0: int, x1: int, top: int, bottom: int) -> None:
+    """The horizontal part of vowel v between heights top and bottom."""
+    mid: int = (x0 + x1) // 2
+    gap: int = (x1 - x0) * 17 // 100
+    if v == 8 or v == 12 or v == 9 or v == 10 or v == 11:      # o, yo, wa, wae, oe
+        line(o, weight, x0, bottom, x1, bottom)
+        if v == 12:
+            line(o, weight, mid - gap, bottom, mid - gap, top)
+            line(o, weight, mid + gap, bottom, mid + gap, top)
+        else:
+            line(o, weight, mid, bottom, mid, top)
+    elif v == 13 or v == 17 or v == 14 or v == 15 or v == 16:  # u, yu, weo, we, wi
+        line(o, weight, x0, top, x1, top)
+        if v == 17:
+            line(o, weight, mid - gap, top, mid - gap, bottom)
+            line(o, weight, mid + gap, top, mid + gap, bottom)
+        else:
+            line(o, weight, mid, top, mid, bottom)
+    else:                                                      # eu, ui
+        line(o, weight, x0, (top + bottom) // 2, x1, (top + bottom) // 2)
+
+
+def kind_of(v: int) -> int:
+    """0 the vowel stands right of the lead, 1 below it, 2 both."""
+    if v <= 7 or v == 20:
+        return 0
+    if v == 8 or v == 12 or v == 13 or v == 17 or v == 18:
+        return 1
+    return 2
+
+
+def lead_part(o: Outline, lead: int, kind: int, tail: bool, weight: int) -> None:
+    j: str = LEADS[lead]
+    if kind == 0:
+        if tail:
+            consonant(o, j, weight, 90, 790, 370, 310)
+        else:
+            consonant(o, j, weight, 90, 710, 370, 560)
+    elif kind == 1:
+        if tail:
+            consonant(o, j, weight, 230, 820, 460, 220)
+        else:
+            consonant(o, j, weight, 210, 770, 500, 370)
+    else:
+        if tail:
+            consonant(o, j, weight, 110, 810, 340, 210)
+        else:
+            consonant(o, j, weight, 90, 750, 370, 350)
+
+
+def vowel_part(o: Outline, v: int, tail: bool, weight: int) -> None:
+    kind: int = kind_of(v)
+    if kind == 0:
+        if tail:
+            upright(o, weight, v, 850, 370, 0, ADVANCE)
+        else:
+            upright(o, weight, v, 850, -60, 0, ADVANCE)
+    elif kind == 1:
+        if v == 18:
+            y: int = 300 if not tail else 480
+            flat(o, weight, v, 60, 860, y + 20, y - 20)
+        elif tail:
+            flat(o, weight, v, 60, 860, 500, 380) if v <= 12 else flat(o, weight, v, 60, 860, 470, 350)
+        elif v <= 12:
+            flat(o, weight, v, 60, 860, 280, 80)
+        else:
+            flat(o, weight, v, 60, 860, 240, 0)
+    else:
+        if tail:
+            flat(o, weight, v, 60, 560, 490 if v <= 11 else 460, 370 if v <= 11 else 340)
+            upright(o, weight, v, 850, 340, 40, ADVANCE)
+        else:
+            flat(o, weight, v, 60, 560, 250 if v <= 11 else 230, 90 if v <= 11 else 30)
+            upright(o, weight, v, 850, -60, 40, ADVANCE)
+
+
+def tail_part(o: Outline, tail: int, weight: int) -> None:
+    j: str = TAILS[tail]
+    if len(j) == 1:
+        consonant(o, j, weight, 230, 230, 500, 280)
+    else:
+        consonant(o, j, weight, 170, 230, 610, 280)
+
+
+def hangul(f: Font, weight: int) -> None:
+    base: int = len(f.cps)
+    leads: list[Outline] = []
+    for lead in range(19):
+        for kind in range(3):
+            for tail in [False, True]:
+                o: Outline = Outline()
+                lead_part(o, lead, kind, tail, weight)
+                leads.append(o)
+    vowels: list[Outline] = []
+    for v in range(21):
+        for tail in [False, True]:
+            o: Outline = Outline()
+            vowel_part(o, v, tail, weight)
+            vowels.append(o)
+    tails: list[Outline] = []
+    for t in range(27):
+        o: Outline = Outline()
+        tail_part(o, t, weight)
+        tails.append(o)
+    parts: list[Outline] = leads + vowels + tails
+    for i in range(len(parts)):                 # glyphs without a character of their own
+        f.add(1114112 + i, ADVANCE, parts[i])
+    for s in range(11172):
+        lead: int = s // 588
+        v: int = s % 588 // 28
+        t: int = s % 28
+        closed: int = 1 if t > 0 else 0
+        o: Outline = Outline()
+        a: int = lead * 6 + kind_of(v) * 2 + closed
+        b: int = len(leads) + v * 2 + closed
+        o.part(base + a, 0, 0, parts[a])
+        o.part(base + b, 0, 0, parts[b])
+        if t > 0:
+            c: int = len(leads) + len(vowels) + t - 1
+            o.part(base + c, 0, 0, parts[c])
+        f.add(44032 + s, ADVANCE, o)
+    single: str = "ㄱㄲㄳㄴㄵㄶㄷㄸㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅃㅄㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"       # compatibility jamo, U+3131..
+    pairs: list[str] = ["ㄱ", "ㄱㄱ", "ㄱㅅ", "ㄴ", "ㄴㅈ", "ㄴㅎ", "ㄷ", "ㄷㄷ", "ㄹ", "ㄹㄱ", "ㄹㅁ", "ㄹㅂ", "ㄹㅅ", "ㄹㅌ", "ㄹㅍ", "ㄹㅎ", "ㅁ", "ㅂ", "ㅂㅂ", "ㅂㅅ", "ㅅ", "ㅅㅅ", "ㅇ", "ㅈ", "ㅈㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+    for i in range(len(single)):
+        o: Outline = Outline()
+        consonant(o, pairs[i], weight, 140, 680, 640, 560)
+        f.add(ord(single[i]), ADVANCE, o)
+    for v in range(21):
+        o: Outline = Outline()
+        kind: int = kind_of(v)
+        if kind == 0:
+            upright(o, weight, v, 850, -60, -240, ADVANCE)
+        elif kind == 1:
+            vowel_part(o, v, False, weight)
+        else:
+            flat(o, weight, v, 60, 560, 320, 160)
+            upright(o, weight, v, 850, -60, 40, ADVANCE)
+        f.add(12623 + v, ADVANCE, o)             # U+314F..

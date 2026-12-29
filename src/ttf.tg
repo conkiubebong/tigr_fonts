@@ -16,6 +16,8 @@ class Font:
     cps: list[int]          # code point of glyph i (0 for .notdef)
     advances: list[int]
     glyphs: list[Outline]
+    notice: str             # copyright and licence text for the name table, when from another font
+    licence: str
 
     def __init__(self, family: str, weight_class: int, italic: bool) -> None:
         self.family = family
@@ -26,6 +28,8 @@ class Font:
         self.cps = []
         self.advances = []
         self.glyphs = []
+        self.notice = ""
+        self.licence = ""
 
     def add(self, cp: int, advance: int, outline: Outline) -> None:
         self.cps.append(cp)
@@ -71,10 +75,34 @@ def checksum(b: list[int]) -> int:
     return total
 
 
+def composite(out: list[int], g: Outline, box: list[int]) -> None:
+    box[0] = min(box[0], g.box[0])
+    box[1] = min(box[1], g.box[1])
+    box[2] = max(box[2], g.box[2])
+    box[3] = max(box[3], g.box[3])
+    u16_(out, 65535)
+    for v in g.box:
+        u16_(out, v)
+    n: int = len(g.ref) // 3
+    for i in range(n):
+        flags: int = 3                    # word offsets
+        if i + 1 < n:
+            flags |= 32                   # more follow
+        u16_(out, flags)
+        u16_(out, g.ref[i * 3])
+        u16_(out, g.ref[i * 3 + 1])
+        u16_(out, g.ref[i * 3 + 2])
+    while len(out) % 4 != 0:
+        out.append(0)
+
+
 def _glyf(f: Font, loca: list[int], box: list[int]) -> list[int]:
     out: list[int] = []
     for g in f.glyphs:
         u32_(loca, len(out))
+        if len(g.ref) > 0:
+            composite(out, g, box)
+            continue
         if len(g.ends) == 0:
             continue
         x0: int = g.xs[0]
@@ -99,21 +127,39 @@ def _glyf(f: Font, loca: list[int], box: list[int]) -> list[int]:
         for e in g.ends:
             u16_(out, e)
         u16_(out, 0)                      # no instructions
-        i: int = 0
-        while i < len(g.xs):
+        flags: list[int] = []
+        xb: list[int] = []
+        yb: list[int] = []
+        px: int = 0
+        py: int = 0
+        for i in range(len(g.xs)):
+            flag: int = 1
+            if len(g.on) > 0:
+                flag = g.on[i]
             if i == 0:
-                u8_(out, 65)              # on curve, contours overlap
+                flag |= 64                # contours overlap
+            dx: int = g.xs[i] - px
+            dy: int = g.ys[i] - py
+            px = g.xs[i]
+            py = g.ys[i]
+            if dx == 0:
+                flag |= 16                # same as before
+            elif dx > -256 and dx < 256:
+                flag |= 2 | (16 if dx > 0 else 0)
+                xb.append(abs(dx))
             else:
-                u8_(out, 1)
-            i += 1
-        prev: int = 0
-        for x in g.xs:
-            u16_(out, x - prev)
-            prev = x
-        prev = 0
-        for y in g.ys:
-            u16_(out, y - prev)
-            prev = y
+                u16_(xb, dx)
+            if dy == 0:
+                flag |= 32
+            elif dy > -256 and dy < 256:
+                flag |= 4 | (32 if dy > 0 else 0)
+                yb.append(abs(dy))
+            else:
+                u16_(yb, dy)
+            flags.append(flag)
+        out.extend(flags)
+        out.extend(xb)
+        out.extend(yb)
         while len(out) % 4 != 0:
             out.append(0)
     u32_(loca, len(out))
@@ -121,14 +167,31 @@ def _glyf(f: Font, loca: list[int], box: list[int]) -> list[int]:
 
 
 def _cmap(f: Font) -> list[int]:
-    """Format 4, one segment per character (sorted by code point)."""
+    """Format 4: one segment per run of characters whose glyphs are also consecutive."""
     order: list[int] = []                 # cp * 65536 + glyph id
     i: int = 1
     while i < len(f.cps):
-        order.append(f.cps[i] * 65536 + i)
+        if f.cps[i] < 65535:
+            order.append(f.cps[i] * 65536 + i)
         i += 1
     order.sort()
-    seg: int = len(order) + 1
+    first: list[int] = []
+    last: list[int] = []
+    delta: list[int] = []
+    for v in order:
+        cp: int = v >> 16
+        d: int = ((v & 65535) - cp) & 65535
+        n: int = len(first)
+        if n > 0 and last[n - 1] + 1 == cp and delta[n - 1] == d:
+            last[n - 1] = cp
+        else:
+            first.append(cp)
+            last.append(cp)
+            delta.append(d)
+    first.append(65535)
+    last.append(65535)
+    delta.append(1)
+    seg: int = len(first)
     sub: list[int] = []
     u16_(sub, 4)
     u16_(sub, 16 + 8 * seg)
@@ -142,16 +205,13 @@ def _cmap(f: Font) -> list[int]:
     u16_(sub, p * 2)
     u16_(sub, log)
     u16_(sub, seg * 2 - p * 2)
-    for v in order:
-        u16_(sub, v >> 16)
-    u16_(sub, 65535)
+    for v in last:
+        u16_(sub, v)
     u16_(sub, 0)
-    for v in order:
-        u16_(sub, v >> 16)
-    u16_(sub, 65535)
-    for v in order:
-        u16_(sub, (v & 65535) - (v >> 16))
-    u16_(sub, 1)
+    for v in first:
+        u16_(sub, v)
+    for v in delta:
+        u16_(sub, v)
     zeros(sub, seg * 2)
     out: list[int] = []
     u16_(out, 0)
@@ -162,13 +222,16 @@ def _cmap(f: Font) -> list[int]:
     out.extend(sub)
     return out
 
-
 def _name(f: Font) -> list[int]:
     sub: str = "Regular"
     if f.italic:
         sub = "Italic"
     ids: list[int] = [1, 2, 3, 4, 6]
     texts: list[str] = [f.family, sub, f.family + " " + sub, f.family + " " + sub, f.family.replace(" ", "") + "-" + sub]
+    if f.notice != "":
+        ids = [0, 1, 2, 3, 4, 6, 13]
+        texts.insert(0, f.notice)
+        texts.append(f.licence)
     strings: list[int] = []
     out: list[int] = []
     u16_(out, 0)
@@ -256,10 +319,12 @@ def build(f: Font) -> list[int]:
     u16_(maxp, n)
     u16_(maxp, max_points)
     u16_(maxp, max_contours)
-    u16_(maxp, 0)
-    u16_(maxp, 0)
+    u16_(maxp, 4000)              # composite points
+    u16_(maxp, 200)               # composite contours
     u16_(maxp, 2)
-    zeros(maxp, 16)
+    zeros(maxp, 12)
+    u16_(maxp, 3)                 # parts of a composite
+    u16_(maxp, 1)                 # depth
 
     os2: list[int] = []
     u16_(os2, 4)

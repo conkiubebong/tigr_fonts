@@ -1,0 +1,448 @@
+"""Cuts the characters of a list out of an OpenType (CFF) font into a small TrueType file.
+
+    subset_cjk.exe <source.otf> <chars.txt> <out.ttf> "<family>"
+
+Used for the Han characters, from Noto Sans CJK (SIL OFL 1.1). The output gets a family name of its
+own and carries the source's copyright and licence notice."""
+
+import sys
+import tigrfs_windows as fs
+from stroke import Outline
+from ttf import Font, build
+
+
+def be16(d: list[int], o: int) -> int:
+    return d[o] * 256 + d[o + 1]
+
+
+def be32(d: list[int], o: int) -> int:
+    return be16(d, o) * 65536 + be16(d, o + 2)
+
+
+def offset_of(d: list[int], o: int, size: int) -> int:
+    v: int = 0
+    for i in range(size):
+        v = v * 256 + d[o + i]
+    return v
+
+
+class Index:
+    """A CFF INDEX: item i is d[at[i]:at[i + 1]]."""
+    at: list[int]
+    end: int
+
+    def __init__(self) -> None:
+        self.at = []
+        self.end = 0
+
+
+def read_index(d: list[int], o: int) -> Index:
+    out: Index = Index()
+    count: int = be16(d, o)
+    if count == 0:
+        out.end = o + 2
+        return out
+    size: int = d[o + 2]
+    base: int = o + 3 + (count + 1) * size - 1
+    for i in range(count + 1):
+        out.at.append(base + offset_of(d, o + 3 + i * size, size))
+    out.end = out.at[count]
+    return out
+
+
+def read_dict(d: list[int], start: int, stop: int) -> dict[int, list[int]]:
+    """Operator (two-byte ones as 1200 + second) to operands; reals are skipped as 0."""
+    out: dict[int, list[int]] = {}
+    args: list[int] = []
+    i: int = start
+    while i < stop:
+        b: int = d[i]
+        if b <= 21:
+            op: int = b
+            if b == 12:
+                i += 1
+                op = 1200 + d[i]
+            out[op] = args
+            args = []
+            i += 1
+        elif b == 28:
+            v: int = be16(d, i + 1)
+            args.append(v - 65536 if v > 32767 else v)
+            i += 3
+        elif b == 29:
+            args.append(be32(d, i + 1))
+            i += 5
+        elif b == 30:
+            i += 1
+            while (d[i] & 15) != 15 and (d[i] >> 4) != 15:
+                i += 1
+            i += 1
+            args.append(0)
+        elif b < 247:
+            args.append(b - 139)
+            i += 1
+        elif b < 251:
+            args.append((b - 247) * 256 + d[i + 1] + 108)
+            i += 2
+        else:
+            args.append(-(b - 251) * 256 - d[i + 1] - 108)
+            i += 2
+    return out
+
+
+def bias(n: int) -> int:
+    if n < 1240:
+        return 107
+    if n < 33900:
+        return 1131
+    return 32768
+
+
+class Pen:
+    """Runs Type 2 charstrings and collects quadratic contours."""
+    d: list[int]
+    global_subrs: Index
+    local_subrs: Index
+    stack: list[float]
+    stems: int
+    x: float
+    y: float
+    xs: list[int]
+    ys: list[int]
+    on: list[int]
+    out: Outline
+    done: bool
+    width_read: bool
+
+    def __init__(self, d: list[int], global_subrs: Index, local_subrs: Index) -> None:
+        self.d = d
+        self.global_subrs = global_subrs
+        self.local_subrs = local_subrs
+        self.stack = []
+        self.stems = 0
+        self.x = 0.0
+        self.y = 0.0
+        self.xs = []
+        self.ys = []
+        self.on = []
+        self.out = Outline()
+        self.done = False
+        self.width_read = False
+
+    def point(self, x: float, y: float, on: int) -> None:
+        self.xs.append(int(x + 10000.5) - 10000)
+        self.ys.append(int(y + 10000.5) - 10000)
+        self.on.append(on)
+
+    def close(self) -> None:
+        n: int = len(self.xs)
+        if n > 2:
+            for i in range(n):
+                k: int = (n - i) % n              # reversed: TrueType outer contours run clockwise
+                self.out.xs.append(self.xs[k])
+                self.out.ys.append(self.ys[k])
+                self.out.on.append(self.on[k])
+            self.out.ends.append(len(self.out.xs) - 1)
+        self.xs = []
+        self.ys = []
+        self.on = []
+
+    def move(self, dx: float, dy: float) -> None:
+        self.close()
+        self.x += dx
+        self.y += dy
+        self.point(self.x, self.y, 1)
+
+    def line(self, dx: float, dy: float) -> None:
+        self.x += dx
+        self.y += dy
+        self.point(self.x, self.y, 1)
+
+    def curve(self, ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> None:
+        """A cubic as two quadratics."""
+        x0: float = self.x
+        y0: float = self.y
+        x1: float = x0 + ax
+        y1: float = y0 + ay
+        x2: float = x1 + bx
+        y2: float = y1 + by
+        x3: float = x2 + cx
+        y3: float = y2 + cy
+        mx: float = (x0 + 3.0 * x1 + 3.0 * x2 + x3) / 8.0
+        my: float = (y0 + 3.0 * y1 + 3.0 * y2 + y3) / 8.0
+        # control points of the two halves of the cubic
+        p1x: float = (x0 + x1) / 2.0
+        p1y: float = (y0 + y1) / 2.0
+        p2x: float = (x0 + 2.0 * x1 + x2) / 4.0
+        p2y: float = (y0 + 2.0 * y1 + y2) / 4.0
+        q1x: float = (x1 + 2.0 * x2 + x3) / 4.0
+        q1y: float = (y1 + 2.0 * y2 + y3) / 4.0
+        q2x: float = (x2 + x3) / 2.0
+        q2y: float = (y2 + y3) / 2.0
+        self.point((3.0 * (p1x + p2x) - x0 - mx) / 4.0, (3.0 * (p1y + p2y) - y0 - my) / 4.0, 0)
+        self.point(mx, my, 1)
+        self.point((3.0 * (q1x + q2x) - mx - x3) / 4.0, (3.0 * (q1y + q2y) - my - y3) / 4.0, 0)
+        self.point(x3, y3, 1)
+        self.x = x3
+        self.y = y3
+
+    def drop_width(self, expected: int) -> None:
+        """The first stack-clearing operator may carry the advance width in front."""
+        if not self.width_read and len(self.stack) > expected:
+            self.stack.pop(0)
+        self.width_read = True
+
+    def run(self, start: int, stop: int) -> None:
+        d: list[int] = self.d
+        i: int = start
+        while i < stop and not self.done:
+            b: int = d[i]
+            i += 1
+            if b >= 32 or b == 28:
+                if b == 28:
+                    n: int = be16(d, i)
+                    self.stack.append(float(n - 65536 if n > 32767 else n))
+                    i += 2
+                elif b < 247:
+                    self.stack.append(float(b - 139))
+                elif b < 251:
+                    self.stack.append(float((b - 247) * 256 + d[i] + 108))
+                    i += 1
+                elif b < 255:
+                    self.stack.append(float(-(b - 251) * 256 - d[i] - 108))
+                    i += 1
+                else:
+                    w: int = be32(d, i)
+                    if w > 2147483647:
+                        w -= 4294967296
+                    self.stack.append(float(w) / 65536.0)
+                    i += 4
+                continue
+            s: list[float] = self.stack
+            if b == 10 or b == 29:
+                subrs: Index = self.local_subrs if b == 10 else self.global_subrs
+                k: int = int(s.pop()) + bias(len(subrs.at) - 1)
+                self.run(subrs.at[k], subrs.at[k + 1])
+                continue
+            if b == 11:
+                return
+            if b == 1 or b == 3 or b == 18 or b == 23:
+                if len(s) % 2 == 1:
+                    self.drop_width(len(s) - 1)
+                self.width_read = True
+                self.stems += len(self.stack) // 2
+            elif b == 19 or b == 20:
+                if len(s) % 2 == 1:
+                    self.drop_width(len(s) - 1)
+                self.width_read = True
+                self.stems += len(self.stack) // 2
+                i += (self.stems + 7) // 8
+            elif b == 21:
+                self.drop_width(2)
+                self.move(self.stack[0], self.stack[1])
+            elif b == 22:
+                self.drop_width(1)
+                self.move(self.stack[0], 0.0)
+            elif b == 4:
+                self.drop_width(1)
+                self.move(0.0, self.stack[0])
+            elif b == 14:
+                self.drop_width(0)
+                self.close()
+                self.done = True
+            elif b == 5:
+                for k in range(0, len(s) - 1, 2):
+                    self.line(s[k], s[k + 1])
+            elif b == 6 or b == 7:
+                across: bool = b == 6
+                for v in s:
+                    if across:
+                        self.line(v, 0.0)
+                    else:
+                        self.line(0.0, v)
+                    across = not across
+            elif b == 8:
+                for k in range(0, len(s) - 5, 6):
+                    self.curve(s[k], s[k + 1], s[k + 2], s[k + 3], s[k + 4], s[k + 5])
+            elif b == 24:
+                k = 0
+                while k + 8 <= len(s):
+                    self.curve(s[k], s[k + 1], s[k + 2], s[k + 3], s[k + 4], s[k + 5])
+                    k += 6
+                self.line(s[k], s[k + 1])
+            elif b == 25:
+                k = 0
+                while k + 8 <= len(s):
+                    self.line(s[k], s[k + 1])
+                    k += 2
+                self.curve(s[k], s[k + 1], s[k + 2], s[k + 3], s[k + 4], s[k + 5])
+            elif b == 26 or b == 27:
+                k = len(s) % 4
+                extra: float = s[0] if k == 1 else 0.0
+                while k + 4 <= len(s):
+                    if b == 26:
+                        self.curve(extra, s[k], s[k + 1], s[k + 2], 0.0, s[k + 3])
+                    else:
+                        self.curve(s[k], extra, s[k + 1], s[k + 2], s[k + 3], 0.0)
+                    extra = 0.0
+                    k += 4
+            elif b == 30 or b == 31:
+                flat: bool = b == 31
+                k = 0
+                while k + 4 <= len(s):
+                    last: float = s[k + 4] if len(s) - k == 5 else 0.0
+                    if flat:
+                        self.curve(s[k], 0.0, s[k + 1], s[k + 2], last, s[k + 3])
+                    else:
+                        self.curve(0.0, s[k], s[k + 1], s[k + 2], s[k + 3], last)
+                    flat = not flat
+                    k += 4
+            elif b == 12:
+                op: int = d[i]
+                i += 1
+                if op == 35:
+                    self.curve(s[0], s[1], s[2], s[3], s[4], s[5])
+                    self.curve(s[6], s[7], s[8], s[9], s[10], s[11])
+                elif op == 34:
+                    self.curve(s[0], 0.0, s[1], s[2], s[3], 0.0)
+                    self.curve(s[4], 0.0, s[5], -s[2], s[6], 0.0)
+                elif op == 36:
+                    self.curve(s[0], s[1], s[2], s[3], s[4], 0.0)
+                    self.curve(s[5], 0.0, s[6], s[7], s[8], -(s[1] + s[3] + s[7]))
+                elif op == 37:
+                    dx: float = s[0] + s[2] + s[4] + s[6] + s[8]
+                    dy: float = s[1] + s[3] + s[5] + s[7] + s[9]
+                    self.curve(s[0], s[1], s[2], s[3], s[4], s[5])
+                    if abs(dx) > abs(dy):
+                        self.curve(s[6], s[7], s[8], s[9], s[10], -dy)
+                    else:
+                        self.curve(s[6], s[7], s[8], s[9], -dx, s[10])
+                else:
+                    print("unsupported operator 12 " + str(op))
+            else:
+                print("unsupported operator " + str(b))
+            self.stack = []
+
+
+def glyph_of(d: list[int], cmap: int, wanted: dict[int, int]) -> None:
+    """Fill the glyph ids of the code points of `wanted` from the format 4 or 12 subtable."""
+    n: int = be16(d, cmap + 2)
+    best: int = 0
+    form: int = 0
+    for i in range(n):
+        sub: int = cmap + be32(d, cmap + 8 + i * 8)
+        f: int = be16(d, sub)
+        if (f == 12 or f == 4) and f > form:
+            best = sub
+            form = f
+    if form == 12:
+        groups: int = be32(d, best + 12)
+        for i in range(groups):
+            g: int = best + 16 + i * 12
+            first: int = be32(d, g)
+            last: int = be32(d, g + 4)
+            gid: int = be32(d, g + 8)
+            for cp in range(first, last + 1):
+                if cp in wanted:
+                    wanted[cp] = gid + cp - first
+        return
+    seg: int = be16(d, best + 6) // 2
+    for i in range(seg):
+        last: int = be16(d, best + 14 + i * 2)
+        first: int = be16(d, best + 16 + seg * 2 + i * 2)
+        delta: int = be16(d, best + 16 + seg * 4 + i * 2)
+        at: int = best + 16 + seg * 6 + i * 2
+        range_offset: int = be16(d, at)
+        for cp in range(first, last + 1):
+            if cp in wanted and cp != 65535:
+                if range_offset == 0:
+                    wanted[cp] = (cp + delta) & 65535
+                else:
+                    g: int = be16(d, at + range_offset + (cp - first) * 2)
+                    wanted[cp] = (g + delta) & 65535 if g != 0 else 0
+
+
+def fd_of(d: list[int], at: int, gid: int) -> int:
+    if d[at] == 0:
+        return d[at + 1 + gid]
+    n: int = be16(d, at + 1)
+    lo: int = 0
+    hi: int = n - 1
+    while lo < hi:
+        mid: int = (lo + hi + 1) // 2
+        if be16(d, at + 3 + mid * 3) <= gid:
+            lo = mid
+        else:
+            hi = mid - 1
+    return d[at + 3 + lo * 3 + 2]
+
+
+def local_subrs_of(d: list[int], cff: int, dic: dict[int, list[int]]) -> Index:
+    if not (18 in dic):
+        return Index()
+    size: int = dic[18][0]
+    start: int = cff + dic[18][1]
+    private: dict[int, list[int]] = read_dict(d, start, start + size)
+    if not (19 in private):
+        return Index()
+    return read_index(d, start + private[19][0])
+
+
+def main() -> None:
+    d: list[int] = fs.read_file(sys.argv[1])
+    tables: dict[str, int] = {}
+    for i in range(be16(d, 4)):
+        rec: int = 12 + i * 16
+        tag: str = chr(d[rec]) + chr(d[rec + 1]) + chr(d[rec + 2]) + chr(d[rec + 3])
+        tables[tag] = be32(d, rec + 8)
+    wanted: dict[int, int] = {}
+    for c in fs.read_text(sys.argv[2]):
+        if ord(c) > 32:
+            wanted[ord(c)] = 0
+    glyph_of(d, tables["cmap"], wanted)
+
+    cff: int = tables["CFF "]
+    names: Index = read_index(d, cff + d[cff + 2])
+    tops: Index = read_index(d, names.end)
+    strings: Index = read_index(d, tops.end)
+    global_subrs: Index = read_index(d, strings.end)
+    top: dict[int, list[int]] = read_dict(d, tops.at[0], tops.at[1])
+    glyphs: Index = read_index(d, cff + top[17][0])
+    locals: list[Index] = []
+    select: int = 0
+    if 1236 in top:                                    # CID keyed: private data per font dict
+        fds: Index = read_index(d, cff + top[1236][0])
+        select = cff + top[1237][0]
+        for i in range(len(fds.at) - 1):
+            locals.append(local_subrs_of(d, cff, read_dict(d, fds.at[i], fds.at[i + 1])))
+    else:
+        locals.append(local_subrs_of(d, cff, top))
+
+    f: Font = Font(sys.argv[4], 400, False)
+    f.ascent = 1079
+    f.descent = 251
+    f.notice = "Characters taken from Noto Sans CJK, (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Modified: subset, converted to TrueType curves, renamed."
+    f.licence = "This Font Software is licensed under the SIL Open Font License, Version 1.1. https://openfontlicense.org"
+    f.add(0, 1000, Outline())
+    hmetrics: int = be16(d, tables["hhea"] + 34)
+    missing: str = ""
+    order: list[int] = [cp for cp in wanted]
+    order.sort()
+    for cp in order:
+        gid: int = wanted[cp]
+        if gid == 0:
+            missing += chr(cp)
+            continue
+        fd: int = 0
+        if select != 0:
+            fd = fd_of(d, select, gid)
+        pen: Pen = Pen(d, global_subrs, locals[fd])
+        pen.run(glyphs.at[gid], glyphs.at[gid + 1])
+        pen.close()
+        advance: int = be16(d, tables["hmtx"] + min(gid, hmetrics - 1) * 4)
+        f.add(cp, advance, pen.out)
+    fs.write_file(sys.argv[3], build(f))
+    print(str(len(f.cps) - 1) + " characters, " + str(len(missing)) + " not in the source: " + missing)
+
+
+main()

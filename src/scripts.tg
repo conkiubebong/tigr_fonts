@@ -1,0 +1,110 @@
+"""Thai, kana, Hangul and the CJK punctuation of the interface faces."""
+
+from stroke import Outline
+from ttf import Font
+from ui_pen import paint_map, number
+from thai_art import THAI_ART
+from kana_art import HIRAGANA, KATAKANA, DAKUTEN, HANDAKUTEN, SMALL
+
+DOT_ART: str = "80,6 85,15;90,3 95,12"
+RING_ART: str = "c:87,10,6.5"
+
+PUNCT: list[str] = [
+    "々=46,10 q:34,34,16,48;38,28 70,28 q:58,60,30,86;44,50 72,84",
+    "、=14,66 26,80",
+    "。=c:22,72,9",
+    "・=d:50,46",
+    "「=78,10 54,10 54,62",
+    "」=46,30 46,82 22,82",
+    "『=88,8 50,8 50,64 66,64 66,24 88,24 88,8",
+    "』=12,84 50,84 50,28 34,28 34,68 12,68 12,84",
+    "（=80,6 q:62,46,80,86",
+    "）=20,6 q:38,46,20,86",
+    "【=80,8 62,8 q:72,46,62,84 80,84 62,84 62,8",
+    "】=20,8 38,8 38,84 20,84 q:28,46,20,8",
+    "《=80,10 62,46 80,82;62,10 44,46 62,82",
+    "》=20,10 38,46 20,82;38,10 56,46 38,82",
+    "〈=74,10 56,46 74,82",
+    "〉=26,10 44,46 26,82",
+    "〜=12,48 q:28,30,50,46 q:72,62,88,44",
+    "ー=12,46 88,46",
+]
+
+
+def put(f: Font, cp: int, advance: int, o: Outline) -> None:
+    if not (cp in f.cps):
+        f.add(cp, advance, o)
+
+
+def thai(f: Font, weight: int) -> None:
+    for entry in THAI_ART:
+        bar: int = entry.find("|")
+        width: int = int(number(entry[2:bar]))
+        o: Outline = Outline()
+        lead: float = 40.0
+        adv: int = width * 10 + 70
+        if width == 0:
+            lead = 0.0
+            adv = 0
+        art: str = entry[bar + 1:len(entry)].replace(",6;", ",6.8;")      # heads that stay open when small
+        paint_map(o, art, weight * 9 // 10, lead, 10.0, 752.0, -9.4)
+        put(f, ord(entry[0]), adv, o)
+
+
+def pair_of(table: str, c: str) -> str:
+    """The second member of the pair of `table` that c heads."""
+    i: int = 0
+    while i + 1 < len(table):
+        if table[i] == c:
+            return table[i + 1]
+        i += 2
+    return ""
+
+
+def kana(f: Font, weight: int) -> None:
+    chars: list[str] = []
+    arts: list[str] = []
+    for entry in HIRAGANA + KATAKANA:
+        chars.append(entry[0])
+        arts.append(entry[2:len(entry)])
+    for i in range(len(chars)):
+        o: Outline = Outline()
+        paint_map(o, arts[i], weight, 0.0, 10.0, 830.0, -10.0)
+        put(f, ord(chars[i]), 1000, o)
+    for code in range(12353, 12543):            # U+3041..U+30FE
+        c: str = chr(code)
+        base: str = pair_of(DAKUTEN, c)
+        mark: str = DOT_ART
+        if base == "":
+            base = pair_of(HANDAKUTEN, c)
+            mark = RING_ART
+        small: bool = False
+        if base == "":
+            base = pair_of(SMALL, c)
+            mark = ""
+            small = True
+        if base == "" or not (base in chars):
+            continue
+        art: str = arts[chars.index(base)]
+        o: Outline = Outline()
+        if small:
+            paint_map(o, art, weight, 130.0, 7.4, 586.0, -7.4)
+        else:
+            paint_map(o, art, weight, 0.0, 9.0, 760.0, -9.0)   # a little smaller, to leave the corner free
+            paint_map(o, mark, weight * 9 // 10, 0.0, 10.0, 830.0, -10.0)
+        put(f, code, 1000, o)
+
+
+def punctuation(f: Font, weight: int) -> None:
+    for entry in PUNCT:
+        o: Outline = Outline()
+        paint_map(o, entry[2:len(entry)], weight, 0.0, 10.0, 840.0, -10.0)
+        put(f, ord(entry[0]), 1000, o)
+    put(f, 12288, 1000, Outline())                            # ideographic space
+    for code in range(65281, 65375):                          # fullwidth forms: ASCII, centred
+        plain: int = code - 65248
+        if plain in f.cps and not (code in f.cps):
+            gid: int = f.cps.index(plain)
+            o: Outline = Outline()
+            o.part(gid, (1000 - f.advances[gid]) // 2, 0, f.glyphs[gid])
+            f.add(code, 1000, o)

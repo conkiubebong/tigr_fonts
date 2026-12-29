@@ -11,3 +11,16 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & .\work\tigr_fonts.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & "$PSScriptRoot\tools\preview.ps1"
+
+# Han characters: cut from Noto Sans CJK (SIL OFL 1.1), downloaded once from the notofonts repository.
+New-Item -ItemType Directory -Force work\noto, fonts\cjk | Out-Null
+& $daomai build tools\subset_cjk.tg @paths --target=windows -o work\subset_cjk.exe
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+foreach ($l in 'SC', 'JP') {
+    $otf = "work\noto\NotoSans$l-Regular.otf"
+    if (-not (Test-Path $otf)) {
+        Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/$l/NotoSans$l-Regular.otf" -OutFile $otf
+    }
+    & .\work\subset_cjk.exe $otf "data\cjk-$($l.ToLower()).txt" "fonts\cjk\TigrCJK-$l.ttf" "Tigr CJK $l"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
