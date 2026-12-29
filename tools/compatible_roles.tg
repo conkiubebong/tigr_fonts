@@ -10,6 +10,7 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
+from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
@@ -550,6 +551,22 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                     assert row[2] >= 0 and row[4] <= font.advances[gid]
                     assert row[3] >= -font.descent and row[5] <= font.ascent
                     font.glyphs[gid] = fitted_glyph(noto, cp, [cp, font.advances[gid]] + row[2:])
+            for row in CONSOLE_CORE_FITS:
+                if row[0] != px:
+                    continue
+                gid: int = dui_ttf_glyph_index(source, row[1])
+                assert gid > 0 and font.cps[gid] == row[1]
+                shaped: Outline = fit_role_ink(font.glyphs[gid], row[6:])
+                assert len(shaped.xs) > 0
+                font.glyphs[gid] = fit_role_alignment(shaped, [role] + row[:6])
+            if with_noto:
+                for row in CONSOLE_NOTO_BODY_FITS:
+                    if row[0] != px:
+                        continue
+                    gid: int = dui_ttf_glyph_index(source, row[1])
+                    assert gid > 0 and font.cps[gid] == row[1]
+                    donor_body: Outline = fitted_glyph(noto, row[2], [row[2], font.advances[gid]] + row[4:])
+                    font.glyphs[gid] = with_native_console_body(font.glyphs[gid], donor_body, row[3])
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
