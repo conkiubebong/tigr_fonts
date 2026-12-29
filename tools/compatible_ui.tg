@@ -15,9 +15,9 @@ from optical_strokes import fit_optical_position, fit_stroke_interior, fit_strok
 from optical_stroke_metrics import OPTICAL_POSITIONS, STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
-from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
-from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS
+from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -209,6 +209,19 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             assert gid > 0 and gid in glyph_ids
             slot: int = glyph_ids[gid]
             font.glyphs[slot] = fit_horn_body(font.glyphs[slot], parts.body_count, len(parts.shape.xs), row[3], row[4])
+    horn_fits: dict[int, list[int]] = ui_horn_body_fits(role, px)
+    for horn_group in range(len(HORN_FORMS)):
+        forms: str = HORN_FORMS[horn_group]
+        base_cp: int = ord(HORN_BASES[horn_group])
+        donor_id: int = dui_ttf_glyph_index(base, base_cp)
+        donor: Outline = font.glyphs[glyph_ids[donor_id]]
+        parts: VietnameseParts = VietnameseParts(fitted, ord(forms[0]), base_cp)
+        for ch in forms:
+            cp: int = ord(ch)
+            if cp in horn_fits:
+                slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
+                blend: list[int] = horn_fits[cp]
+                font.glyphs[slot] = fit_horned_body(font.glyphs[slot], donor, parts.body_count, len(parts.shape.xs), blend[0], blend[1])
     for pair in kerning:
         amount: int = kerning[pair]
         if amount != 0:

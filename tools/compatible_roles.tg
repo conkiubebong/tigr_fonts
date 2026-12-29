@@ -14,7 +14,7 @@ from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_ali
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
 from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body
-from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_console_horn_cell
+from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_horned_body
 
 ROLE_UPEM: int = 2048
 MONO_CELL: int = 1126
@@ -224,7 +224,7 @@ def fit_console_horns(font: Font, source: TtfFont, original: TtfFont, px: int) -
         cut: int = console_body_prefix(raw, raw_body)
         horn: int = len(raw_horn.xs) if cp == plain else console_body_prefix(raw, raw_horn)
         assert 0 < cut and cut < horn, "unrecognized horned console body: " + chr(cp)
-        font.glyphs[glyph] = fit_console_horn_cell(font.glyphs[glyph], font.glyphs[body], cut, horn, row[3], row[4])
+        font.glyphs[glyph] = fit_horned_body(font.glyphs[glyph], font.glyphs[body], cut, horn, row[3], row[4])
 
 
 def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font: TtfFont, path: str, by_size: list[list[list[int]]]) -> None:

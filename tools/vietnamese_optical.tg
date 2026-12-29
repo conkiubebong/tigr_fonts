@@ -197,7 +197,7 @@ def with_native_console_body(shape: Outline, body: Outline, count: int) -> Outli
 def blend_bound(old: int, new: int, blend: int) -> int:
     return old + ((new - old) * blend + 500) // 1000
 
-def fit_console_horn_cell(original: Outline, donor: Outline, body_count: int, horn_count: int, blend_x: int, blend_y: int) -> Outline:
+def fit_horned_body(original: Outline, donor: Outline, body_count: int, horn_count: int, blend_x: int, blend_y: int) -> Outline:
     """Fit the base, translating the horn at its shoulder and tone at its baseline anchor."""
     assert 0 < body_count and body_count < horn_count and horn_count <= len(original.xs)
     assert (body_count - 1) in original.ends and (horn_count - 1) in original.ends
