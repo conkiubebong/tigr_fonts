@@ -9,7 +9,7 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
@@ -138,6 +138,98 @@ def console_comma_shape(target: Outline, dot: bool, shoulder: int, curve: int, s
     if dot:
         percent_ellipse(out, 550, 890, 245, 110, False)
     return ink_in_box(out, target)
+
+
+def role_polygon(shape: Outline, xs: list[int], ys: list[int]) -> None:
+    assert len(xs) == len(ys)
+    shape.xs.extend(xs)
+    shape.ys.extend(ys)
+    for x in xs:
+        shape.on.append(1)
+    shape.ends.append(len(shape.xs) - 1)
+
+
+def role_seven(bar: int, terminal: int, foot: int, diagonal: int, slope: int) -> Outline:
+    out: Outline = Outline()
+    # Join the bar, short left terminal and diagonal into one contour.
+    role_polygon(out,
+        [0, 1000, 1000, foot + diagonal, foot, slope, 155, 155, 0],
+        [1000, 1000, 1000 - bar, 0, 0, 1000 - bar, 1000 - bar, 1000 - terminal, 1000 - terminal])
+    return out
+
+
+def role_console_w(side: int, weight: int, peak: int, inner: int, valley: int) -> Outline:
+    out: Outline = Outline()
+    left: int = side + weight // 2
+    role_polygon(out,
+        [0, weight, left, 500 - inner, 500 + inner, 1000 - left, 1000 - weight,
+         1000, 1000 - side, 1000 - side - weight, 500, side + weight, side],
+        [1000, 1000, valley, peak, peak, valley, 1000,
+         1000, 0, 0, peak - 220, 0, 0])
+    return out
+
+
+def role_console_question(width: int, weight: int, stem: int, dot: int, start: int) -> Outline:
+    out: Outline = Outline()
+    out.xs = [0, 260, 500, 1000, 1000, 1000, stem + width // 2, stem + width // 2,
+              stem - width // 2, stem - width // 2, 1000 - width, 1000 - width,
+              1000 - width, 490, 280, 70]
+    out.ys = [1000, 1000, 1000 - start, 890, 700, 565, 480, 295,
+              295, 530, 610, 710, 817, 1000 - start - weight, 1000 - weight, 1000 - weight]
+    out.on = [1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0, 0, 1, 1]
+    out.ends = [15]
+    percent_ellipse(out, stem, dot // 2, width // 2, dot // 2, False)
+    return out
+
+
+def role_rounded_box(out: Outline, cx: int, cy: int, rx: int, ry: int, radius: int, hole: bool) -> None:
+    radius = min(radius, min(rx, ry))
+    x: list[int] = [cx - rx, cx - rx, cx - rx + radius, cx + rx - radius, cx + rx, cx + rx,
+                    cx + rx, cx + rx, cx + rx - radius, cx - rx + radius, cx - rx, cx - rx]
+    y: list[int] = [cy + ry - radius, cy + ry, cy + ry, cy + ry, cy + ry, cy + ry - radius,
+                    cy - ry + radius, cy - ry, cy - ry, cy - ry, cy - ry, cy - ry + radius]
+    for i in range(12):
+        j: int = (12 - i) % 12 if hole else i
+        out.xs.append(x[j])
+        out.ys.append(y[j])
+        out.on.append(0 if j in [1, 4, 7, 10] else 1)
+    out.ends.append(len(out.xs) - 1)
+
+
+def role_console_lower_g(upper: int, upper_y: int, lower: int, lower_y: int, weight: int, neck: int) -> Outline:
+    out: Outline = Outline()
+    upper_x: int = 440
+    lower_x: int = 430
+    percent_ellipse(out, upper_x, 1000 - upper_y, upper, upper_y, False)
+    percent_ellipse(out, upper_x, 1000 - upper_y, upper - weight, upper_y - weight // 2, True)
+    role_rounded_box(out, lower_x, lower_y, lower, lower_y, 145, False)
+    role_rounded_box(out, lower_x, lower_y, lower - weight, lower_y - weight // 2, 85, True)
+    y: float = float(2 * lower_y - 45)
+    role_round_stroke(out, [float(upper_x - 2 * upper // 3 + neck // 4), float(lower_x - lower + 65),
+                           float(lower_x - lower + 95), 385.0, 680.0],
+                           [float(1100 - 2 * upper_y), y + 115.0, y + 35.0, y + 10.0, y - 15.0], 108)
+    role_polygon(out, [upper_x + upper // 3, 1000, 1000, upper_x + upper // 2],
+                      [975, 975, 879, 879])
+    return out
+
+
+def redraw_role_glyph(cp: int, target: Outline, p: list[int], advance: int) -> Outline:
+    out: Outline = Outline()
+    if cp == ord("7"):
+        if p[1] <= p[0]:
+            return out
+        out = role_seven(p[0], p[1], p[2], p[3], p[4])
+    elif cp == ord("W"):
+        out = role_console_w(p[0], p[1], p[2], p[3], p[4])
+    elif cp == ord("?"):
+        out = role_console_question(p[0], p[1], p[2], p[3], p[4])
+    else:
+        assert cp == ord("g")
+        out = role_console_lower_g(p[0], p[1], p[2], p[3], p[4], p[5])
+    fitted: Outline = ink_in_box(out, target)
+    result: Outline = fit_role_alignment(fitted, [0, 0, cp, p[6], p[7], p[8], p[9]])
+    assert min(result.xs) >= 0 and max(result.xs) <= advance, "redrawn glyph leaves the advance cell"
+    return result
 
 
 def percent_outline(profile: list[int], advance: int) -> Outline:
@@ -282,6 +374,17 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                 else:
                     assert cp == ord(",") or cp == ord(";")
                     font.glyphs[gid] = console_comma_shape(original_shape, cp == ord(";"), row[2], row[3], row[4])
+        for row in ROLE_REDRAWS:
+            cp: int = row[1]
+            if row[0] != px or (cp == ord("7")) != (not font.fixed_pitch):
+                continue
+            gid: int = dui_ttf_glyph_index(source, cp)
+            assert gid > 0 and font.cps[gid] == cp
+            settings: list[int] = row[2:]
+            redrawn: Outline = redraw_role_glyph(cp, font.glyphs[gid], settings, font.advances[gid])
+            assert len(redrawn.xs) > 0
+            font.glyphs[gid] = redrawn
+        if font.fixed_pitch:
             fit_console_accents(font, source, original, px)
             fit_console_horns(font, source, original, px)
             size_bit: int = 1 << (px - 9)

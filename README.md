@@ -404,7 +404,11 @@ cùng một bề rộng cho từng ký tự và có gạch chéo bên trong số
 Mỗi vai trò có thêm bản khớp pixel 9–20 px trong `fonts/app/hint`. Truyền
 cỡ pixel sau DPI vào `tigr_ui_role_font` và dùng cùng cỡ để tạo handle.
 Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồi bản Regular.
-Ở 15–20 px, bản console dùng `g` hai tầng do Tigr vẽ. Dấu phẩy và chấm phẩy
+Ở 12 px và 15–20 px, bản console dùng `g` hai tầng do Tigr vẽ.
+Một số cỡ cũng dùng nét riêng cho `W` và `?`. Bản số có số `7` với nét móc
+ngắn ở đầu thanh ngang tại những cỡ có kết quả đo tốt hơn. Các thiết kế này
+giữ bề rộng ký tự và được kiểm tra ở bốn vị trí dưới pixel.
+Dấu phẩy và chấm phẩy
 dùng đuôi cong do Tigr vẽ ở các cỡ qua kiểm tra hình nét. Bài kiểm đếm lòng
 chữ và kiểm chấm tách khỏi đuôi ở cả bốn pha ngang.
 Bản console theo cỡ dùng thân chữ tương thích cho một số ký tự Latin có dấu.
