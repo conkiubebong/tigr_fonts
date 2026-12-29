@@ -216,8 +216,10 @@ trọn bộ, hoặc chỉ truyền tệp của độ đậm cần dùng.
 dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp glyph. Một số
 chữ Việt dựng sẵn được căn riêng thân chữ và vị trí cụm dấu. Với các biến
 thể được chọn qua phép đo vùng mực, bộ sinh đưa thân chữ Latin tương ứng
-vào đúng hộp thân hiện có. Bộ sinh giữ nguyên nét dấu và có thể dịch dấu
-thanh ở một số cụm dấu mũ hoặc dấu trăng nếu hai contour vẫn tách rời.
+vào đúng hộp thân hiện có. Bộ sinh căn vị trí, bề ngang và chiều cao của
+một số dấu thanh, gồm dấu đơn, dấu nặng và dấu nằm trên dấu mũ hoặc dấu
+trăng. Các phép căn dùng bốn pha ngang, giữ thứ tự điểm và kiểm khoảng hở
+với thân, dấu liền kề và giới hạn dòng.
 Dấu móc dính thân của `ơ` và `ư` giữ nguyên nét Tigr. Fallback cho kana,
 Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
 

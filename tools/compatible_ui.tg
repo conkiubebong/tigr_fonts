@@ -149,7 +149,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             tone_row: list[int] = tones[cp]
             original: VietnameseParts = VietnameseParts(fitted, cp, tone_row[1])
             mark_points: int = len(original.shape.xs) - original.body_count
-            shape = with_vietnamese_tone(shape, len(shape.xs) - mark_points, font.ascent, tone_row[2], tone_row[3])
+            shape = with_vietnamese_tone(shape, len(shape.xs) - mark_points, -font.descent, font.ascent, tone_row)
             assert len(shape.xs) > 0, "invalid Vietnamese tone " + chr(cp) + " at " + str(px) + " px"
         font.add(cp, advance, shape)
     for pair in kerning:

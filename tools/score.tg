@@ -409,7 +409,8 @@ def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int]
     delta: list[int] = mark_row[2:] if len(mark_row) > 0 else [0] * 7
     before: Outline = fit_vietnamese(parts, delta)
     if len(tone) > 0:
-        before = with_vietnamese_tone(before, parts.body_count, candidate.ascent, tone[2], tone[3])
+        before = with_vietnamese_tone(before, parts.body_count, candidate.descent, candidate.ascent, tone)
+    assert len(before.xs) > 0, "invalid fitted Vietnamese outline: " + chr(cp)
     actual: TtfOutline = TtfOutline()
     gid: int = dui_ttf_glyph_index(candidate, cp)
     assert gid > 0 and parts.body_count > 0 and dui_ttf_outline(candidate, gid, actual)
@@ -506,7 +507,7 @@ def verify_optical_ui(root: str) -> None:
     print("36 optical faces preserve " + str(advances) + " advances and match " + str(pairs) + " profiled kerning pairs")
     print(str(accents) + " Vietnamese mark fits checked")
     print(str(bodies) + " Vietnamese body fits preserve the body box")
-    print(str(tones) + " Vietnamese tone placements preserve contour shapes and avoid outline collisions")
+    print(str(tones) + " Vietnamese tone fits preserve contour topology and avoid outline collisions")
     print("72 checks preserved the attached horns and tone points of ỡ and ữ")
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
 

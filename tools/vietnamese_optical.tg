@@ -1,4 +1,4 @@
-"""Fit precomposed Tigr Vietnamese glyphs without changing the shapes of their marks."""
+"""Fit precomposed Tigr Vietnamese glyphs while keeping detached marks distinct."""
 
 from daomaiui.text.true_type import TtfFont, TtfOutline, dui_ttf_glyph_index, dui_ttf_outline
 from stroke import Outline
@@ -150,55 +150,75 @@ def crosses(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: i
     return p * q <= 0 and r * s <= 0
 
 
-def contains_point(shape: Outline, first: int, end: int, x: int, y: int) -> bool:
+def contains_point(xs: list[int], ys: list[int], first: int, end: int, x: int, y: int) -> bool:
     enclosed: bool = False
     previous: int = end - 1
     for i in range(first, end):
-        dy: int = shape.ys[i] - shape.ys[previous]
-        if (shape.ys[i] > y) != (shape.ys[previous] > y):
-            cross: int = (shape.xs[i] - shape.xs[previous]) * (y - shape.ys[previous]) - (x - shape.xs[previous]) * dy
+        dy: int = ys[i] - ys[previous]
+        if (ys[i] > y) != (ys[previous] > y):
+            cross: int = (xs[i] - xs[previous]) * (y - ys[previous]) - (x - xs[previous]) * dy
             if (cross > 0) == (dy > 0):
                 enclosed = not enclosed
         previous = i
     return enclosed
 
 
-def with_vietnamese_tone(shape: Outline, body_count: int, limit_top: int, dx: int, dy: int) -> Outline:
-    """Translate the last of two detached upper marks without merging or clipping them."""
+def scale_tone_axis(points: list[int], offset: int, scale: int) -> list[int]:
+    """Scale one axis in thousandths around the original mark's center."""
+    center_twice: int = min(points) + max(points)
+    for i in range(len(points)):
+        points[i] += offset + ((2 * points[i] - center_twice) * (scale - 1000) + 1000) // 2000
+    return points
+
+
+def with_vietnamese_tone(shape: Outline, body_count: int, limit_bottom: int, limit_top: int, calibration: list[int]) -> Outline:
+    """Fit a detached tone contour, preserving body and any other mark."""
     out: Outline = Outline()
     last: int = len(shape.ends) - 1
-    if last < 2 or shape.ends[last - 2] != body_count - 1:
+    if last < 1:
         return out
     tone: int = shape.ends[last - 1] + 1
-    count: int = len(shape.xs)
+    has_other: bool = tone != body_count
+    if has_other and (last < 2 or shape.ends[last - 2] != body_count - 1):
+        return out
     body_y: list[int] = shape.ys[:body_count]
     tone_y: list[int] = shape.ys[tone:]
-    other_y: list[int] = shape.ys[body_count:tone]
-    if min(tone_y) < 0 or min(other_y) < 0:
+    original_low: int = min(tone_y)
+    original_high: int = max(tone_y)
+    x_scale: int = calibration[4] if len(calibration) == 6 else 1000
+    y_scale: int = calibration[5] if len(calibration) == 6 else 1000
+    assert x_scale > 0 and y_scale > 0
+    tone_x: list[int] = scale_tone_axis(shape.xs[tone:], calibration[2], x_scale)
+    tone_y = scale_tone_axis(tone_y, calibration[3], y_scale)
+    if original_high < 0:
+        body_bottom: int = min(body_y)
+        if body_bottom - max(tone_y) < min(35, body_bottom - original_high):
+            return out
+        if min(tone_y) < min(limit_bottom, original_low):
+            return out
+    else:
+        body_top: int = max(body_y)
+        if min(tone_y) - body_top < min(35, original_low - body_top):
+            return out
+        if max(tone_y) > max(limit_top, original_high):
+            return out
+    if has_other and contains_point(shape.xs, shape.ys, body_count, tone, tone_x[0], tone_y[0]):
         return out
-    body_top: int = max(body_y)
-    if min(tone_y) + dy - body_top < min(35, min(tone_y) - body_top):
-        return out
-    if max(tone_y) + dy > max(limit_top, max(tone_y)):
-        return out
-    if contains_point(shape, body_count, tone, shape.xs[tone] + dx, shape.ys[tone] + dy):
-        return out
-    if contains_point(shape, tone, count, shape.xs[body_count] - dx, shape.ys[body_count] - dy):
+    if has_other and contains_point(tone_x, tone_y, 0, len(tone_x), shape.xs[body_count], shape.ys[body_count]):
         return out
     p: int = tone - 1
     for i in range(body_count, tone):
-        q: int = count - 1
-        for j in range(tone, count):
+        q: int = len(tone_x) - 1
+        for j in range(len(tone_x)):
             if crosses(shape.xs[p], shape.ys[p], shape.xs[i], shape.ys[i],
-                       shape.xs[q] + dx, shape.ys[q] + dy, shape.xs[j] + dx, shape.ys[j] + dy):
+                       tone_x[q], tone_y[q], tone_x[j], tone_y[j]):
                 return out
             q = j
         p = i
-    out.xs.extend(shape.xs)
-    out.ys.extend(shape.ys)
+    out.xs = shape.xs[:tone]
+    out.ys = shape.ys[:tone]
+    out.xs.extend(tone_x)
+    out.ys.extend(tone_y)
     out.ends.extend(shape.ends)
     out.on.extend(shape.on)
-    for i in range(tone, count):
-        out.xs[i] += dx
-        out.ys[i] += dy
     return out
