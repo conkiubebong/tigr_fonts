@@ -6,6 +6,7 @@
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements]
+    score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
@@ -48,6 +49,7 @@ from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned
 from vietnamese_optical import console_body_prefix
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -529,7 +531,7 @@ def verify_vietnamese_fit(original: TtfFont, candidate: TtfFont, row: list[int])
         assert min(body_y) - lower >= min(35, parts.body_box[1] - parts.below[1])
 
 
-def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int], mark_row: list[int], tone: list[int], details: list[list[int]], position: list[int] = []) -> None:
+def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int], mark_row: list[int], tone: list[int], details: list[list[int]], refinements: dict[int, list[int]], position: list[int] = []) -> None:
     cp: int = row[0]
     parts: VietnameseParts = VietnameseParts(original, cp, row[1])
     delta: list[int] = mark_row[2:] if len(mark_row) > 0 else [0] * 7
@@ -542,6 +544,9 @@ def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int]
     assert len(before.xs) > 0, "invalid fitted Vietnamese outline: " + chr(cp)
     if len(position) > 0:
         before = fit_optical_position(before, position[2], position[3], position[4])
+    if cp in refinements:
+        before = with_vietnamese_mark(before, parts.body_count, candidate.descent, candidate.ascent, refinements[cp])
+        assert len(before.xs) > 0, "invalid final detached mark: " + chr(cp)
     actual: TtfOutline = TtfOutline()
     gid: int = dui_ttf_glyph_index(candidate, cp)
     assert gid > 0 and parts.body_count > 0 and dui_ttf_outline(candidate, gid, actual)
@@ -589,7 +594,7 @@ def verify_accented_pairs(base: TtfFont, fitted: TtfFont, role: int) -> None:
         assert dui_ttf_text_advance(fitted, reverse) == dui_ttf_text_advance(base, reverse), "reverse pair width differs: " + reverse
 
 
-def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[int]], fits: dict[int, list[int]], role: int, px: int) -> int:
+def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[int]], fits: dict[int, list[int]], refinements: dict[int, list[int]], role: int, px: int) -> int:
     candidate: TtfFont = face.font
     weights: dict[int, list[int]] = {}
     for row in VIETNAMESE_HORN_WEIGHTS:
@@ -628,6 +633,11 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
             if cp in fits:
                 blend: list[int] = fits[cp]
                 expected = fit_horned_body(expected, donor, parent.body_count, horn_end, blend[0], blend[1])
+            if cp in refinements:
+                tone_points: int = len(parts.shape.xs) - horn_end
+                expected = with_vietnamese_mark(expected, len(expected.xs) - tone_points, candidate.descent, candidate.ascent, refinements[cp])
+                assert len(expected.xs) > 0, "invalid final tone on horned letter: " + ch
+            if cp in fits:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
                     assert phase_regions(pixels, True) == (1 if cp == plain else 2), "horn or tone separated incorrectly: " + ch
@@ -671,6 +681,10 @@ def verify_optical_ui(root: str) -> None:
             details: dict[int, list[list[int]]] = {}
             changed: dict[int, int] = {}
             fits: dict[int, list[int]] = ui_horn_body_fits(role, px)
+            refinements: dict[int, list[int]] = {}
+            for row in UI_MARK_REFINEMENTS[role][px - 9]:
+                assert not (row[0] in refinements), "duplicate final mark fit"
+                refinements[row[0]] = row
             for cp in fits:
                 changed[cp] = 1
             for row in fitted_marks[px - 9]:
@@ -696,36 +710,38 @@ def verify_optical_ui(root: str) -> None:
             for row in positions:
                 cp: int = row[0]
                 if row[1] > 0:
-                    verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], details[cp] if cp in details else [], row)
+                    verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], details[cp] if cp in details else [], refinements, row)
                     changed[cp] = 1
             for cp in details:
                 if not (cp in changed):
                     group: list[list[int]] = details[cp]
-                    verify_vietnamese_body(original_size, candidate, group[0][:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], group)
+                    verify_vietnamese_body(original_size, candidate, group[0][:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], group, refinements)
                     changed[cp] = 1
             for row in VIETNAMESE_BODY_INTERIOR[role][px - 9]:
                 cp: int = row[0]
                 if not (cp in changed):
-                    verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], [])
+                    verify_vietnamese_body(original_size, candidate, row[:2], shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], [], refinements)
                     changed[cp] = 1
                 interior_bodies += 1
             for row in VIETNAMESE_BODIES[role][px - 9]:
                 cp: int = row[0]
                 if not (cp in changed):
-                    verify_vietnamese_body(original_size, candidate, row, shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], [])
+                    verify_vietnamese_body(original_size, candidate, row, shifts[cp] if cp in shifts else [], tone_moves[cp] if cp in tone_moves else [], [], refinements)
                     changed[cp] = 1
                 bodies += 1
             for row in VIETNAMESE_TONES[role][px - 9]:
                 cp: int = row[0]
                 if not (cp in changed):
-                    verify_vietnamese_body(original_size, candidate, row, shifts[cp] if cp in shifts else [], row, [])
+                    verify_vietnamese_body(original_size, candidate, row, shifts[cp] if cp in shifts else [], row, [], refinements)
                     changed[cp] = 1
                 tones += 1
             for row in fitted_marks[px - 9]:
-                if not (row[0] in changed):
+                if row[0] in refinements and not (row[0] in changed):
+                    verify_vietnamese_body(original_size, candidate, row[:2], row, [], [], refinements)
+                elif not (row[0] in changed):
                     verify_vietnamese_fit(original_size, candidate, row)
                 accents += 1
-            horns += verify_horned_forms(original_size, face, tone_moves, fits, role, px)
+            horns += verify_horned_forms(original_size, face, tone_moves, fits, refinements, role, px)
         primary: int = dui_fonts_load_file(app + "/hint/TigrUI-Compatible-" + name + "-14.ttf")
         original: int = dui_fonts_load_file(original_path)
         mixed: int = tigr_ui_label_family(root, "ko", classes[role], 14, False, True)
@@ -742,6 +758,51 @@ def verify_optical_ui(root: str) -> None:
     print(str(detailed_marks) + " detached Vietnamese mark fits retain the body box and mark clearance")
     print(str(horns) + " checks preserve attached horns, detached tones and counters of Ơ/Ư forms")
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
+
+
+def verify_phase_topology(before: DuiFace, after: DuiFace, ch: str, px: int) -> None:
+    for phase in range(4):
+        a: list[int] = phase_coverage(before, ch, px, phase, False)
+        b: list[int] = phase_coverage(after, ch, px, phase, False)
+        assert phase_regions(a, True) == phase_regions(b, True), "ink regions changed: " + ch
+        assert phase_regions(a, False) == phase_regions(b, False), "counters changed: " + ch
+
+
+def verify_mark_refinements(before: str, after: str) -> None:
+    """Compare the final detached mark fits against the immediately prior optical faces."""
+    weights: list[str] = ["Regular", "Semibold", "Bold"]
+    count: int = 0
+    for role in range(len(weights)):
+        for px in range(9, 21):
+            suffix: str = weights[role] + "-" + str(px) + ".ttf"
+            app: str = before + "/app/hint/"
+            raw: TtfFont = load(app + "TigrUI-" + suffix).font
+            original: DuiFace = load(app + "TigrUI-Compatible-" + suffix)
+            fitted: DuiFace = load(after + "/app/hint/TigrUI-Compatible-" + suffix)
+            for row in UI_MARK_REFINEMENTS[role][px - 9]:
+                cp: int = row[0]
+                old_id: int = dui_ttf_glyph_index(original.font, cp)
+                new_id: int = dui_ttf_glyph_index(fitted.font, cp)
+                parts: VietnameseParts = VietnameseParts(raw, cp, row[1])
+                old: TtfOutline = TtfOutline()
+                new: TtfOutline = TtfOutline()
+                assert old_id > 0 and new_id > 0 and parts.body_count > 0
+                assert dui_ttf_outline(original.font, old_id, old) and dui_ttf_outline(fitted.font, new_id, new)
+                assert dui_ttf_advance(original.font, old_id) == dui_ttf_advance(fitted.font, new_id)
+                base: Outline = Outline()
+                base.xs.extend(old.xs)
+                base.ys.extend(old.ys)
+                base.on.extend(old.on)
+                base.ends.extend(old.ends)
+                marks: int = len(parts.shape.xs) - parts.body_count
+                expected: Outline = with_vietnamese_mark(base, len(base.xs) - marks, fitted.font.descent, fitted.font.ascent, row)
+                assert len(expected.xs) > 0 and new.ends == old.ends and new.on == old.on
+                assert new.xs == expected.xs and new.ys == expected.ys, "detached mark outline differs: " + chr(cp)
+                verify_phase_topology(original, fitted, chr(cp), px)
+                count += 1
+    assert count > 0
+    print(str(count) + " Vietnamese glyph fits preserve the body, other marks, advance and contour order")
+    print(str(count * 4) + " phase comparisons preserve the numbers of ink regions and counters")
 
 
 def verify_optical_position(before: str, after: str, refinements: bool) -> None:
@@ -775,12 +836,8 @@ def verify_optical_position(before: str, after: str, refinements: bool) -> None:
                 assert new.on == expected.on and new.ends == expected.ends
                 assert new.xs == expected.xs and new.ys == expected.ys, "optical position differs: " + chr(cp)
                 if refinements:
-                    for phase in range(4):
-                        a: list[int] = phase_coverage(original_face, chr(cp), px, phase, False)
-                        b: list[int] = phase_coverage(fitted_face, chr(cp), px, phase, False)
-                        assert phase_regions(a, True) == phase_regions(b, True), "ink regions changed: " + chr(cp)
-                        assert phase_regions(a, False) == phase_regions(b, False), "counters changed: " + chr(cp)
-                        phases += 1
+                    verify_phase_topology(original_face, fitted_face, chr(cp), px)
+                    phases += 4
                 count += 1
     print(str(count) + " optical position fits match their baseline-relative outline with unchanged advances")
     if refinements:
@@ -1321,6 +1378,9 @@ def main() -> None:
         return
     if args[1] == "verify-optical-position":
         verify_optical_position(args[2], args[3], len(args) > 4 and args[4] == "refinements")
+        return
+    if args[1] == "verify-mark-refinements":
+        verify_mark_refinements(args[2], args[3])
         return
     if args[1] == "optical-phases":
         optical_phases(args[2], args[3])

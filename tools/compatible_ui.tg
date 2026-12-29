@@ -18,6 +18,7 @@ from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_b
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -222,6 +223,16 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
                 slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
                 blend: list[int] = horn_fits[cp]
                 font.glyphs[slot] = fit_horned_body(font.glyphs[slot], donor, parts.body_count, len(parts.shape.xs), blend[0], blend[1])
+    for row in UI_MARK_REFINEMENTS[role][px - 9]:
+        cp: int = row[0]
+        slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
+        parts: VietnameseParts = VietnameseParts(fitted, cp, row[1])
+        assert parts.body_count > 0
+        shape: Outline = font.glyphs[slot]
+        mark_points: int = len(parts.shape.xs) - parts.body_count
+        adjusted: Outline = with_vietnamese_mark(shape, len(shape.xs) - mark_points, -font.descent, font.ascent, row)
+        assert len(adjusted.xs) > 0, "invalid final mark fit: " + chr(cp) + " at " + str(px) + " px"
+        font.glyphs[slot] = adjusted
     for pair in kerning:
         amount: int = kerning[pair]
         if amount != 0:
