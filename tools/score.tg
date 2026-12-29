@@ -4,6 +4,7 @@
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [holdout]
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
+    score.exe compatible-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe verify-ui-metrics <generated_fonts_app_dir>
 
 Each glyph is drawn by both faces from the same pen position and baseline. The score is
@@ -12,6 +13,7 @@ Each glyph is drawn by both faces from the same pen position and baseline. The s
 import sys
 import tigrfs_windows as fs
 from canvas import Canvas, load
+from icons import LUCIDE
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
 from daomaiui.text.true_type_font import TtfFont
@@ -298,6 +300,72 @@ def app_icons(reference: DuiFace, app: str) -> None:
     print("Lucide mean shape " + pct(total / 12.0))
 
 
+def verify_icon_face(reference: DuiFace, original: DuiFace, mixed: DuiFace, own: dict[int, int], px: int) -> None:
+    assert mixed.font.units_per_em == reference.font.units_per_em
+    assert mixed.font.ascent == reference.font.ascent and mixed.font.descent == reference.font.descent
+    assert mixed.font.typo_ascent == reference.font.typo_ascent and mixed.font.typo_descent == reference.font.typo_descent
+    assert mixed.font.typo_gap == reference.font.typo_gap and mixed.font.line_gap == reference.font.line_gap
+    lucide_score: float = 0.0
+    worst: float = 1.0
+    lucide_count: int = 0
+    own_count: int = 0
+    for cp in range(0xE000, 0xF900):
+        ref: int = dui_ttf_glyph_index(reference.font, cp)
+        target: int = dui_ttf_glyph_index(mixed.font, cp)
+        if ref > 0:
+            assert target > 0 and not (cp in own), "collision or missing Lucide mapping " + str(cp)
+            assert dui_ttf_advance(reference.font, ref) == dui_ttf_advance(mixed.font, target)
+            similarity: float = line_similarity(reference, mixed, chr(cp), px)
+            assert similarity >= 0.97, "Lucide icon below 97% at " + str(px) + "px: " + str(cp)
+            worst = min(worst, similarity)
+            lucide_score += similarity
+            lucide_count += 1
+        elif cp in own:
+            native: int = dui_ttf_glyph_index(original.font, cp)
+            assert native > 0 and target > 0, "Tigr icon missing " + str(cp)
+            assert dui_ttf_advance(original.font, native) == dui_ttf_advance(mixed.font, target)
+            assert line_similarity(original, mixed, chr(cp), px) == 1.0, "Tigr icon changed " + str(cp)
+            own_count += 1
+        else:
+            assert target == 0, "unexpected icon code point " + str(cp)
+    assert lucide_count == 1539 and own_count == len(own)
+    print(str(px) + "px Lucide " + str(lucide_count) +
+          " mean/worst per glyph " + pct(lucide_score / float(lucide_count)) + "/" + pct(worst) +
+          " Tigr unchanged " + str(own_count))
+
+
+def compatible_icons(reference: DuiFace, app: str) -> None:
+    names: dict[str, int] = {}
+    own: dict[int, int] = {}
+    for entry in fs.read_text(app + "/TigrApp-Icons-Compatible.txt").split("\n"):
+        if entry == "":
+            continue
+        at: int = entry.find(" ")
+        cp: int = int(entry[0:at])
+        name: str = entry[at + 1:len(entry)]
+        assert not (name in names), "duplicate icon name " + name
+        names[name] = cp
+        if cp >= 0xF000:
+            assert not (cp in own), "duplicate Tigr code point " + str(cp)
+            own[cp] = 1
+    for entry in fs.read_text(app + "/TigrApp-Icons.txt").split("\n"):
+        if entry != "":
+            at: int = entry.find(" ")
+            name: str = entry[at + 1:len(entry)]
+            assert name in names and names[name] == int(entry[0:at]), "app mapping changed " + name
+    for entry in LUCIDE:
+        parts: list[str] = entry.split("=")
+        assert names[parts[0]] == int(parts[1]), "Lucide alias changed " + parts[0]
+    print("compatible named mappings " + str(len(names)) + ", including aliases")
+    print("scalable:")
+    verify_icon_face(reference, load(app + "/TigrApp-Icons.ttf"), load(app + "/TigrApp-Icons-Compatible.ttf"), own, 16)
+    print("pixel-fitted:")
+    for px in range(9, 21):
+        tail: str = "-" + str(px) + ".ttf"
+        verify_icon_face(reference, load(app + "/hint/TigrApp-Icons" + tail),
+                         load(app + "/hint/TigrApp-Icons-Compatible" + tail), own, px)
+
+
 def main() -> None:
     if sys.argv[1] == "roles":
         roles(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "")
@@ -307,6 +375,9 @@ def main() -> None:
         return
     if sys.argv[1] == "app-icons":
         app_icons(load(sys.argv[2]), sys.argv[3])
+        return
+    if sys.argv[1] == "compatible-icons":
+        compatible_icons(load(sys.argv[2]), sys.argv[3])
         return
     if sys.argv[1] == "verify-ui-metrics":
         verify_ui_metrics(sys.argv[2])

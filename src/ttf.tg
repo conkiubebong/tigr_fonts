@@ -13,6 +13,7 @@ class Font:
     italic: bool
     ascent: int             # line box; an icon-only font sets its own
     descent: int
+    typo_gap: int           # OS/2 typographic line gap in font units
     cps: list[int]          # code point of glyph i (0 for .notdef)
     advances: list[int]
     glyphs: list[Outline]
@@ -26,6 +27,7 @@ class Font:
         self.italic = italic
         self.ascent = ASCENT
         self.descent = DESCENT
+        self.typo_gap = 0
         self.cps = []
         self.advances = []
         self.glyphs = []
@@ -368,12 +370,14 @@ def build(f: Font) -> list[int]:
     sel: int = 64
     if f.italic:
         sel = 1
+    if f.typo_gap != 0:
+        sel |= 128               # USE_TYPO_METRICS
     u16_(os2, sel)
     u16_(os2, 32)
     u16_(os2, 65535)
     u16_(os2, f.ascent)
     u16_(os2, -f.descent)
-    u16_(os2, 0)
+    u16_(os2, f.typo_gap)
     u16_(os2, f.ascent)
     u16_(os2, f.descent)
     u32_(os2, 415)                # code pages 1250-1254, 1257, 1258

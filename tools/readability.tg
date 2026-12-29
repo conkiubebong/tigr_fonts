@@ -1,12 +1,17 @@
 """readability.exe out_dir regular.ttf bold.ttf ref_regular.ttf ref_bold.ttf
    readability.exe out_dir before_app_dir after_app_dir
+   readability.exe icon-compat out_dir lucide.ttf fonts/app
 Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
 uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
 lines.bmp / marks.bmp enlarged so every pixel can be judged, and ui.bmp at true size."""
 
 import sys
 import tigrfs_windows as fs
-from daomaiui.text.font_registry import dui_fonts_load_file
+from daomaiui.core.context import Ui
+from daomaiui.core.types import UiInput
+from daomaiui.kit.icon_font import dui_icon_font_load, dui_icon_glyph, dui_icon_name
+from daomaiui.render.raster import UiFramebuffer, dui_render
+from daomaiui.text.font_registry import dui_fonts_load_file, dui_fonts_size_px
 from daomaiui.text.font_registry_text import dui_fonts_draw_text
 from daomaiui.text.labels import dui_font_handle
 from canvas import Canvas, load
@@ -188,10 +193,75 @@ def sheet(path: str, texts: list[str], faces: list[int], sizes: list[int], color
     enlarge(c, k).save(path)
 
 
+def icon_frame(path: str, scale: int, own: bool) -> Canvas:
+    """Render via the application icon API and its framebuffer."""
+    assert dui_icon_font_load(path) > 0, "cannot register icon font " + path
+    inp: UiInput = UiInput()
+    inp.screen_w = 352
+    inp.screen_h = 92
+    inp.scale_permille = scale
+    ui: Ui = Ui()
+    ui.style.col_window = 0xFFFFFFFF
+    ui.begin_frame(inp)
+    px: int = dui_fonts_size_px(9, scale)
+    names: list[str] = ["check", "camera", "settings", "search", "house", "folder", "circle-help", "circle-play"]
+    for i in range(len(names)):
+        assert dui_icon_name(ui, names[i], 22 + 44 * i, 22, px, INK), "unresolved app icon " + names[i]
+    assert not dui_icon_name(ui, "unknown-tigr-smoke-test-icon", 0, 0, px, INK)
+    if own:
+        for i in range(8):
+            assert dui_icon_glyph(ui, 0xF1D1 + i, 22 + 44 * i, 62, px, INK)
+    ui.end_frame()
+    fb: UiFramebuffer = UiFramebuffer()
+    fb.resize(inp.screen_w, inp.screen_h)
+    dui_render(fb, ui.draw)
+    result: Canvas = Canvas(fb.w, fb.h)
+    result.pix = fb.pix
+    return result
+
+
+def icon_compatibility(output: str, lucide: str, app: str) -> None:
+    c: Canvas = Canvas(760, 476)
+    label: DuiFace = load(app + "/TigrUI-Regular.ttf")
+    c.text(label, 12, 20, "Lucide 0.460.0", 14, INK)
+    c.text(label, 392, 20, "TigrApp-Icons-Compatible", 14, INK)
+    c.vline(379)
+    y: int = 26
+    for scale in [1000, 1250, 1500, 2000]:
+        px: int = dui_fonts_size_px(9, scale)
+        path: str = app + "/TigrApp-Icons-Compatible.ttf"
+        if px <= 20:
+            path = app + "/hint/TigrApp-Icons-Compatible-" + str(px) + ".ttf"
+        a: Canvas = icon_frame(lucide, scale, False)
+        b: Canvas = icon_frame(path, scale, True)
+        reference_ink: int = 0
+        own_ink: int = 0
+        for dy in range(80):
+            for dx in range(a.w):
+                k: int = dy * a.w + dx
+                if dy < 42:
+                    assert a.pix[k] == b.pix[k], "mismatched application raster at " + str(px) + "px"
+                    if a.pix[k] != 0xFFFFFFFF:
+                        reference_ink += 1
+                elif b.pix[k] != 0xFFFFFFFF:
+                    own_ink += 1
+                c.pix[(y + 20 + dy) * c.w + 12 + dx] = a.pix[k]
+                c.pix[(y + 20 + dy) * c.w + 392 + dx] = b.pix[k]
+        assert reference_ink > 0 and own_ink > 0
+        c.text(label, 12, y + 15, str(scale // 10) + "% DPI / " + str(px) + " px", 12, INK)
+        print(str(scale // 10) + "% DPI, " + str(px) + "px: app registry renders identical Lucide pixels and Tigr ink")
+        y += 108
+    fs.create_dir_all(output)
+    c.save(output + "/icon-compatibility.bmp")
+
+
 def main() -> None:
     out: str = sys.argv[1]
     if out == "locales":
         locale_faces(sys.argv[2], sys.argv[3])
+        return
+    if out == "icon-compat":
+        icon_compatibility(sys.argv[2], sys.argv[3], sys.argv[4])
         return
     if len(sys.argv) == 4:
         small_faces(out, sys.argv[2], sys.argv[3])

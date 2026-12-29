@@ -1,0 +1,121 @@
+"""Build mixed icon faces from pinned Lucide and the standalone Tigr icon faces.
+
+    compatible_icons.exe <lucide.ttf> <fonts/app>
+"""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from icons import LUCIDE
+from stroke import Outline
+from ttf import UNITS, Font, build
+
+LUCIDE_SHA256: str = "55e868f053500d4e4298fac5515f2d4f63a10aa7b263b022ff96c126cd9e95dc"
+
+
+def copy_glyph(target: Font, source: TtfFont, cp: int, gid: int) -> None:
+    parsed: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(source, gid, parsed), "cannot read icon at " + str(cp)
+    drawn: Outline = Outline()
+    drawn.xs.extend(parsed.xs)
+    drawn.ys.extend(parsed.ys)
+    drawn.on.extend(parsed.on)
+    drawn.ends.extend(parsed.ends)
+    target.add(cp, dui_ttf_advance(source, gid), drawn)
+
+
+def lucide_base(path: str) -> Font:
+    data: list[int] = fs.read_file(path)
+    assert sha256_hex(data) == LUCIDE_SHA256, "expected lucide-static 0.460.0 (pinned SHA-256)"
+    reference: TtfFont = dui_ttf_load(data)
+    assert reference.err == 0 and reference.units_per_em == UNITS
+    assert reference.ascent == UNITS and reference.descent == 0 and reference.line_gap == 0
+    assert reference.typo_ascent == UNITS and reference.typo_descent == 0
+    base: Font = Font("Tigr App Icons Compatible", 400, False)
+    base.ascent = reference.ascent
+    base.descent = 0
+    base.typo_gap = reference.typo_gap
+    base.notice = "Lucide Icons and Contributors; Feather icon portions by Cole Bemis; Tigr icon portions by Tigr contributors."
+    base.licence = "Lucide ISC; Feather MIT; Tigr MIT. See LICENSE-lucide.txt and LICENSE."
+    base.add(0, UNITS, Outline())
+    base.add(32, UNITS // 2, Outline())
+    # Verified repertoire of the pinned asset. U+F000+ belongs to Tigr here.
+    for cp in range(0xE000, 0xF000):
+        gid: int = dui_ttf_glyph_index(reference, cp)
+        if gid > 0:
+            copy_glyph(base, reference, cp, gid)
+    assert len(base.cps) == 1541, "unexpected pinned Lucide repertoire"
+    return base
+
+
+def mappings(app: str, base: Font, own: list[int]) -> str:
+    used: dict[str, int] = {}
+    names: list[str] = []
+    for entry in fs.read_text(app + "/TigrApp-Icons.txt").split("\n"):
+        if entry == "":
+            continue
+        at: int = entry.find(" ")
+        cp: int = int(entry[0:at])
+        name: str = entry[at + 1:len(entry)]
+        assert not (name in used), "duplicate icon name " + name
+        used[name] = cp
+        names.append(entry)
+        if cp >= 0xF000:
+            assert cp <= 0xF8FF and not (cp in own), "overlapping Tigr icon code point"
+            own.append(cp)
+        else:
+            assert cp in base.cps, "unsupported Lucide mapping " + name
+    for entry in LUCIDE:
+        parts: list[str] = entry.split("=")
+        cp: int = int(parts[1])
+        assert cp in base.cps
+        if parts[0] in used:
+            assert used[parts[0]] == cp, "Lucide name changed code point " + parts[0]
+        else:
+            names.append(str(cp) + " " + parts[0])
+    assert len(own) > 0
+    return "\n".join(names) + "\n"
+
+
+def emit_face(base: Font, own: list[int], source_path: str, output_path: str, suffix: str) -> None:
+    source: TtfFont = dui_ttf_load(fs.read_file(source_path))
+    assert source.err == 0 and source.units_per_em == UNITS
+    assert source.ascent == base.ascent and source.descent == -base.descent
+    merged: Font = Font(base.family + suffix, 400, False)
+    merged.ascent = base.ascent
+    merged.descent = base.descent
+    merged.typo_gap = base.typo_gap
+    merged.notice = base.notice
+    merged.licence = base.licence
+    merged.cps.extend(base.cps)
+    merged.advances.extend(base.advances)
+    merged.glyphs.extend(base.glyphs)
+    for cp in own:
+        gid: int = dui_ttf_glyph_index(source, cp)
+        assert gid > 0, "Tigr icon missing from " + source_path + ": " + str(cp)
+        copy_glyph(merged, source, cp, gid)
+    fs.write_file(output_path, build(merged))
+
+
+def main() -> None:
+    assert len(sys.argv) == 3, "usage: compatible_icons <lucide.ttf> <fonts/app>"
+    license_text: list[int] = fs.read_file("data/LICENSE-lucide.txt")
+    assert len(license_text) > 0, "missing Lucide and Feather licence notices"
+    base: Font = lucide_base(sys.argv[1])
+    app: str = sys.argv[2]
+    own: list[int] = []
+    names: str = mappings(app, base, own)
+    emit_face(base, own, app + "/TigrApp-Icons.ttf", app + "/TigrApp-Icons-Compatible.ttf", "")
+    for px in range(9, 21):
+        tail: str = "-" + str(px) + ".ttf"
+        emit_face(base, own, app + "/hint/TigrApp-Icons" + tail, app + "/hint/TigrApp-Icons-Compatible" + tail, " " + str(px))
+    fs.write_text(app + "/TigrApp-Icons-Compatible.txt", names)
+    fs.write_file(app + "/LICENSE-lucide.txt", license_text)
+    print("Lucide code points " + str(len(base.cps) - 2) + ", Tigr-only code points " + str(len(own)))
+
+
+main()

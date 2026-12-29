@@ -1,4 +1,9 @@
 # Builds the fonts into fonts\ and draws preview\sample.png.
+param(
+    [switch]$CompatibleIcons,
+    [string]$LucideReference = 'modules/tigr_daomaiui/daomaiui/resources/lucide.ttf'
+)
+
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force work | Out-Null
@@ -10,6 +15,13 @@ foreach ($d in Get-ChildItem modules -Directory) { $paths += @('--path', "module
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & .\work\tigr_fonts.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($CompatibleIcons) {
+    if (-not (Test-Path -LiteralPath $LucideReference -PathType Leaf)) {
+        throw 'Lucide font missing. Install tigr_daomaiui or pass -LucideReference pointing to lucide-static 0.460.0.'
+    }
+    & $daomai run --native @paths --path tools tools\compatible_icons.tg -- $LucideReference fonts/app
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 & "$PSScriptRoot\tools\preview.ps1"
 
 # Han characters: cut from Noto Sans CJK (SIL OFL 1.1), downloaded once from the notofonts repository.
