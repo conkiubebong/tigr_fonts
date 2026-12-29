@@ -217,10 +217,11 @@ dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp gl
 còn lại giữ bản Tigr của cỡ đó, gồm các chữ Việt có dấu chồng. Bề rộng, kerning
 và fallback cho kana, Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
 
-Semibold có hiệu chỉnh riêng ở từng cỡ 9–20 px. Phép đo dùng bốn vị trí ngang
-cách nhau 1/4 pixel của DaoMaiUI để chọn hộp nét Tigr hoặc Selawik. Font
-Segoe UI Semibold cài trên máy chỉ dùng để đo. Các tệp xuất ra dùng nét
-Tigr hoặc Selawik và giữ nguyên advance, baseline và kerning.
+Regular, Semibold và Bold có hiệu chỉnh riêng ở từng cỡ 9–20 px. Phép đo
+dùng bốn vị trí ngang cách nhau 1/4 pixel của DaoMaiUI để chọn hộp nét Tigr
+hoặc Selawik. Phép đo Regular ở 9–12 px tính cả bước tăng độ phủ của bộ vẽ.
+Font Segoe UI cài trên máy chỉ dùng để đo. Các tệp xuất ra giữ nguyên
+advance, baseline và kerning.
 
 `score.exe verify-optical-ui fonts` kiểm cmap, advance, kerning và việc chọn
 font. `score.exe corpus <system_font_dir> fonts/app independent optical`

@@ -10,6 +10,7 @@ from daomaiui.text.true_type_outline import dui_ttf_outline
 from stroke import Outline
 from ttf import Font, UNITS, build
 from ui_optical_metrics import REGULAR_OPTICAL, SEMIBOLD_OPTICAL, SEMIBOLD_OPTICAL_BY_SIZE, BOLD_OPTICAL
+from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
 CLASSES: list[int] = [400, 600, 700]
@@ -112,13 +113,14 @@ def main() -> None:
     license_text: list[int] = fs.read_file("data/OFL-Selawik.txt")
     assert len(license_text) > 0
     rows: list[list[int]] = REGULAR_OPTICAL if role == 0 else (SEMIBOLD_OPTICAL if role == 1 else BOLD_OPTICAL)
+    by_size: list[list[list[int]]] = REGULAR_OPTICAL_BY_SIZE if role == 0 else (SEMIBOLD_OPTICAL_BY_SIZE if role == 1 else BOLD_OPTICAL_BY_SIZE)
+    assert len(by_size) == 12, "expected calibration for every size from 9 to 20 px"
     for px in range(9, 21):
         metrics: dict[int, list[int]] = {}
         for row in rows:
             metrics[row[0]] = row
-        if role == 1:
-            for row in SEMIBOLD_OPTICAL_BY_SIZE[px - 9]:
-                metrics[row[0]] = row
+        for row in by_size[px - 9]:
+            metrics[row[0]] = row
         emit_size(app, role, px, base, source, metrics)
     fs.write_file(app + "/OFL-Selawik.txt", license_text)
     print(ROLES[role] + " compatible sizes 9–20 px, shared calibration for " + str(len(rows)) + " glyphs")
