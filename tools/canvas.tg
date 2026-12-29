@@ -1,6 +1,6 @@
 """A white canvas drawn on with tigr_daomaiui's own text engine, saved as BMP."""
 
-import tigrfs_windows as fs
+import fs
 from daomaiui.text.true_type_lookup import dui_ttf_glyph_index
 from daomaiui.text.glyph_cache_face import DuiFace, dui_face_load_file, dui_face_ok
 from daomaiui.text.glyph_cache_text import dui_glyph_draw_text
@@ -79,7 +79,7 @@ class Canvas:
                 out.append((c >> 16) & 255)
             for i in range(row - self.w * 3):
                 out.append(0)
-        fs.write_file(path, out)
+        fs.write_bytes(path, out)
 
 
 def le(out: list[int], v: int, n: int) -> None:

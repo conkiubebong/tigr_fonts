@@ -14,7 +14,7 @@ Each glyph is drawn by both faces from the same pen position and baseline. The s
 1 - sum|a-b| / sum max(a,b) over ink coverage, so blank paper adds nothing."""
 
 import sys
-import tigrfs_windows as fs
+import fs
 from canvas import Canvas, load
 from icons import LUCIDE
 from sfnt import be32, tables_of
@@ -430,7 +430,7 @@ def numeric_console(system: str, app: str, holdout: bool) -> None:
     new_console: DuiFace = load(app + "/TigrMono-Compatible.ttf")
     check_role_map(old_digits.font, new_digits.font, digits.font, False)
     check_role_map(old_console.font, new_console.font, console.font, True)
-    mono_data: list[int] = fs.read_file(app + "/TigrMono-Compatible.ttf")
+    mono_data: list[int] = fs.read_bytes(app + "/TigrMono-Compatible.ttf")
     assert be32(mono_data, tables_of(mono_data)["post"] + 12) == 1, "console lacks the fixed-pitch flag"
     numbers: list[str] = ["13:07:52", "0.004%", "-206,93 +875.41", "722.594.631"]
     logs: list[str] = ["0O 1lI | _- []{}<>", "ERROR: config[2] != null", "Đã nạp cấu hình · mã 12", "y = (x + 4) / 2"]
@@ -549,40 +549,41 @@ def compatible_icons(reference: DuiFace, app: str) -> None:
 
 
 def main() -> None:
-    if sys.argv[1] == "roles":
-        roles(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "")
+    args: list[str] = sys.argv
+    if args[1] == "roles":
+        roles(args[2], args[3], args[4] if len(args) > 4 else "")
         return
-    if sys.argv[1] == "corpus":
-        corpus(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "",
-               sys.argv[5] if len(sys.argv) > 5 else "", len(sys.argv) > 6 and sys.argv[6] == "per-size")
+    if args[1] == "corpus":
+        corpus(args[2], args[3], args[4] if len(args) > 4 else "",
+               args[5] if len(args) > 5 else "", len(args) > 6 and args[6] == "per-size")
         return
-    if sys.argv[1] == "verify-compatible-bold":
-        verify_compatible_bold(sys.argv[2])
+    if args[1] == "verify-compatible-bold":
+        verify_compatible_bold(args[2])
         return
-    if sys.argv[1] == "verify-optical-ui":
-        verify_optical_ui(sys.argv[2])
+    if args[1] == "verify-optical-ui":
+        verify_optical_ui(args[2])
         return
-    if sys.argv[1] == "numeric-console":
-        numeric_console(sys.argv[2], sys.argv[3], len(sys.argv) > 4 and sys.argv[4] == "holdout")
+    if args[1] == "numeric-console":
+        numeric_console(args[2], args[3], len(args) > 4 and args[4] == "holdout")
         return
-    if sys.argv[1] == "app-icons":
-        app_icons(load(sys.argv[2]), sys.argv[3])
+    if args[1] == "app-icons":
+        app_icons(load(args[2]), args[3])
         return
-    if sys.argv[1] == "compatible-icons":
-        compatible_icons(load(sys.argv[2]), sys.argv[3])
+    if args[1] == "compatible-icons":
+        compatible_icons(load(args[2]), args[3])
         return
-    if sys.argv[1] == "verify-ui-metrics":
-        verify_ui_metrics(sys.argv[2])
+    if args[1] == "verify-ui-metrics":
+        verify_ui_metrics(args[2])
         return
-    old: DuiFace = load(sys.argv[1])
-    new: DuiFace = load(sys.argv[2])
+    old: DuiFace = load(args[1])
+    new: DuiFace = load(args[2])
     chars: list[str] = []
     names: list[str] = []
-    for line in fs.read_text(sys.argv[3]).split("\n"):
+    for line in fs.read_text(args[3]).split("\n"):
         t: str = line.strip()
         if t == "":
             continue
-        if sys.argv[4] == "icons":
+        if args[4] == "icons":
             kv: list[str] = t.split(" ")
             chars.append(chr(number(kv[0])))
             names.append(kv[1])
@@ -631,7 +632,7 @@ def main() -> None:
     for k in range(min(20, len(order))):
         worst += " " + names[order[k] % 10000] + "=" + str(order[k] // 10000 // 100)
     print(worst)
-    if len(sys.argv) > 5:
+    if len(args) > 5:
         for i in range(len(chars)):
             was: str = box(old, chars[i])
             now: str = box(new, chars[i])

@@ -337,9 +337,32 @@ thêm thứ tự bảng kerning, giá trị từng cặp và tính nhất quán 
 ở 10, 12 và 14 px với Regular/Bold và font dự phòng tiếng Trung giản thể,
 tiếng Nhật và tiếng Thái. Mẫu tiếng Nhật kiểm tra thêm katakana halfwidth và
 dấu đục/bán đục dạng rời dành cho halfwidth.
+Thêm `optical` sau đường dẫn `fonts` để kiểm đúng font tương thích của cả ba
+độ đậm ở DPI 100%, 125%, 150% và 200% (7 pt, tương ứng 9, 12, 14 và 19 px).
 Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng cụm vẫn cần kiểm riêng.
 `cjk-coverage` kiểm mã glyph và advance cho toàn bộ hai bộ chữ Hán, vẽ mẫu ngoài tập cũ,
 và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng bộ vẽ DaoMaiUI.
+
+### Kiểm gói font trên Linux
+
+Giải nén gói ứng dụng vào `release-check` rồi chạy `sha256sum -c SHA256SUMS`
+trong thư mục đó. Từ thư mục mã nguồn, dùng DaoMai và module đã cài để chạy
+hai công cụ với thư mục `fonts` vừa giải nén. Tạo thư mục ảnh trước khi chạy
+`readability` với tính năng `font-existing-output`.
+Các lệnh dùng `run --native`. Trên DaoMai 0.2.62 Linux, tệp thực thi độc lập
+tạo bằng `build` đã mở thư mục gốc thay cho đường dẫn TTF khi chạy phép kiểm.
+
+```bash
+mkdir -p release-check/preview
+paths=(--path src --path tools)
+for path in modules/*/; do paths+=(--path "$path"); done
+daomai run --native --mem-stats "${paths[@]}" tools/score.tg -- \
+    verify-optical-ui release-check/fonts
+daomai run --native --mem-stats --features font-existing-output "${paths[@]}" \
+    tools/readability.tg -- locales release-check/preview release-check/fonts optical
+daomai run --native --mem-stats --features font-existing-output "${paths[@]}" \
+    tools/readability.tg -- cjk-coverage release-check/preview release-check/fonts data
+```
 
 Các bản chữ nhỏ dùng cùng hình thân chữ và bề rộng với bản scalable TigrUI.
 Chúng căn đường cơ sở, x-height và cap height vào hàng pixel của cỡ danh định.
