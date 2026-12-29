@@ -320,15 +320,53 @@ def icon_compatibility(output: str, lucide: str, app: str) -> None:
     c.save(output + "/icon-compatibility.bmp")
 
 
+# Expected visible pieces and gaps for the compact symbols. For example, RGB
+# has three rings, wait has three queue strokes and two bars, and broadcast
+# has one source cell and three receiver cells.
+COMPACT_ICON_REGIONS: dict[int, list[int]] = {
+    0xF215: [5, 0], 0xF220: [2, 1], 0xF234: [3, 3], 0xF269: [2, 1],
+    0xF271: [2, 2], 0xF272: [2, 2], 0xF274: [1, 4], 0xF276: [4, 1],
+}
+
+
+def icon_regions(coverage: list[int], side: int, ink: bool) -> int:
+    """Count eight-connected ink or four-connected negative space at half coverage."""
+    pending: list[bool] = [(value >= 128) == ink for value in coverage]
+    count: int = 0
+    for start in range(len(coverage)):
+        if not pending[start]:
+            continue
+        count += 1
+        pending[start] = False
+        queue: list[int] = [start]
+        head: int = 0
+        while head < len(queue):
+            pixel: int = queue[head]
+            col: int = pixel % side
+            head += 1
+            for dy in [-1, 0, 1]:
+                for dx in [-1, 0, 1]:
+                    if (dx == 0 and dy == 0) or (not ink and dx != 0 and dy != 0) or not (0 <= col + dx < side):
+                        continue
+                    neighbor: int = pixel + dy * side + dx
+                    if 0 <= neighbor < len(coverage) and pending[neighbor]:
+                        pending[neighbor] = False
+                        queue.append(neighbor)
+    return count
+
+
 def icon_sets(output: str, app: str) -> None:
     """Render and verify every themed glyph, including all pixel-fitted sizes."""
     combined: DuiFace = load(app + "/TigrApp-Icons.ttf")
     fitted: list[DuiFace] = []
+    silhouettes: list[list[list[int]]] = []
     for px in range(9, 21):
         fitted.append(load(app + "/hint/TigrApp-Icons-" + str(px) + ".ttf"))
+        silhouettes.append([])
     c: Canvas = Canvas(936, len(APP_ICON_SET_NAMES) * 160)
     title: DuiFace = load(app + "/TigrUI-Semibold.ttf")
     count: int = 0
+    compact_checks: int = 0
     used_codes: list[int] = []
     used_names: list[str] = []
     used_pixels: list[list[int]] = []
@@ -371,14 +409,28 @@ def icon_sets(output: str, app: str) -> None:
                 raster: Canvas = Canvas(px + 8, px + 8)
                 raster.text(sized, 4, px + 4, chr(cp), px)
                 coverage: int = 0
+                alpha: list[int] = []
                 for y in range(raster.h):
                     for x in range(raster.w):
                         value: int = 255 - (raster.pix[y * raster.w + x] & 255)
+                        alpha.append(value)
                         if value > 0:
                             # Grid fitting and antialiasing can extend ink one pixel past the em.
                             assert x >= 3 and x <= px + 4 and y >= 3 and y <= px + 4, "icon ink outside its padded em box: " + name + " at " + str(px) + " px"
                             coverage += value
                 assert coverage >= 255 * px * px // 25, "themed icon loses ink: " + name
+                at_size: list[list[int]] = silhouettes[px - 9]
+                levels: list[int] = [pixel // 64 for pixel in alpha]
+                detail: str = name + " at " + str(px) + " px"
+                assert max(alpha) >= 128, "themed icon lacks a solid stroke: " + detail
+                for previous in range(len(at_size)):
+                    assert levels != at_size[previous], "same small silhouette: " + detail + " and " + used_names[previous]
+                at_size.append(levels)
+                if px <= 12 and cp in COMPACT_ICON_REGIONS:
+                    expected: list[int] = COMPACT_ICON_REGIONS[cp]
+                    assert icon_regions(alpha, raster.w, True) == expected[0], "icon pieces join or break: " + detail
+                    assert icon_regions(alpha, raster.w, False) - 1 == expected[1], "icon gap changed: " + detail
+                    compact_checks += 1
             x: int = 20 + (i % 6) * 153
             baseline: int = top + 65 + (i // 6) * 57
             c.text(fitted[0], x, baseline, chr(cp), 9, INK)
@@ -388,7 +440,9 @@ def icon_sets(output: str, app: str) -> None:
             count += 1
     prepare_output(output)
     c.save(output + "/icon-sets.bmp")
-    print(str(count) + " themed icons match their standalone faces and render at 9–20 px")
+    assert compact_checks == len(COMPACT_ICON_REGIONS) * 4
+    print(str(count) + " themed icons match standalone faces and have distinct raster silhouettes at every size from 9 to 20 px")
+    print(str(compact_checks) + " compact raster checks preserve the intended pieces and gaps at half coverage")
 
 
 def fixture_cp(token: str) -> int:

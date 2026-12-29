@@ -14,7 +14,7 @@ from hangul import hangul
 from ui_pen import paint
 from ui_app import APP_ART
 from ui_more import OWN_ART
-from ui_new import NEW_ART, APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
+from ui_new import NEW_ART, APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART, app_themed_icon_art
 from intl import OWN, CYR, SAME, BARRED, lower_skel, M_DIAER, M_RING, M_CARON, M_MACRON, M_DOTUP, M_DACUTE, M_APOS, M_CEDILLA, M_OGONEK, M_COMMA
 from intl import ACUTE, GRAVE, CIRC, TILDE, DIAER, RING, CARON, MACRON, BREVE, DOTUP, DACUTE, APOS, CEDILLA, OGONEK, COMMA, CY_DIAER, CY_BREVE, CY_ACUTE, GK_TONOS
 
@@ -554,7 +554,8 @@ def append_app_icon_set(f: Font, names: list[str], set_index: int, ppem: int) ->
         at: int = line.find("=")
         cp: int = APP_ICON_SET_STARTS[set_index] + i
         assert at > 0 and not (cp in f.cps)
-        app_icon(f, cp, line[0:at], line[at + 1:len(line)], names, ppem)
+        art: str = app_themed_icon_art(cp, ppem, line[at + 1:len(line)])
+        app_icon(f, cp, line[0:at], art, names, ppem)
 
 
 def app_icon_face(family: str) -> Font:
