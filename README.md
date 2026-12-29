@@ -174,6 +174,24 @@ trước bản scalable cùng độ đậm. Bản scalable cung cấp kana và H
 Family thêm font SC, JP hoặc Thái theo ngôn ngữ. Thái dùng Regular ở mức
 400 và 600, Bold ở mức 700. Family trả 0 khi thiếu tệp bắt buộc.
 
+### Bản Bold tương thích tùy chọn
+
+Lấy `selawkb.ttf` từ [Selawik 1.01 của Microsoft](https://github.com/microsoft/Selawik/releases/tag/1.01),
+sau đó chạy `./build.ps1 -SelawikBold <đường-dẫn/selawkb.ttf>` với
+`tigr_daomaiui` đã cài. Công cụ xác nhận checksum trước khi sinh
+`fonts/app/TigrUI-Compatible-Bold.ttf`. File này dùng hình nét Latin của
+Selawik nơi có glyph phù hợp, giữ bề rộng, kerning và những glyph tiếng
+Việt còn thiếu từ TigrUI Bold.
+
+Để chọn bản này, truyền `compatible_bold=True` khi tạo family mức 700.
+Bản scalable TigrUI Bold vẫn được dùng trong family cho Hangul và kana.
+Phân phối font dẫn xuất theo OFL 1.1, kèm
+[`OFL-Selawik.txt`](data/OFL-Selawik.txt) và thông báo MIT của Tigr.
+Điểm so hình ở 9–20 px có thể xem bằng
+`score.exe corpus <system_font_dir> fonts/app holdout compatible-bold`.
+
+### Chuẩn hóa Unicode cho nhãn
+
 `tigr_display_text` tạo bản NFC theo Unicode 17 để đo, ngắt dòng và vẽ.
 Hàm ghép dấu tổ hợp Latin, dakuten tiếng Nhật và Jamo tiếng Hàn, đồng thời
 giữ các dạng tương thích như kana halfwidth. Giữ chuỗi gốc và chỉ số con

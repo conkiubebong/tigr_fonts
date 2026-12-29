@@ -2,7 +2,8 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [holdout]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout] [compatible-bold]
+    score.exe verify-compatible-bold <fonts_dir>
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe compatible-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe verify-ui-metrics <generated_fonts_app_dir>
@@ -16,9 +17,11 @@ from canvas import Canvas, load
 from icons import LUCIDE
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
+from daomaiui.text.font_registry import dui_font_family_at, dui_font_family_pick, dui_fonts_load_file
 from daomaiui.text.true_type_font import TtfFont
 from daomaiui.text.true_type_load import _dui_ttf_u16
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern, dui_ttf_text_advance
+from ui_font_family import tigr_ui_label_family
 
 
 def number(s: str) -> int:
@@ -228,7 +231,7 @@ def roles(system: str, app: str, mode: str) -> None:
                "[INFO] id=01 task_ok := 37", scalable)
 
 
-def corpus(system: str, app: str, holdout: bool) -> None:
+def corpus(system: str, app: str, holdout: bool, compatible_bold: bool) -> None:
     """UI labels by language, averaged equally across labels and sizes."""
     locale: list[str] = ["en", "vi", "pt", "es"]
     texts: list[list[str]] = [
@@ -254,7 +257,10 @@ def corpus(system: str, app: str, holdout: bool) -> None:
         sum_drift: list[int] = [0, 0, 0, 0]
         worst_drift: list[int] = [0, 0, 0, 0]
         for px in range(9, 21):
-            fitted: DuiFace = load(app + "/hint/TigrUI-" + faces[role] + "-" + str(px) + ".ttf")
+            path: str = app + "/hint/TigrUI-" + faces[role] + "-" + str(px) + ".ttf"
+            if compatible_bold and faces[role] == "Bold":
+                path = app + "/TigrUI-Compatible-Bold.ttf"
+            fitted: DuiFace = load(path)
             for i in range(len(locale)):
                 for line in texts[i]:
                     similarity: float = line_similarity(reference, fitted, line, px)
@@ -268,6 +274,44 @@ def corpus(system: str, app: str, holdout: bool) -> None:
             print(faces[role] + " " + locale[i] + " samples " + str(count) +
                   " mean/worst line " + pct(sum_score[i] / float(count)) + "/" + pct(min_score[i]) +
                   " mean/worst prefix drift (1/64 px) " + str(sum_drift[i] // count) + "/" + str(worst_drift[i]))
+
+
+def verify_compatible_bold(root: str) -> None:
+    app: str = root + "/app"
+    original_path: str = app + "/TigrUI-Bold.ttf"
+    candidate_path: str = app + "/TigrUI-Compatible-Bold.ttf"
+    base: TtfFont = load(original_path).font
+    candidate: TtfFont = load(candidate_path).font
+    assert base.err == 0 and candidate.err == 0 and base.units_per_em == candidate.units_per_em, "Bold face or UPEM differs"
+    assert base.ascent == candidate.ascent and base.descent == candidate.descent, "Bold line metrics differ"
+    assert base.typo_ascent == candidate.typo_ascent and base.typo_descent == candidate.typo_descent, "Bold typographic metrics differ"
+    assert base.typo_gap == candidate.typo_gap and base.kern_count == candidate.kern_count, "Bold typographic gap or kerning count differs"
+    ids: dict[int, int] = {}
+    for cp in range(1, 0x3000):
+        old: int = dui_ttf_glyph_index(base, cp)
+        new: int = dui_ttf_glyph_index(candidate, cp)
+        assert (old > 0) == (new > 0), "Bold mapping changed: " + str(cp)
+        if old > 0:
+            assert dui_ttf_advance(base, old) == dui_ttf_advance(candidate, new), "Bold advance differs: " + str(cp)
+            ids[old] = new
+    for i in range(base.kern_count):
+        row: int = base.kern_pairs + i * 6
+        left: int = _dui_ttf_u16(base, row)
+        right: int = _dui_ttf_u16(base, row + 2)
+        assert dui_ttf_kern(base, left, right) == dui_ttf_kern(candidate, ids[left], ids[right]), "Bold kerning differs"
+    assert len(ids) > 0 and base.kern_count > 0
+
+    primary: int = dui_fonts_load_file(candidate_path)
+    original: int = dui_fonts_load_file(original_path)
+    mixed: int = tigr_ui_label_family(root, "ko", 700, 14, True)
+    assert primary > 0 and original > 0 and mixed > 0
+    assert dui_font_family_at(mixed, 0) == primary
+    assert dui_font_family_pick(mixed, ord("a")) == primary
+    assert dui_font_family_pick(mixed, ord("ộ")) == primary
+    assert dui_font_family_pick(mixed, ord("한")) == original
+    assert tigr_ui_label_family(root, "ko", 700, 14, False) != mixed
+    print("Compatible Bold matches " + str(len(ids)) + " advances and " + str(base.kern_count) +
+          " pair adjustments; app routes Latin and Hangul to their intended faces")
 
 
 def app_icons(reference: DuiFace, app: str) -> None:
@@ -371,7 +415,11 @@ def main() -> None:
         roles(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else "")
         return
     if sys.argv[1] == "corpus":
-        corpus(sys.argv[2], sys.argv[3], len(sys.argv) > 4 and sys.argv[4] == "holdout")
+        corpus(sys.argv[2], sys.argv[3], len(sys.argv) > 4 and sys.argv[4] == "holdout",
+               len(sys.argv) > 5 and sys.argv[5] == "compatible-bold")
+        return
+    if sys.argv[1] == "verify-compatible-bold":
+        verify_compatible_bold(sys.argv[2])
         return
     if sys.argv[1] == "app-icons":
         app_icons(load(sys.argv[2]), sys.argv[3])

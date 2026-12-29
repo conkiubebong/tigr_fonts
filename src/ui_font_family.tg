@@ -3,10 +3,11 @@
 from daomaiui.text.font_registry import dui_fonts_load_file, dui_font_family, dui_font_family_add, dui_font_family_len
 
 
-def tigr_ui_label_family(root: str, locale: str, weight: int, px: int) -> int:
+def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatible_bold: bool = False) -> int:
     """Register a label family at the physical pixel size, or return 0 if a
     required face is missing. An empty language uses the default Latin family.
     Pass the result and the same pixel size to dui_font_family_handle.
+    With compatible_bold, the 700 weight uses the optional OFL Bold face.
     """
     face: str = ""
     if weight == 400:
@@ -43,7 +44,11 @@ def tigr_ui_label_family(root: str, locale: str, weight: int, px: int) -> int:
             return 0
 
     fitted: int = 0
-    if 9 <= px and px <= 32:
+    if compatible_bold and weight == 700:
+        fitted = dui_fonts_load_file(app + "/TigrUI-Compatible-Bold.ttf")
+        if fitted == 0:
+            return 0
+    elif 9 <= px and px <= 32:
         fitted = dui_fonts_load_file(app + "/hint/" + file + "-" + str(px) + ".ttf")
     name: str = "TigrUI/" + str(fitted) + "/" + str(scalable) + "/" + str(extra)
     family: int = dui_font_family(name)

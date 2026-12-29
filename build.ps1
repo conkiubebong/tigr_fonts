@@ -1,7 +1,8 @@
 # Builds the fonts into fonts\ and draws preview\sample.png.
 param(
     [switch]$CompatibleIcons,
-    [string]$LucideReference = 'modules/tigr_daomaiui/daomaiui/resources/lucide.ttf'
+    [string]$LucideReference = 'modules/tigr_daomaiui/daomaiui/resources/lucide.ttf',
+    [string]$SelawikBold
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,6 +21,10 @@ if ($CompatibleIcons) {
         throw 'Lucide font missing. Install tigr_daomaiui or pass -LucideReference pointing to lucide-static 0.460.0.'
     }
     & $daomai run --native @paths --path tools tools\compatible_icons.tg -- $LucideReference fonts/app
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if ($SelawikBold) {
+    & $daomai run --native @paths --path tools tools\compatible_bold.tg -- $SelawikBold fonts/app
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 & "$PSScriptRoot\tools\preview.ps1"

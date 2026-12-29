@@ -1,0 +1,78 @@
+"""Build an optional OFL Bold face using Selawik 1.01 and TigrUI metrics."""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import _dui_ttf_u16, dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from stroke import Outline
+from ttf import Font, UNITS, build
+
+SELAWIK_BOLD_SHA256: str = "f0db5e174a90e0956ad7d2844bdca1d5e6da92ec65b2c04e57ba9b180668c904"
+
+
+def import_glyph(source: TtfFont, gid: int, advance: int) -> Outline:
+    parsed: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(source, gid, parsed), "cannot read glyph " + str(gid)
+    out: Outline = Outline()
+    out.on.extend(parsed.on)
+    out.ends.extend(parsed.ends)
+    unit: int = source.units_per_em
+    width: int = (dui_ttf_advance(source, gid) * UNITS + unit // 2) // unit
+    shift: int = (advance - width) // 2
+    for i in range(len(parsed.xs)):
+        out.xs.append((parsed.xs[i] * UNITS + unit // 2) // unit + shift)
+        out.ys.append((parsed.ys[i] * UNITS + unit // 2) // unit)
+    return out
+
+
+def main() -> None:
+    assert len(sys.argv) == 3, "usage: compatible_bold <selawkb.ttf> <fonts/app>"
+    input: list[int] = fs.read_file(sys.argv[1])
+    assert sha256_hex(input) == SELAWIK_BOLD_SHA256, "expected microsoft/Selawik 1.01 Bold"
+    selawik: TtfFont = dui_ttf_load(input)
+    assert selawik.err == 0 and selawik.units_per_em == 2048
+    app: str = sys.argv[2]
+    base: TtfFont = dui_ttf_load(fs.read_file(app + "/TigrUI-Bold.ttf"))
+    assert base.err == 0 and base.units_per_em == UNITS
+    ofl: list[int] = fs.read_file("data/OFL-Selawik.txt")
+    assert len(ofl) > 0
+
+    font: Font = Font("Tigr UI Compatible Bold", 700, False)
+    font.notice = "Copyright 2015 Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik. Tigr contributions are from tigr_fonts."
+    font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt)"
+    font.ascent = base.ascent
+    font.descent = -base.descent
+    font.typo_gap = base.typo_gap
+    glyph_ids: dict[int, int] = {}
+    borrowed: int = 0
+    for cp in range(0, 0x3000):
+        gid: int = dui_ttf_glyph_index(base, cp)
+        if gid == 0 and cp != 0:
+            continue
+        width: int = dui_ttf_advance(base, gid)
+        compatible: int = dui_ttf_glyph_index(selawik, cp)
+        glyph_ids[gid] = len(font.cps)
+        if compatible > 0 and 33 <= cp and cp <= 0x024F:
+            font.add(cp, width, import_glyph(selawik, compatible, width))
+            borrowed += 1
+        else:
+            font.add(cp, width, import_glyph(base, gid, width))
+    for i in range(base.kern_count):
+        row: int = base.kern_pairs + i * 6
+        left: int = _dui_ttf_u16(base, row)
+        right: int = _dui_ttf_u16(base, row + 2)
+        raw: int = _dui_ttf_u16(base, row + 4)
+        if left in glyph_ids and right in glyph_ids:
+            key: int = glyph_ids[left] * 65536 + glyph_ids[right]
+            font.kern[key] = raw if raw < 32768 else raw - 65536
+
+    fs.write_file(app + "/TigrUI-Compatible-Bold.ttf", build(font))
+    fs.write_file(app + "/OFL-Selawik.txt", ofl)
+    print("Compatible Bold: " + str(borrowed) + " Selawik outlines, " + str(len(font.cps) - borrowed - 1) +
+          " Tigr code points, " + str(len(font.kern)) + " kerning pairs")
+
+
+main()
