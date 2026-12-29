@@ -1,0 +1,121 @@
+"""Build optional OFL number and console faces from pinned, open outlines."""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS
+from stroke import CAP_ROUND, Outline, Style, stroke
+from ttf import Font, build
+
+ROLE_UPEM: int = 2048
+MONO_CELL: int = 1126
+DINISH_SHA256: str = "38f559a314c89acf900e390a57c653e079b9e50fb0b184aa819c478fd26652dc"
+COUSINE_SHA256: str = "1da22250675fc4c42fcf3a9736c44bc0570516105331443b663fd5cfbd1412fe"
+
+
+def at_role_scale(value: int, units: int) -> int:
+    return (value * ROLE_UPEM + units // 2) // units
+
+
+def fallback_glyph(source: TtfFont, gid: int) -> Outline:
+    parsed: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(source, gid, parsed), "cannot read Tigr glyph " + str(gid)
+    out: Outline = Outline()
+    out.on.extend(parsed.on)
+    out.ends.extend(parsed.ends)
+    for i in range(len(parsed.xs)):
+        out.xs.append(at_role_scale(parsed.xs[i], source.units_per_em))
+        out.ys.append(at_role_scale(parsed.ys[i], source.units_per_em))
+    return out
+
+
+def fitted_glyph(source: TtfFont, cp: int, bounds: list[int]) -> Outline:
+    """Map an open glyph's enclosing rectangle onto the measured rectangle."""
+    out: Outline = Outline()
+    if cp == 32:
+        return out
+    gid: int = dui_ttf_glyph_index(source, cp)
+    parsed: TtfOutline = TtfOutline()
+    assert gid > 0 and dui_ttf_outline(source, gid, parsed), "missing open glyph " + str(cp)
+    assert len(parsed.xs) > 0
+    left: int = min(parsed.xs)
+    bottom: int = min(parsed.ys)
+    width: int = max(parsed.xs) - left
+    height: int = max(parsed.ys) - bottom
+    assert width > 0 and height > 0
+    out.on.extend(parsed.on)
+    out.ends.extend(parsed.ends)
+    for i in range(len(parsed.xs)):
+        out.xs.append(bounds[2] + ((parsed.xs[i] - left) * (bounds[4] - bounds[2]) + width // 2) // width)
+        out.ys.append(bounds[3] + ((parsed.ys[i] - bottom) * (bounds[5] - bounds[3]) + height // 2) // height)
+    return out
+
+
+def distinguish_zero(out: Outline, bounds: list[int]) -> None:
+    """Add a short diagonal inside zero so it stays distinct from O in logs."""
+    width: float = float(bounds[4] - bounds[2])
+    height: float = float(bounds[5] - bounds[3])
+    left: float = float(bounds[2])
+    bottom: float = float(bounds[3])
+    start: int = len(out.xs)
+    stroke(out, [left + width * 0.32, left + width * 0.68],
+           [bottom + height * 0.33, bottom + height * 0.67],
+           Style(94, 100, 0, CAP_ROUND))
+    for i in range(start, len(out.xs)):
+        out.on.append(1)
+
+
+def main() -> None:
+    assert len(sys.argv) == 4, "usage: compatible_roles <digits|console> <open.ttf> <fonts/app>"
+    role: str = sys.argv[1]
+    assert role == "digits" or role == "console"
+    mono: bool = role == "console"
+    hash: str = COUSINE_SHA256 if mono else DINISH_SHA256
+    input: list[int] = fs.read_file(sys.argv[2])
+    assert sha256_hex(input) == hash, "unexpected source font; use the pinned " + role + " font"
+    open_font: TtfFont = dui_ttf_load(input)
+    assert open_font.err == 0
+    app: str = sys.argv[3]
+    prefix: str = "TigrMono" if mono else "TigrDigits"
+    original: TtfFont = dui_ttf_load(fs.read_file(app + "/" + prefix + "-Regular.ttf"))
+    assert original.err == 0 and original.kern_count == 0
+    license_name: str = "OFL-Cousine.txt" if mono else "OFL-DINish.txt"
+    license_text: list[int] = fs.read_file("data/" + license_name)
+    assert len(license_text) > 0
+
+    family: str = "Tigr Mono Compatible" if mono else "Tigr Digits Compatible"
+    font: Font = Font(family, 400, False)
+    font.units_per_em = ROLE_UPEM
+    font.fixed_pitch = mono
+    font.ascent = at_role_scale(original.ascent, original.units_per_em)
+    font.descent = at_role_scale(-original.descent, original.units_per_em)
+    font.typo_gap = at_role_scale(original.typo_gap, original.units_per_em)
+    font.notice = "Copyright 2026 The Cousine Project Authors; modifications from Tigr fonts." if mono else "Copyright 2021 The DINish Project Authors; modifications from Tigr fonts."
+    font.licence = "SIL Open Font License, Version 1.1 (" + license_name + ")"
+    rows: list[list[int]] = MONO_BOUNDS if mono else DIGITS_BOUNDS
+    # The base Tigr fonts use a BMP cmap. Keep the original fallback repertoire.
+    measured: int = 0
+    for cp in range(65535):
+        gid: int = dui_ttf_glyph_index(original, cp)
+        if measured < len(rows) and cp == rows[measured][0]:
+            bounds: list[int] = rows[measured]
+            assert not mono or bounds[1] == MONO_CELL
+            outline: Outline = fitted_glyph(open_font, cp, bounds)
+            if mono and cp == 48:
+                distinguish_zero(outline, bounds)
+            font.add(cp, bounds[1], outline)
+            measured += 1
+        elif gid > 0 or cp == 0:
+            advance: int = MONO_CELL if mono else at_role_scale(dui_ttf_advance(original, gid), original.units_per_em)
+            font.add(cp, advance, fallback_glyph(original, gid))
+    assert measured == len(rows)
+    fs.write_file(app + "/" + prefix + "-Compatible.ttf", build(font))
+    fs.write_file(app + "/" + license_name, license_text)
+    print(family + ": " + str(measured) + " measured glyph slots, " + str(len(font.cps) - 1) + " mapped code points")
+
+
+main()

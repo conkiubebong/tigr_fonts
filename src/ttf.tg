@@ -11,6 +11,8 @@ class Font:
     family: str
     weight_class: int
     italic: bool
+    units_per_em: int
+    fixed_pitch: bool
     ascent: int             # line box; an icon-only font sets its own
     descent: int
     typo_gap: int           # OS/2 typographic line gap in font units
@@ -25,6 +27,8 @@ class Font:
         self.family = family
         self.weight_class = weight_class
         self.italic = italic
+        self.units_per_em = UNITS
+        self.fixed_pitch = False
         self.ascent = ASCENT
         self.descent = DESCENT
         self.typo_gap = 0
@@ -313,7 +317,7 @@ def build(f: Font) -> list[int]:
     u32_(head, 0)                 # checkSumAdjustment, filled in at the end
     u32_(head, 1594834165)        # magic 0x5F0F3CF5
     u16_(head, 3)
-    u16_(head, UNITS)
+    u16_(head, f.units_per_em)
     zeros(head, 16)
     for v in box:
         u16_(head, v)
@@ -360,7 +364,7 @@ def build(f: Font) -> list[int]:
     u16_(os2, 5)
     u16_(os2, 0)                  # embedding allowed
     for v in [650, 600, 0, 75, 650, 600, 0, 350, 50, 260]:
-        u16_(os2, v)
+        u16_(os2, (v * f.units_per_em + UNITS // 2) // UNITS)
     u16_(os2, 0)
     zeros(os2, 10)
     u32_(os2, 536871555)          # Latin, Latin-1, extended additional, Greek, Cyrillic
@@ -382,15 +386,17 @@ def build(f: Font) -> list[int]:
     u16_(os2, f.descent)
     u32_(os2, 415)                # code pages 1250-1254, 1257, 1258
     u32_(os2, 0)
-    u16_(os2, 500)
-    u16_(os2, 700)
+    u16_(os2, f.units_per_em // 2)
+    u16_(os2, f.units_per_em * 7 // 10)
     u16_(os2, 0)
     u16_(os2, 32)
     u16_(os2, 0)
 
     post: list[int] = []
     u32_(post, 196608)
-    zeros(post, 28)
+    zeros(post, 8)
+    u32_(post, 1 if f.fixed_pitch else 0)
+    zeros(post, 16)
 
     tags: list[str] = ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "post"]
     tables: list[list[int]] = [os2, _cmap(f), glyf, head, hhea, hmtx, loca, maxp, _name(f), post]

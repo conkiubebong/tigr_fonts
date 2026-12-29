@@ -2,7 +2,9 @@
 param(
     [switch]$CompatibleIcons,
     [string]$LucideReference = 'modules/tigr_daomaiui/daomaiui/resources/lucide.ttf',
-    [string]$SelawikBold
+    [string]$SelawikBold,
+    [string]$DINishMedium,
+    [string]$CousineRegular
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,6 +27,14 @@ if ($CompatibleIcons) {
 }
 if ($SelawikBold) {
     & $daomai run --native @paths --path tools tools\compatible_bold.tg -- $SelawikBold fonts/app
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if ($DINishMedium) {
+    & $daomai run --native @paths --path tools tools\compatible_roles.tg -- digits $DINishMedium fonts/app
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if ($CousineRegular) {
+    & $daomai run --native @paths --path tools tools\compatible_roles.tg -- console $CousineRegular fonts/app
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 & "$PSScriptRoot\tools\preview.ps1"

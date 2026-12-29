@@ -4,6 +4,7 @@
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout] [compatible-bold]
     score.exe verify-compatible-bold <fonts_dir>
+    score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [holdout]
     score.exe app-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe compatible-icons <lucide.ttf> <generated_fonts_app_dir>
     score.exe verify-ui-metrics <generated_fonts_app_dir>
@@ -15,6 +16,7 @@ import sys
 import tigrfs_windows as fs
 from canvas import Canvas, load
 from icons import LUCIDE
+from sfnt import be32, tables_of
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
 from daomaiui.text.font_registry import dui_font_family_at, dui_font_family_pick, dui_fonts_load_file
@@ -314,6 +316,76 @@ def verify_compatible_bold(root: str) -> None:
           " pair adjustments; app routes Latin and Hangul to their intended faces")
 
 
+def check_role_map(original: TtfFont, fitted: TtfFont, reference: TtfFont, mono: bool) -> None:
+    assert fitted.err == 0 and reference.err == 0 and original.err == 0
+    assert fitted.units_per_em == 2048 and fitted.units_per_em == reference.units_per_em
+    assert fitted.kern_count == 0
+    matched: int = 0
+    for cp in range(1, 65535):
+        old: int = dui_ttf_glyph_index(original, cp)
+        new: int = dui_ttf_glyph_index(fitted, cp)
+        anchor: bool = not mono and (cp == 72 or cp == 120)
+        assert (new > 0) == (old > 0 or anchor), "role cmap differs: " + str(cp)
+        if new > 0:
+            width: int = 1126
+            if not mono:
+                ref_gid: int = dui_ttf_glyph_index(reference, cp)
+                assert ref_gid > 0, "missing numeric reference glyph " + str(cp)
+                width = dui_ttf_advance(reference, ref_gid)
+            assert width == dui_ttf_advance(fitted, new), "role advance differs: " + str(cp)
+            matched += 1
+    print("verified " + str(matched) + " " + ("console" if mono else "numeric") + " code points and advances")
+
+
+def score_role_lines(reference: DuiFace, candidate: DuiFace, samples: list[str], label: str) -> None:
+    sum_score: float = 0.0
+    low: float = 1.0
+    max_drift: int = 0
+    for px in range(9, 21):
+        subtotal: float = 0.0
+        for text in samples:
+            score: float = line_similarity(reference, candidate, text, px)
+            subtotal += score
+            low = min(low, score)
+            max_drift = max(max_drift, prefix_drift(reference, candidate, text, px))
+        sum_score += subtotal
+        print(label + " " + str(px) + "px line " + pct(subtotal / float(len(samples))))
+    print(label + " mean/worst line " + pct(sum_score / float(12 * len(samples))) + "/" + pct(low) +
+          ", largest prefix drift (1/64 px) " + str(max_drift))
+
+
+def numeric_console(system: str, app: str, holdout: bool) -> None:
+    """Independent number and log labels, plus a long-column alignment check."""
+    digits: DuiFace = load(system + "/bahnschrift.ttf")
+    console: DuiFace = load(system + "/consola.ttf")
+    old_digits: DuiFace = load(app + "/TigrDigits-Regular.ttf")
+    old_console: DuiFace = load(app + "/TigrMono-Regular.ttf")
+    new_digits: DuiFace = load(app + "/TigrDigits-Compatible.ttf")
+    new_console: DuiFace = load(app + "/TigrMono-Compatible.ttf")
+    check_role_map(old_digits.font, new_digits.font, digits.font, False)
+    check_role_map(old_console.font, new_console.font, console.font, True)
+    mono_data: list[int] = fs.read_file(app + "/TigrMono-Compatible.ttf")
+    assert be32(mono_data, tables_of(mono_data)["post"] + 12) == 1, "console lacks the fixed-pitch flag"
+    numbers: list[str] = ["13:07:52", "0.004%", "-206,93 +875.41", "722.594.631"]
+    logs: list[str] = ["0O 1lI | _- []{}<>", "ERROR: config[2] != null", "Đã nạp cấu hình · mã 12", "y = (x + 4) / 2"]
+    if holdout:
+        numbers = ["06:21:47", "+442,05 -61.20%", "595.656", "99.99%"]
+        logs = ["2026-12-09 08:41:00", "[WARN] 0 != O; 1 != l", "Bộ nhớ đệm: 1.024 B", "if (size > 0) { ok(); }"]
+    score_role_lines(digits, old_digits, numbers, "original digits")
+    score_role_lines(digits, new_digits, numbers, "compatible digits")
+    score_role_lines(console, old_console, logs, "original console")
+    score_role_lines(console, new_console, logs, "compatible console")
+    for columns in [80, 132]:
+        text: str = ""
+        for i in range(columns):
+            text += "W0I1. "[i % 6]
+        old_drift: int = 0
+        for px in range(9, 21):
+            assert prefix_drift(console, new_console, text, px) == 0, "console drift at " + str(px) + "px"
+            old_drift = max(old_drift, prefix_drift(console, old_console, text, px))
+        print(str(columns) + " columns: maximum drift " + str(old_drift) + "/64 px original, 0/64 px compatible")
+
+
 def app_icons(reference: DuiFace, app: str) -> None:
     cps: list[int] = []
     for entry in fs.read_text(app + "/TigrApp-Icons.txt").split("\n"):
@@ -420,6 +492,9 @@ def main() -> None:
         return
     if sys.argv[1] == "verify-compatible-bold":
         verify_compatible_bold(sys.argv[2])
+        return
+    if sys.argv[1] == "numeric-console":
+        numeric_console(sys.argv[2], sys.argv[3], len(sys.argv) > 4 and sys.argv[4] == "holdout")
         return
     if sys.argv[1] == "app-icons":
         app_icons(load(sys.argv[2]), sys.argv[3])
