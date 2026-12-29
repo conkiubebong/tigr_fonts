@@ -310,6 +310,13 @@ và dấu để giữ chỗ nối. `verify-optical-position <before> <after> hor
 kiểm điểm điều khiển, thứ tự contour và advance. `verify-optical-ui`
 kiểm số vùng mực và lòng chữ trong bốn pha ngang.
 
+Các bản tương thích Regular, Semibold và Bold còn có 222 hiệu chỉnh
+đầu móc của chữ thuộc nhóm `Ơ/Ư/ơ/ư` ở 9–20 px. Điểm ở chỗ nối được
+giữ cố định. Chuyển động tăng dần về đầu móc và giữ nguyên thân,
+dấu thanh và chiều rộng khi đặt chữ. Chạy `verify-horn-tips <before> <after>`
+để so đường nét với gói liền trước và `verify-optical-ui` để kiểm các
+vùng mực và lòng chữ ở bốn pha ngang.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang

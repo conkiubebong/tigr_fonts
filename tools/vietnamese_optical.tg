@@ -243,6 +243,38 @@ def fit_horned_body(original: Outline, donor: Outline, body_count: int, horn_cou
     return out
 
 
+def fit_horn_tip(shape: Outline, base: VietnameseParts, toned: bool, shift: list[int]) -> Outline:
+    """Move the exposed horn tip, with zero displacement at the shoulder."""
+    # These forms have one horn and at most one detached tone, at the end.
+    # Count back from the horn's end because a donor may have replaced the body.
+    horn: int = shape.ends[len(shape.ends) - 2] + 1 if toned else len(shape.xs)
+    body: int = horn - (len(base.shape.xs) - base.body_count)
+    assert 0 < body and body < horn and horn <= len(shape.xs)
+    assert (body - 1) in shape.ends and (horn - 1) in shape.ends
+    assert abs(shift[0]) < 80 and abs(shift[1]) < 80
+    right: int = shape.xs[0]
+    top: int = shape.ys[0]
+    for i in range(1, body):
+        right = max(right, shape.xs[i])
+        top = max(top, shape.ys[i])
+    out: Outline = Outline()
+    out.xs.extend(shape.xs)
+    out.ys.extend(shape.ys)
+    out.on.extend(shape.on)
+    out.ends.extend(shape.ends)
+    for i in range(body, horn):
+        reach: int = max(shape.xs[i] - right, shape.ys[i] - top)
+        blend: int = min(80, max(0, reach - 8))
+        out.xs[i] += (shift[0] * blend + 40) // 80
+        out.ys[i] += (shift[1] * blend + 40) // 80
+    start: int = body
+    for end in shape.ends:
+        if start <= end and end < horn:
+            assert signed_area(shape, start, end) * signed_area(out, start, end) > 0, "invalid horn contour winding"
+            start = end + 1
+    return out
+
+
 def fit_vietnamese_body_interior(glyph: Outline, count: int, donor: Outline, tuning: list[int]) -> Outline:
     """Fit only the body; the detached marks retain their coordinates and contour flags."""
     if count <= 0 or count >= len(glyph.xs) or not ((count - 1) in glyph.ends):
