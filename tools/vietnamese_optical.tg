@@ -2,7 +2,7 @@
 
 from daomaiui.text.true_type import TtfFont, TtfOutline, dui_ttf_glyph_index, dui_ttf_outline
 from stroke import Outline
-from optical_strokes import fit_stroke_interior, fit_stroke_weight, signed_area
+from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_ink, signed_area
 
 
 HORN_FORMS: list[str] = ["ƠỚỜỞỠỢ", "ƯỨỪỬỮỰ", "ơớờởỡợ", "ưứừửữự"]
@@ -522,3 +522,20 @@ def fit_breve_marks(shape: Outline, limit_bottom: int, limit_top: int, row: list
     if tone != unchanged:
         out = with_vietnamese_tone(out, body_count, limit_bottom, limit_top, [row[0], 0] + tone)
     return out
+
+
+def fit_console_part(source: Outline, row: list[int], bottom: int, top: int) -> Outline:
+    """Refine one console contour group while keeping the other group in place."""
+    count: int = row[1]
+    assert (count - 1) in source.ends
+    if row[2] >= 0:
+        return with_vietnamese_mark(source, count, bottom, top, row)
+    body: Outline = Outline()
+    body.xs.extend(source.xs[:count])
+    body.ys.extend(source.ys[:count])
+    body.on.extend(source.on[:count])
+    body.ends.extend([end for end in source.ends if end < count])
+    part: Outline = fit_role_ink(body, row[3:])
+    if len(part.xs) == 0:
+        return part
+    return with_native_console_body(source, part, count)

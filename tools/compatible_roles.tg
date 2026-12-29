@@ -9,12 +9,12 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZE, ROLE_STROKE_FITS, DIGITS_PERCENT
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
-from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS
+from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes
 from stroke import CAP_BUTT, CAP_ROUND, Outline, Style, sqrt_of, stroke
 from ttf import Font, build
-from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body
+from vietnamese_optical import console_body_prefix, with_native_console_body, with_vietnamese_body, fit_console_part
 from vietnamese_optical import HORN_FORMS, HORN_BASES, fit_horned_body
 
 ROLE_UPEM: int = 2048
@@ -518,6 +518,15 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                     gid: int = dui_ttf_glyph_index(source, cp)
                     assert gid > 0 and font.cps[gid] == cp
                     font.glyphs[gid] = fitted_glyph(open_font, cp, row)
+            for row in CONSOLE_PART_FITS:
+                if row[0] != px:
+                    continue
+                cp: int = row[1]
+                gid: int = dui_ttf_glyph_index(source, cp)
+                assert gid > 0 and font.cps[gid] == cp
+                shape: Outline = fit_console_part(font.glyphs[gid], row[1:], -font.descent, font.ascent)
+                assert len(shape.xs) > 0, "invalid console contour fit: " + chr(cp) + " at " + str(px) + " px"
+                font.glyphs[gid] = shape
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
