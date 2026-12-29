@@ -11,7 +11,7 @@
     d:x,y               a dot"""
 
 from stroke import Style, Outline, stroke, blob, sqrt_of, CAP_ROUND
-from glyphs import sin_fine
+from glyphs import sin_fine, nearest, fit_straight_stems
 
 GRID: float = 24.0
 PEN: int = 84            # 2 of 24 units on a 1000 unit em
@@ -134,16 +134,20 @@ class Path:
         return out
 
 
-def emit(out: Outline, p: Path, st: Style, ax: float, bx: float, ay: float, by: float) -> None:
+def emit(out: Outline, p: Path, st: Style, ax: float, bx: float, ay: float, by: float, ppem: int) -> None:
     xs: list[float] = []
     ys: list[float] = []
     for i in range(len(p.xs)):
         xs.append(ax + bx * p.xs[i])
         ys.append(ay + by * p.ys[i])
+    if ppem > 0:
+        units: float = 1000.0 / float(ppem)
+        fit_straight_stems(xs, ys, units, float(st.weight))
+        fit_straight_stems(ys, xs, units, float(st.weight))
     stroke(out, xs, ys, st)
 
 
-def paint_map(out: Outline, art: str, weight: int, ax: float, bx: float, ay: float, by: float) -> None:
+def paint_map(out: Outline, art: str, weight: int, ax: float, bx: float, ay: float, by: float, ppem: int = 0) -> None:
     """Draw the paths of `art` with a point (x, y) of it landing on (ax + bx x, ay + by y) font units."""
     st: Style = Style(weight, 100, 0, CAP_ROUND)
     for path in art.split(";"):
@@ -173,10 +177,13 @@ def paint_map(out: Outline, art: str, weight: int, ax: float, bx: float, ay: flo
                 v: list[float] = numbers(tok)
                 p.add(v[0], v[1], corner)
         if len(p.xs) > 0:
-            emit(out, p.rounded(), st, ax, bx, ay, by)
+            emit(out, p.rounded(), st, ax, bx, ay, by, ppem)
 
 
-def paint(out: Outline, art: str, weight: int = PEN, scale: float = 1.0, ox: float = 0.0, oy: float = 0.0) -> None:
+def paint(out: Outline, art: str, weight: int = PEN, scale: float = 1.0, ox: float = 0.0, oy: float = 0.0, ppem: int = 0) -> None:
     """Draw `art` on the icon grid; scale and offset (grid units) make room for a badge."""
     unit: float = 1000.0 / GRID
-    paint_map(out, art, weight, ox * unit, scale * unit, (GRID - oy) * unit, -scale * unit)
+    if ppem > 0 and weight * ppem < 1000:
+        # A fractional position cannot show a fully covered pixel if the stroke is thinner than one.
+        weight = nearest(1000.0 / float(ppem))
+    paint_map(out, art, weight, ox * unit, scale * unit, (GRID - oy) * unit, -scale * unit, ppem)

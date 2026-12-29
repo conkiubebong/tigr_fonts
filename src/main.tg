@@ -503,17 +503,18 @@ def art_of(lists: list[list[str]], name: str) -> str:
     return ""
 
 
-def app_icon(f: Font, cp: int, name: str, art: str, names: list[str]) -> None:
+def app_icon(f: Font, cp: int, name: str, art: str, names: list[str], ppem: int) -> None:
     o: Outline = Outline()
-    paint(o, art)
+    paint(o, art, ppem=ppem)
     f.add(cp, 1000, o)
     names.append(str(cp) + " " + name)
 
 
-def make_app_icons(names: list[str]) -> Font:
+def make_app_icons(names: list[str], ppem: int = 0) -> Font:
     """Every icon with the metrics of lucide.ttf (1000 units per em, all above the baseline, centred):
     a drop-in icon font for an application."""
-    f: Font = Font("Tigr App Icons", 400, False)
+    family: str = "Tigr App Icons" if ppem == 0 else "Tigr App Icons " + str(ppem)
+    f: Font = Font(family, 400, False)
     f.ascent = 1000
     f.descent = 0
     f.add(0, 1000, Outline())
@@ -532,7 +533,7 @@ def make_app_icons(names: list[str]) -> Font:
         if art == "":
             print("no drawing for " + name)
             continue
-        app_icon(f, cp, name, art, names)
+        app_icon(f, cp, name, art, names, ppem)
     for entry in LUCIDE:                       # every name an application may ask for
         kv: list[str] = entry.split("=")
         cp: int = to_int(kv[1])
@@ -541,7 +542,7 @@ def make_app_icons(names: list[str]) -> Font:
     next_cp: int = 61696                       # U+F100
     for line in NEW_ART:
         at: int = line.find("=")
-        app_icon(f, next_cp, line[0:at], line[at + 1:len(line)], names)
+        app_icon(f, next_cp, line[0:at], line[at + 1:len(line)], names, ppem)
         next_cp += 1
     return f
 
@@ -568,13 +569,16 @@ def main() -> None:
     emit(make_app_icons(app_names), "fonts\\app\\TigrApp-Icons.ttf")
     fs.write_text("fonts\\app\\TigrApp-Icons.txt", "\n".join(app_names) + "\n")
     print("app icons: " + str(len(app_names)))
+    fs.create_dir_all("fonts\\app\\hint")
+    for px in range(9, 21):
+        icon_names: list[str] = []
+        emit(make_app_icons(icon_names, px), "fonts\\app\\hint\\TigrApp-Icons-" + str(px) + ".ttf")
     if fs.exists("work\\icons-only"):
         return
     emit(make("Tigr UI", ui_r, 400), "fonts\\app\\TigrUI-Regular.ttf")
     emit(make("Tigr UI Bold", ui_b, 700), "fonts\\app\\TigrUI-Bold.ttf")
     mono: Style = Style(76, 92, 0, CAP_ROUND)
     emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
-    fs.create_dir_all("fonts\\app\\hint")
     for px in range(9, 33):
         for bold in [False, True]:
             face: str = "Regular"

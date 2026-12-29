@@ -1,4 +1,5 @@
 """readability.exe out_dir regular.ttf bold.ttf ref_regular.ttf ref_bold.ttf
+   readability.exe out_dir before_app_dir after_app_dir
 Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
 uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
 lines.bmp / marks.bmp enlarged so every pixel can be judged, and ui.bmp at true size."""
@@ -8,7 +9,9 @@ import tigrfs_windows as fs
 from daomaiui.text.font_registry import dui_fonts_load_file
 from daomaiui.text.font_registry_text import dui_fonts_draw_text
 from daomaiui.text.labels import dui_font_handle
-from canvas import Canvas
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 
 INK: int = 0xFF1F2328
 GREY: int = 0xFF8A7878
@@ -33,6 +36,69 @@ MARKS: list[str] = [
     "Á À Ả Ã Ạ Ấ Ầ Ẩ Ẫ Ế Ề Ể Ễ",
     "Ố Ồ Ổ Ỗ Ớ Ờ Ở Ỡ Ứ Ữ Ñ ñ ü",
 ]
+
+def ink(face: DuiFace, text: str, px: int) -> list[int]:
+    c: Canvas = Canvas(640, px * 3)
+    c.text(face, 6, px * 2, text, px)
+    total: int = 0
+    strong: int = 0
+    for pixel in c.pix:
+        value: int = 255 - (pixel & 255)
+        total += value
+        if value >= 224:
+            strong += value
+    assert total > 0
+    return [strong * 1000 // total, total]
+
+
+def small_faces(output: str, before: str, after: str) -> None:
+    sample: str = "Đã xác định một giới hạn bộ nhớ trong DaoMai v0.2.28."
+    baseline_icons: DuiFace = load(before + "/TigrApp-Icons.ttf")
+    names: str = fs.read_text(before + "/TigrApp-Icons.txt")
+    assert fs.read_text(after + "/TigrApp-Icons.txt") == names
+    icon_codes: list[int] = []
+    for line in names.split("\n"):
+        if line != "":
+            icon_codes.append(int(line[0:line.find(" ")]))
+    icons: str = "".join([chr(cp) for cp in [57456, 57420, 57665, 57632, 57778, 57448, 57688, 57685, 57625, 57564]])
+    preview_sizes: list[int] = [10, 12, 14, 16, 18, 20]
+    height: int = 34
+    for size in preview_sizes:
+        height += 6 * size
+    c: Canvas = Canvas(1040, height)
+    label: DuiFace = load(before + "/TigrUI-Regular.ttf")
+    c.text(label, 8, 17, "Before", 12, INK)
+    c.text(label, 528, 17, "After", 12, INK)
+    y: int = 26
+    for px in range(9, 21):
+        for name in ["Regular", "Bold", "Icons"]:
+            old_path: str = "/hint/TigrUI-" + name + "-" + str(px) + ".ttf"
+            new_path: str = old_path
+            text: str = sample
+            if name == "Icons":
+                old_path = "/TigrApp-Icons.ttf"
+                new_path = "/hint/TigrApp-Icons-" + str(px) + ".ttf"
+                text = icons
+            old: DuiFace = baseline_icons if name == "Icons" else load(before + old_path)
+            new: DuiFace = load(after + new_path)
+            if name == "Icons":
+                for cp in icon_codes:
+                    old_glyph: int = dui_ttf_glyph_index(old.font, cp)
+                    new_glyph: int = dui_ttf_glyph_index(new.font, cp)
+                    assert old_glyph > 0 and new_glyph > 0
+                    assert dui_ttf_advance(new.font, new_glyph) == dui_ttf_advance(old.font, old_glyph)
+            for ch in text:
+                assert dui_ttf_glyph_index(new.font, ord(ch)) > 0
+            old_ink: list[int] = ink(old, text, px)
+            new_ink: list[int] = ink(new, text, px)
+            print(str(px) + " " + name + " strong-per-mille " + str(old_ink[0]) + " -> " + str(new_ink[0]) + " ink " + str(old_ink[1]) + " -> " + str(new_ink[1]))
+            if px in preview_sizes:
+                c.text(old, 8, y + px, text, px, INK)
+                c.text(new, 528, y + px, text, px, INK)
+                y += px * 2
+    c.vline(519)
+    fs.create_dir_all(output)
+    c.save(output + "/small-faces.bmp")
 
 
 def draw(c: Canvas, x: int, y: int, s: str, face: int, px: int, color: int) -> int:
@@ -72,6 +138,9 @@ def sheet(path: str, texts: list[str], faces: list[int], sizes: list[int], color
 
 def main() -> None:
     out: str = sys.argv[1]
+    if len(sys.argv) == 4:
+        small_faces(out, sys.argv[2], sys.argv[3])
+        return
     ids: list[int] = []
     for i in range(2, 6):
         ids.append(dui_fonts_load_file(sys.argv[i]))

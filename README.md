@@ -26,6 +26,11 @@ Advance widths equal Segoe UI's (bold: Segoe UI Semibold's), so a label that fit
 9–32 px, dành cho bộ vẽ không có hinting. Dấu tiếng Việt được xếp theo từng điểm ảnh, chừa hàng trống để
 không dính vào chữ. Nạp đúng file của cỡ đang vẽ. One face per pixel size, for renderers without hinting.
 
+Khi build từ mã nguồn, `fonts/app/hint/` cũng có `TigrApp-Icons-9.ttf` đến
+`TigrApp-Icons-20.ttf`. Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
+`TigrApp-Icons-14.ttf` ở 14 px. Các bản này giữ mã ký tự và bề rộng của 475 icon.
+Dùng `TigrApp-Icons.ttf` cho các cỡ còn lại.
+
 Nét chữ và icon được vẽ riêng cho repo này (`src/glyphs.tg`, `src/icons.tg`). Một số icon dùng
 cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình vẽ không lấy từ Lucide.
 
@@ -128,3 +133,8 @@ daomai install -y tigr_fs
 Kiểm tra chữ nhỏ / small-text check: `tools/readability.tg` draws Vietnamese and Spanish at 9-14 px through tigr_daomaiui's
 own text path, beside a reference face. Build it with `--path tools` and tigr_daomaiui, then
 `readability.exe <out_dir> TigrUI-Regular.ttf TigrUI-Bold.ttf <ref.ttf> <ref-bold.ttf>`.
+
+Để so hai bộ font xuất ra từ `fonts/app`, chạy
+`readability.exe <out_dir> <before_app_dir> <after_app_dir>`. Bài kiểm vẽ ở 9–20 px
+và in tỷ lệ lượng mực nằm trong pixel có độ phủ ít nhất 224/255, kèm tổng lượng mực.
+Tệp `small-faces.bmp` đặt bản trước ở trái, bản sau ở phải, ở kích thước hiển thị thật.
