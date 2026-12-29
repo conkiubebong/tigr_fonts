@@ -545,8 +545,40 @@ def label_layout_cases(root: str) -> None:
     print("verified NFC, CRLF, Thai vowel and tone groups, kana, NBSP, NNBSP, WJ, ZWSP and ellipsis")
 
 
+def vietnamese_optical_layout(root: str) -> None:
+    """Check wrapping at measured boundaries of the localized optical face."""
+    label: str = "Thêm thiết bị vào thư mục"
+    decomposed: str = "The" + chr(0x0302) + "m thiết bị vào thư mục"
+    nbsp: str = chr(0xA0)
+    narrow: str = chr(0x202F)
+    checks: int = 0
+    for px in [11, 14, 15, 16]:
+        family: int = tigr_ui_label_family(root, "vi-VN", 600, px, False, True)
+        assert family > 0
+        font: int = dui_font_family_handle(family, px)
+        whole: int = dui_text_width(label, font)
+        assert whole > 1 and dui_text_width(nbsp, font) == dui_text_width(" ", font)
+        assert 0 < dui_text_width(narrow, font) and dui_text_width(narrow, font) < dui_text_width(" ", font)
+        assert dui_text_width(chr(0x2060), font) == 0 and dui_text_width(chr(0x200B), font) == 0
+        assert tigr_display_text(decomposed) == label
+        assert tigr_wrap_label(decomposed, font, whole) == [label]
+        for width in [whole - 1, whole // 2]:
+            wrapped: list[str] = tigr_wrap_label(decomposed, font, width)
+            assert without_break_spaces("".join(wrapped)) == without_break_spaces(label)
+            for line in wrapped:
+                assert dui_text_width(line, font) <= width
+            shortened: str = tigr_ellipsize_label(decomposed, font, width)
+            assert dui_text_width(shortened, font) <= width
+            checks += 1
+        block: Canvas = Canvas(whole + 8, px * 3)
+        advance: int = dui_fonts_draw_text(block.pix, block.w, block.h, 0, 0, block.w, block.h, 2, 2, label, font, INK)
+        assert advance == whole
+    print("verified " + str(checks) + " Vietnamese optical wrap and ellipsis boundaries")
+
+
 def label_layout(output: str, root: str) -> None:
     label_layout_cases(root)
+    vietnamese_optical_layout(root)
     locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
     texts: list[str] = [
         "Save a copy of this file.",

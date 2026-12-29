@@ -278,6 +278,15 @@ Advance từng glyph giữ nguyên, còn độ dài cả dòng có thể đổi 
 kiểm các cặp đã đổi, đo qua DaoMaiUI và đối chiếu bảng outline, cmap,
 advance và số đo dòng.
 
+Locale `vi` hoặc `vi-VN` có bản Semibold tương thích `-vi.ttf` ở 9–20 px.
+Bản này bù đúng một đơn vị 1/64 px khi sai số làm tròn của chữ đứng trước
+đã được đo ở cỡ đó và bảng kerning có thể biểu diễn đúng bước bù. Phép bù
+chỉ áp dụng trước chữ Latin hoặc dấu câu/dấu cách
+thông thường đã công bố trong bảng hiệu chỉnh. Advance của chữ đứng
+riêng, các dấu kết hợp và khoảng trắng đặc biệt đều giữ nguyên.
+Thêm `vi` vào cuối lệnh `verify-spacing-refinements` khi gói đối chiếu
+đã có hiệu chỉnh chung và bản tiếng Tây Ban Nha.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang

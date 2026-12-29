@@ -24,8 +24,10 @@ def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) ->
 def tigr_ui_optical_label_path(app: str, language: str, face: str, px: int) -> str:
     """Resolve the optional compatible face for a language and physical pixel size."""
     stem: str = app + "/hint/TigrUI-Compatible-" + face + "-" + str(px)
-    if language == "es" and face == "Semibold" and fs.exists(stem + "-es.ttf"):
-        return stem + "-es.ttf"
+    if (language == "es" or language == "vi") and face == "Semibold":
+        localized: str = stem + "-" + language + ".ttf"
+        if fs.exists(localized):
+            return localized
     return stem + ".ttf"
 
 

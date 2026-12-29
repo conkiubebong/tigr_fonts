@@ -8,7 +8,7 @@
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements]
     score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir>
-    score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
     score.exe optical-phases <system_font_dir> <generated_fonts_app_dir>
     score.exe verify-stroke-fit <baseline_fonts_dir> <fitted_fonts_dir> [interior|roles]
     score.exe verify-role-alignment <baseline_fonts_dir> <fitted_fonts_dir>
@@ -46,6 +46,7 @@ from optical_strokes import fit_local_interior, fit_optical_position, fit_role_a
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS
 from optical_spacing_metrics import UI_PAIR_DELTAS, ui_sized_pair_deltas
+from optical_spacing_metrics import UI_VI_ROUNDING_FOLLOWERS, ui_kern_after_rounding, ui_vi_rounding_rows
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body
@@ -398,8 +399,8 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
             standard: DuiFace = load(path)
             for i in range(len(locale)):
                 fitted: DuiFace = standard
-                if compatible == "optical" and locale[i] == "es":
-                    fitted = load(tigr_ui_optical_label_path(app, "es", faces[role], px))
+                if compatible == "optical" and (locale[i] == "es" or locale[i] == "vi"):
+                    fitted = load(tigr_ui_optical_label_path(app, locale[i], faces[role], px))
                 size_score: float = 0.0
                 size_min: float = 1.0
                 size_drift: int = 0
@@ -524,7 +525,7 @@ def verify_spacing_tables(before: str, after: str, localized: bool) -> None:
             assert original[a:a + size] == fitted[b:b + size], "spacing changed table: " + tag
 
 
-def verify_spacing_face(before: str, after: str, rows: list[list[int]], px: int, localized: bool) -> int:
+def verify_spacing_face(before: str, after: str, rows: list[list[int]], px: int, localized: bool, rounding: bool = False) -> int:
     verify_spacing_tables(before, after, localized)
     a: DuiFace = load(before)
     b: DuiFace = load(after)
@@ -541,11 +542,14 @@ def verify_spacing_face(before: str, after: str, rows: list[list[int]], px: int,
         value: int = dui_ttf_kern(a.font, left, right) + row[2]
         expected[key] = value
         assert dui_ttf_kern(b.font, left, right) == value
-        l: str = chr(row[0])
-        r: str = chr(row[1])
-        pair: str = l + r
-        advance: int = dui_glyph_measure_text_fx(b, l, px) + dui_glyph_measure_text_fx(b, r, px)
-        assert dui_glyph_measure_text_fx(b, pair, px) == advance + (value * px * 64 + 500) // 1000
+        if rounding:
+            assert _dui_glyph_kern_fx(b, left, right, px * 64) - _dui_glyph_kern_fx(a, left, right, px * 64) == row[3]
+        if not rounding or row[1] == 32 or row[1] == ord("n"):
+            l: str = chr(row[0])
+            r: str = chr(row[1])
+            pair: str = l + r
+            advance: int = dui_glyph_measure_text_fx(b, l, px) + dui_glyph_measure_text_fx(b, r, px)
+            assert dui_glyph_measure_text_fx(b, pair, px) == advance + (value * px * 64 + 500) // 1000
     count: int = 0
     for key in expected:
         if expected[key] != 0:
@@ -557,19 +561,48 @@ def verify_spacing_face(before: str, after: str, rows: list[list[int]], px: int,
     return len(rows)
 
 
-def verify_spacing_refinements(before: str, after: str) -> None:
-    """Compare the common and Spanish optical faces with their spacing baselines."""
+def verify_vietnamese_rounding(common: str, variant: str, px: int) -> int:
+    """Check the physical rounding step on every supported follower."""
+    base: TtfFont = load(common).font
+    pairs: list[list[int]] = []
+    for row in ui_vi_rounding_rows(px):
+        left: int = dui_ttf_glyph_index(base, row[0])
+        assert left > 0
+        for ch in UI_VI_ROUNDING_FOLLOWERS:
+            cp: int = ord(ch)
+            right: int = dui_ttf_glyph_index(base, cp)
+            assert right > 0
+            original: int = dui_ttf_kern(base, left, right)
+            adjusted: int = ui_kern_after_rounding(original, px * 64, row[1])
+            if adjusted != original:
+                pairs.append([row[0], cp, adjusted - original, row[1]])
+    return verify_spacing_face(common, variant, pairs, px, True, True)
+
+
+def verify_spacing_refinements(before: str, after: str, vietnamese_only: bool) -> None:
+    """Compare the common and localized optical faces with their spacing baselines."""
     weights: list[str] = ["Regular", "Semibold", "Bold"]
     common: int = 0
     localized: int = 0
+    vietnamese: int = 0
     for role in range(len(weights)):
         for px in range(9, 21):
             common_path: str = "/app/hint/TigrUI-Compatible-" + weights[role] + "-" + str(px)
-            common += verify_spacing_face(before + common_path + ".ttf", after + common_path + ".ttf", ui_sized_pair_deltas(role, px), px, False)
+            corrections: list[list[int]] = [] if vietnamese_only else ui_sized_pair_deltas(role, px)
+            common += verify_spacing_face(before + common_path + ".ttf", after + common_path + ".ttf", corrections, px, False)
             rows: list[list[int]] = ui_sized_pair_deltas(role, px, True)
             if len(rows) > 0:
-                localized += verify_spacing_face(after + common_path + ".ttf", after + common_path + "-es.ttf", rows, px, True)
-    print(str(common) + " common and " + str(localized) + " Spanish pair adjustments preserve cmap, advance and outline tables")
+                if vietnamese_only:
+                    localized += verify_spacing_face(before + common_path + "-es.ttf", after + common_path + "-es.ttf", [], px, False)
+                else:
+                    localized += verify_spacing_face(after + common_path + ".ttf", after + common_path + "-es.ttf", rows, px, True)
+            if role == 1 and len(ui_vi_rounding_rows(px)) > 0:
+                vietnamese += verify_vietnamese_rounding(after + common_path + ".ttf", after + common_path + "-vi.ttf", px)
+    if vietnamese_only:
+        print("Common and Spanish optical faces retain their prior metrics and outlines")
+    else:
+        print(str(common) + " common and " + str(localized) + " Spanish pair adjustments preserve cmap, advance and outline tables")
+    print(str(vietnamese) + " Vietnamese pairs shift by the measured 26.6 unit with identical outlines and advances")
 
 
 def verify_compatible_bold(root: str) -> None:
@@ -836,6 +869,12 @@ def verify_optical_ui(root: str) -> None:
                 standard_family: int = tigr_ui_label_family(root, "pt-BR", classes[role], px, False, True)
                 assert dui_font_family_pick(spanish_family, ord("a")) == dui_fonts_load_file(variant)
                 assert dui_font_family_pick(standard_family, ord("a")) == dui_fonts_load_file(path)
+            if role == 1 and len(ui_vi_rounding_rows(px)) > 0:
+                variant: str = tigr_ui_optical_label_path(app, "vi", name, px)
+                assert variant.endswith("-vi.ttf")
+                verify_vietnamese_rounding(path, variant, px)
+                vi_family: int = tigr_ui_label_family(root, "vi-VN", classes[role], px, False, True)
+                assert dui_font_family_pick(vi_family, ord("ạ")) == dui_fonts_load_file(variant)
         primary: int = dui_fonts_load_file(app + "/hint/TigrUI-Compatible-" + name + "-14.ttf")
         original: int = dui_fonts_load_file(original_path)
         mixed: int = tigr_ui_label_family(root, "ko", classes[role], 14, False, True)
@@ -1515,7 +1554,7 @@ def main() -> None:
         verify_local_interiors(args[2], args[3])
         return
     if args[1] == "verify-spacing-refinements":
-        verify_spacing_refinements(args[2], args[3])
+        verify_spacing_refinements(args[2], args[3], len(args) > 4 and args[4] == "vi")
         return
     if args[1] == "optical-phases":
         optical_phases(args[2], args[3])
