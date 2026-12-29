@@ -26,10 +26,18 @@ paths=(--path src --path tools)
 for dir in modules/*/; do paths+=(--path "$dir"); done
 lucide="modules/tigr_daomaiui/daomaiui/resources/lucide.ttf"
 
-score() { "$compiler" run --native --mem-stats "${paths[@]}" tools/score.tg -- "$@"; }
-draw() {
-    "$compiler" run --native --mem-stats --features font-existing-output "${paths[@]}" tools/readability.tg -- "$@"
-}
+if [[ $(uname -s) == Darwin ]]; then
+    # Build standalone Mach-O tools on Darwin, where `run --native` is unavailable.
+    "$compiler" build tools/score.tg --mem-stats "${paths[@]}" -o "$workspace/score"
+    "$compiler" build tools/readability.tg --mem-stats --features font-existing-output "${paths[@]}" -o "$workspace/readability"
+    score() { "$workspace/score" "$@"; }
+    draw() { "$workspace/readability" "$@"; }
+else
+    score() { "$compiler" run --native --mem-stats "${paths[@]}" tools/score.tg -- "$@"; }
+    draw() {
+        "$compiler" run --native --mem-stats --features font-existing-output "${paths[@]}" tools/readability.tg -- "$@"
+    }
+fi
 
 score verify-optical-ui "$fonts"
 score verify-compatible-bold "$fonts"

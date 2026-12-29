@@ -441,8 +441,9 @@ daomai install -y tigr_daomaiui
 .\tools\build-app-package.ps1 -Archive work/app-fonts.zip
 ```
 
-Trên Linux hoặc macOS, cài `tigr_fs` và `tigr_daomaiui` rồi chạy từ thư mục
-mã nguồn. Dùng SHA-256 nhận từ nơi phát hành gói.
+Trên Linux hoặc macOS, chuẩn bị `tigr_fs` và `tigr_daomaiui` trong `modules/`
+rồi chạy từ thư mục mã nguồn. Với DaoMai 0.2.64, dùng Windows hoặc Linux x64
+để cài module trước khi chép sang macOS. Dùng SHA-256 nhận từ nơi phát hành gói.
 
 ```bash
 bash tools/verify-app-package.sh /path/to/app-fonts.zip "$package_sha256" work/font-preview
