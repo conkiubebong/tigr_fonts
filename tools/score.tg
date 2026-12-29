@@ -40,7 +40,9 @@ from role_metrics import ROLE_STROKE_FITS
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
+from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -582,6 +584,38 @@ def verify_accented_pairs(base: TtfFont, fitted: TtfFont, role: int) -> None:
         assert dui_ttf_text_advance(fitted, reverse) == dui_ttf_text_advance(base, reverse), "reverse pair width differs: " + reverse
 
 
+def verify_horned_forms(source: TtfFont, candidate: TtfFont, tones: dict[int, list[int]], role: int, px: int) -> int:
+    weights: dict[int, list[int]] = {}
+    for row in VIETNAMESE_HORN_WEIGHTS:
+        if row[0] == role and row[1] == px:
+            weights[row[2]] = row
+    count: int = 0
+    for group in range(len(HORN_FORMS)):
+        forms: str = HORN_FORMS[group]
+        plain: int = ord(forms[0])
+        parent: VietnameseParts = VietnameseParts(source, plain, ord(HORN_BASES[group]))
+        assert parent.body_count > 0
+        for ch in forms[1:]:
+            cp: int = ord(ch)
+            parts: VietnameseParts = VietnameseParts(source, cp, plain)
+            assert parts.body_count == len(parent.shape.xs)
+            expected: Outline = fit_vietnamese(parts, [0] * 7)
+            if cp in tones:
+                expected = with_vietnamese_tone(expected, parts.body_count, candidate.descent, candidate.ascent, tones[cp])
+            actual: TtfOutline = TtfOutline()
+            gid: int = dui_ttf_glyph_index(candidate, cp)
+            assert gid > 0 and dui_ttf_outline(candidate, gid, actual)
+            tail: int = parent.body_count
+            assert actual.xs[tail:] == expected.xs[tail:] and actual.ys[tail:] == expected.ys[tail:], "horn or tone changed: " + ch
+            if group in weights:
+                row = weights[group]
+                expected = fit_horn_body(expected, parent.body_count, parts.body_count, row[3], row[4])
+            assert actual.xs == expected.xs and actual.ys == expected.ys, "horned body fit differs: " + ch
+            assert actual.ends == expected.ends and actual.on == expected.on, "horned outline topology differs: " + ch
+            count += 1
+    return count
+
+
 def verify_optical_ui(root: str) -> None:
     app: str = root + "/app"
     weights: list[str] = ["Regular", "Semibold", "Bold"]
@@ -594,8 +628,6 @@ def verify_optical_ui(root: str) -> None:
     tones: int = 0
     detailed_marks: int = 0
     horns: int = 0
-    horn_chars: str = "ỚỜỞỠỢỨỪỬỮỰớờởỡợứừửữự"
-    horn_bodies: str = "ƠƠƠƠƠƯƯƯƯƯơơơơơưưưưư"
     for role in range(len(weights)):
         name: str = weights[role]
         original_path: str = app + "/TigrUI-" + name + ".ttf"
@@ -655,19 +687,7 @@ def verify_optical_ui(root: str) -> None:
                 if not (row[0] in changed):
                     verify_vietnamese_fit(original_size, candidate, row)
                 accents += 1
-            for i in range(len(horn_chars)):
-                ch: str = horn_chars[i]
-                cp: int = ord(ch)
-                parts: VietnameseParts = VietnameseParts(original_size, cp, ord(horn_bodies[i]))
-                a: TtfOutline = parts.shape
-                b: TtfOutline = TtfOutline()
-                gb: int = dui_ttf_glyph_index(candidate, cp)
-                assert parts.body_count > 0 and gb > 0 and dui_ttf_outline(candidate, gb, b)
-                assert len(a.xs) == len(b.xs) and len(a.ends) == len(b.ends)
-                points: int = parts.body_count if cp in tone_moves else len(a.xs)
-                assert a.xs[:points] == b.xs[:points] and a.ys[:points] == b.ys[:points], "Vietnamese body or horn changed: " + ch
-                assert a.ends == b.ends and a.on == b.on, "Vietnamese contours changed: " + ch
-                horns += 1
+            horns += verify_horned_forms(original_size, candidate, tone_moves, role, px)
         primary: int = dui_fonts_load_file(app + "/hint/TigrUI-Compatible-" + name + "-14.ttf")
         original: int = dui_fonts_load_file(original_path)
         mixed: int = tigr_ui_label_family(root, "ko", classes[role], 14, False, True)

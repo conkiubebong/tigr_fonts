@@ -3,6 +3,30 @@
 # Tones: composed code point, untoned body, x/y offset, optional x/y scale in thousandths.
 # For horned letters the body includes its attached horn. Only the separate tone moves.
 
+# Weight index, pixel size, Ơ/Ư/ơ/ư group, horizontal and vertical stem adjustments.
+VIETNAMESE_HORN_WEIGHTS: list[list[int]] = [
+    [0, 9, 1, 0, 32],
+    [0, 9, 2, 0, 8],
+    [0, 9, 3, 0, 32],
+    [0, 10, 1, 0, 16],
+    [0, 10, 2, 8, 16],
+    [0, 10, 3, 0, 24],
+    [0, 11, 1, 0, 16],
+    [0, 15, 1, 0, -8],
+    [1, 12, 3, 0, -8],
+    [1, 13, 3, 8, -16],
+    [1, 14, 2, 0, 8],
+    [1, 14, 3, 0, -8],
+    [1, 17, 0, 8, 0],
+    [1, 17, 2, 0, 8],
+    [2, 12, 0, 0, -8],
+    [2, 13, 0, 0, 32],
+    [2, 17, 0, 0, 16],
+    [2, 18, 0, 8, 0],
+    [2, 19, 0, 8, 16],
+    [2, 19, 2, 0, -16],
+]
+
 VIETNAMESE_BODIES: list[list[list[list[int]]]] = [
     [  # Regular
         [  # 9 px

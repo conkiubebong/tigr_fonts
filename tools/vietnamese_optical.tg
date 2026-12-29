@@ -2,7 +2,11 @@
 
 from daomaiui.text.true_type import TtfFont, TtfOutline, dui_ttf_glyph_index, dui_ttf_outline
 from stroke import Outline
-from optical_strokes import fit_stroke_interior, fit_stroke_weight
+from optical_strokes import fit_stroke_interior, fit_stroke_weight, signed_area
+
+
+HORN_FORMS: list[str] = ["ƠỚỜỞỠỢ", "ƯỨỪỬỮỰ", "ơớờởỡợ", "ưứừửữự"]
+HORN_BASES: str = "OUou"
 
 
 class VietnameseParts:
@@ -157,6 +161,52 @@ def fit_vietnamese_body_interior(glyph: Outline, count: int, donor: Outline, tun
     if tuning[3] != 0 or tuning[5] != 0:
         body = fit_stroke_interior(body, tuning[2], tuning[3], tuning[4], tuning[5])
     return with_vietnamese_body(glyph, count, body)
+
+
+def fit_horn_body(glyph: Outline, body_count: int, horn_count: int, horizontal: int, vertical: int) -> Outline:
+    """Reweight the O/U outline while retaining the horn, its join and any tone."""
+    assert 0 < body_count and body_count < horn_count and horn_count <= len(glyph.xs)
+    assert (body_count - 1) in glyph.ends and (horn_count - 1) in glyph.ends
+    body: Outline = Outline()
+    for i in range(body_count):
+        body.xs.append(glyph.xs[i])
+        body.ys.append(glyph.ys[i])
+        body.on.append(glyph.on[i])
+    for end in glyph.ends:
+        if end >= body_count:
+            break
+        body.ends.append(end)
+    fitted: Outline = fit_stroke_weight(body, horizontal, vertical)
+    if horizontal == 0 and vertical == 0:
+        return glyph
+    # Freeze the join plus a control-point margin, then fade over another 80 font units.
+    horn_left: int = glyph.xs[body_count] - 60
+    horn_bottom: int = glyph.ys[body_count] - 60
+    for i in range(body_count + 1, horn_count):
+        horn_left = min(horn_left, glyph.xs[i] - 60)
+        horn_bottom = min(horn_bottom, glyph.ys[i] - 60)
+    out: Outline = Outline()
+    for i in range(body_count):
+        x: int = body.xs[i]
+        y: int = body.ys[i]
+        blend: int = min(80, max(0, max(horn_left - x, horn_bottom - y)))
+        out.xs.append(x + ((fitted.xs[i] - x) * blend + 40) // 80)
+        out.ys.append(y + ((fitted.ys[i] - y) * blend + 40) // 80)
+    if min(out.xs) != min(body.xs) or max(out.xs) != max(body.xs) or min(out.ys) != min(body.ys) or max(out.ys) != max(body.ys):
+        return glyph
+    first: int = 0
+    for end in body.ends:
+        before: int = signed_area(body, first, end)
+        after: int = signed_area(out, first, end)
+        if before * after <= 0 or abs(after) * 3 < abs(before):
+            return glyph
+        first = end + 1
+    for i in range(body_count, len(glyph.xs)):
+        out.xs.append(glyph.xs[i])
+        out.ys.append(glyph.ys[i])
+    out.on.extend(glyph.on)
+    out.ends.extend(glyph.ends)
+    return out
 
 
 def crosses(ax: int, ay: int, bx: int, by: int, cx: int, cy: int, dx: int, dy: int) -> bool:
