@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh] [compatible-bold|optical] [per-size|placement]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh|label-fresh] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
@@ -20,6 +20,7 @@
     score.exe verify-console-parts <baseline_fonts_dir> <fitted_fonts_dir> [alignment|finish|residual]
     score.exe verify-console-noto <baseline_fonts_dir> <fitted_fonts_dir> <system_font_dir>
     score.exe verify-digit-cells <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe verify-ui-letter-ink <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|digits-fresh] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
@@ -50,6 +51,7 @@ from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path, tig
 from optical_stroke_metrics import OPTICAL_POSITIONS, UI_POSITION_REFINEMENTS, ui_optical_positions
 from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits
+from optical_stroke_metrics import UI_LETTER_FITS
 from optical_strokes import fit_local_interior, fit_optical_position, fit_role_alignment, fit_role_ink, signed_area
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
@@ -59,7 +61,7 @@ from role_metrics import DIGITS_CELL_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from stroke import Outline
-from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
+from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_mark, with_vietnamese_tone
 from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
 from vietnamese_optical import console_body_prefix, fit_console_part, with_native_console_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
@@ -452,6 +454,18 @@ def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> No
              "Mostrar os dados desta conta", "Reduzir a duração do vídeo"],
             ["Guardar cambios antes de salir", "Todavía no hay descargas", "Abrir una carpeta compartida",
              "Cambiar el tamaño de la letra", "Prueba el sonido del altavoz"]
+        ]
+    elif mode == "label-fresh":
+        texts = [
+            ["Restore the default theme", "Choose another output device", "Keep both file versions",
+             "Hide the controls during playback", "Delete the empty folder"],
+            ["Hiển thị thước đo ở cạnh màn hình", "Chuyển ảnh vào thư mục tải xuống", "Giữ nguyên phần chữ đã nhập",
+             "Điều chỉnh mức sáng của ảnh", "Kiểm tra quyền đọc và ghi", "Tải xuống báo cáo mới nhất",
+             "Xác nhận địa chỉ nhận thông báo", "Gỡ thiết bị khỏi danh sách"],
+            ["Restaurar o tema padrão", "Escolher outro dispositivo de saída", "Manter as duas versões",
+             "Ocultar os controles durante a reprodução", "Excluir a pasta vazia"],
+            ["Restaurar el tema predeterminado", "Elegir otro dispositivo de salida", "Conservar las dos versiones",
+             "Ocultar los controles durante la reproducción", "Eliminar la carpeta vacía"],
         ]
     elif mode == "holdout":
         texts = [
@@ -1818,6 +1832,65 @@ def verify_role_pixels(root: str) -> None:
     print(str(donor_fits) + " console Latin donor fits preserve the measured bounds and fixed advance")
 
 
+def verify_ui_letter_ink(before: str, after: str) -> None:
+    """Check every changed optical outline and the four phase masks."""
+    names: list[str] = ["Regular", "Semibold", "Bold"]
+    count: int = 0
+    accents: int = 0
+    for role in range(len(names)):
+        base: TtfFont = load(before + "/app/TigrUI-" + names[role] + ".ttf").font
+        for px in range(9, 21):
+            path: str = "/app/hint/TigrUI-Compatible-" + names[role] + "-" + str(px) + ".ttf"
+            a: DuiFace = load(before + path)
+            b: DuiFace = load(after + path)
+            assert a.font.num_glyphs == b.font.num_glyphs
+            check_compatible_ui_metrics(base, b.font, role, px)
+            assert verify_kerning(a.font, False) == verify_kerning(b.font, False)
+            rows: dict[int, list[int]] = {}
+            for row in UI_LETTER_FITS:
+                if row[0] == role and row[1] == px:
+                    gid: int = dui_ttf_glyph_index(b.font, row[2])
+                    assert gid > 0 and gid == dui_ttf_glyph_index(a.font, row[2]) and not (gid in rows)
+                    rows[gid] = row
+            for gid in range(b.font.num_glyphs):
+                old: TtfOutline = TtfOutline()
+                new: TtfOutline = TtfOutline()
+                present: bool = dui_ttf_outline(a.font, gid, old)
+                assert dui_ttf_outline(b.font, gid, new) == present
+                assert new.on == old.on and new.ends == old.ends
+                assert dui_ttf_advance(a.font, gid) == dui_ttf_advance(b.font, gid)
+                if not (gid in rows):
+                    assert old.xs == new.xs and old.ys == new.ys
+                    continue
+                row: list[int] = rows[gid]
+                source: Outline = Outline()
+                source.xs.extend(old.xs)
+                source.ys.extend(old.ys)
+                source.on.extend(old.on)
+                source.ends.extend(old.ends)
+                expected: Outline = Outline()
+                body: int = row[3]
+                if body > 0:
+                    expected = fit_vietnamese_body_interior(source, body, Outline(), row[8:])
+                    for i in range(body, len(old.xs)):
+                        assert new.xs[i] == old.xs[i] and new.ys[i] == old.ys[i]
+                    old_x: list[int] = old.xs[:body]
+                    old_y: list[int] = old.ys[:body]
+                    new_x: list[int] = new.xs[:body]
+                    new_y: list[int] = new.ys[:body]
+                    assert min(new_x) == min(old_x) and max(new_x) == max(old_x)
+                    assert min(new_y) == min(old_y) and max(new_y) == max(old_y)
+                    accents += 1
+                else:
+                    expected = fit_role_alignment(fit_role_ink(source, row[8:]), row[:3] + row[4:8])
+                assert new.xs == expected.xs and new.ys == expected.ys, "unexpected label fit: " + chr(row[2]) + " at " + str(px) + " px"
+                verify_phase_topology(a, b, chr(row[2]), px)
+                count += 1
+    assert count == len(UI_LETTER_FITS)
+    print(str(count) + " letter fits preserve advances and four-phase topology, including " +
+          str(accents) + " bodies with identical detached marks and bounds")
+
+
 def verify_digit_cells(before: str, after: str) -> None:
     """Check the measured cell adjustments against unchanged advances and counter geometry."""
     changed: int = 0
@@ -2190,6 +2263,9 @@ def main() -> None:
         return
     if args[1] == "verify-digit-cells":
         verify_digit_cells(args[2], args[3])
+        return
+    if args[1] == "verify-ui-letter-ink":
+        verify_ui_letter_ink(args[2], args[3])
         return
     if args[1] == "verify-percent":
         verify_percent(args[2])
