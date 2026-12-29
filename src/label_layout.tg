@@ -1,6 +1,9 @@
 """Wrapping and truncation for normalized TigrUI labels in DaoMaiUI."""
 
 from daomaiui.text.labels import dui_text_width
+from daomaiui.text.font_size import dui_font_size_64, _dui_font_clamp_64
+from daomaiui.text.font_registry_family import _dui_fonts_family_of
+from daomaiui.text.font_registry_family_text import _dui_family_measure_px
 from display_text import tigr_display_text
 from graphemes import tigr_grapheme_boundaries
 
@@ -13,6 +16,14 @@ KANA_CONTINUATION: str = "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッ
 GLUE: list[int] = [0x00A0, 0x2007, 0x2011, 0x202F, 0x2060, 0xFEFF]
 NEWLINES: list[int] = [10, 13, 0x85, 0x2028, 0x2029]
 
+
+def tigr_label_width(text: str, font: int) -> int:
+    """Measure physical width using the same per-face rounding as family drawing."""
+    family: int = _dui_fonts_family_of(font)
+    if family != 0:
+        size: int = _dui_font_clamp_64(dui_font_size_64(font))
+        return _dui_family_measure_px(family, text, size)
+    return dui_text_width(text, font)
 
 def breakable_space(cp: int) -> bool:
     return cp == 32 or cp == 0x3000
@@ -111,7 +122,7 @@ def wrap_paragraph(out: list[str], paragraph: str, font: int, max_px: int) -> No
     while last > start and (breakable_space(clusters.first_cp[last - 1]) or clusters.pieces[last - 1] == ""):
         last -= 1
     whole: str = "".join(clusters.pieces[start:last])
-    if whole == "" or dui_text_width(whole, font) <= max_px:
+    if whole == "" or tigr_label_width(whole, font) <= max_px:
         out.append(whole)
         return
     before: int = len(out)
@@ -136,7 +147,7 @@ def wrap_paragraph(out: list[str], paragraph: str, font: int, max_px: int) -> No
             if kind == KEEP:
                 continue
             text: str = "".join(pieces[0:visible_end])
-            fits: bool = dui_text_width(text, font) <= max_px
+            fits: bool = tigr_label_width(text, font) <= max_px
             if fits and end == count:
                 out.append(text)
                 start = end
@@ -179,10 +190,10 @@ def tigr_ellipsize_label(text: str, font: int, max_px: int) -> str:
     line: str = " ".join(label_paragraphs(tigr_display_text(text)))
     clusters: LabelClusters = LabelClusters(line)
     plain: str = "".join(clusters.pieces)
-    if dui_text_width(plain, font) <= max_px:
+    if tigr_label_width(plain, font) <= max_px:
         return plain
     dots: str = "..."
-    while dots != "" and dui_text_width(dots, font) > max_px:
+    while dots != "" and tigr_label_width(dots, font) > max_px:
         dots = dots[0:len(dots) - 1]
     if len(dots) < 3:
         return dots
@@ -197,7 +208,7 @@ def tigr_ellipsize_label(text: str, font: int, max_px: int) -> str:
         if clusters.breaks[i + 1] == KEEP:
             continue
         candidate: str = "".join(pieces[0:visible_end]) + dots
-        if dui_text_width(candidate, font) > max_px:
+        if tigr_label_width(candidate, font) > max_px:
             break
         best = candidate
     return best

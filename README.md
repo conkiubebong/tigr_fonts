@@ -480,7 +480,7 @@ so pixel và bề rộng của các nhãn tương đương qua DaoMaiUI.
 
 Truyền cùng font cho `tigr_wrap_label(text, font, max_px)` hoặc
 `tigr_ellipsize_label(text, font, max_px)` trong `src/label_layout.tg` và
-hàm vẽ. Hai hàm chuẩn hóa NFC và đo bằng bề rộng thực của DaoMaiUI.
+hàm vẽ. Hai hàm chuẩn hóa NFC và dùng `tigr_label_width(text, font)` để đo theo cách DaoMaiUI làm tròn từng nhóm ký tự dùng chung một font.
 `max_px` là bề rộng khả dụng theo pixel vật lý.
 
 Xuống dòng ưu tiên khoảng trắng, dấu nối và ranh giới giữa chữ Hán hoặc kana.

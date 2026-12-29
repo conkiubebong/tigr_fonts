@@ -692,6 +692,23 @@ def ui_grave_stack_refinements(role: int, px: int) -> list[list[int]]:
     return rows
 
 
+# Extra circumflex and tone fits on the stacked vowels with the largest ink mismatch.
+# Weight, pixels, then the same detached-mark fields as UI_MARK_REFINEMENTS.
+STACK_MARK_FITS: list[list[int]] = [
+    [0, 15, 7848, 65, 1, -12, 0, 1000, 1030, 7, -8],  # Ẩ
+    [0, 18, 7889, 111, 0, -20, -16, 975, 725, -14, 0],  # ố
+    [0, 19, 7889, 111, 0, 24, 0, 780, 780, -7, 0],  # ố
+    [1, 11, 7889, 111, 0, -48, -4, 915, 700, 36, 0],  # ố
+    [1, 14, 7889, 111, 0, -8, -4, 730, 755, -8, 14],  # ố
+    [1, 14, 7893, 111, 1, 0, 4, 1105, 1000, 28, -18],  # ổ
+    [2, 9, 7889, 111, 0, 20, 20, 700, 1160, 39, -7],  # ố
+]
+
+
+def ui_stack_mark_fits(role: int, px: int) -> list[list[int]]:
+    """Return the final detached-mark refinements for the given optical face."""
+    return [row[2:] for row in STACK_MARK_FITS if row[0] == role and row[1] == px]
+
 # Final detached contours, after body fits and position corrections.
 # Code point, unmarked body, contour index, x/y shift, x/y scale, x/y weight.
 # A horn is part of the unmarked body, so these rows only move its detached tone.

@@ -59,7 +59,7 @@ from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned
 from vietnamese_optical import console_body_prefix
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits, ui_breve_mark_fits, ui_stack_mark_fits
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -924,7 +924,7 @@ def verify_optical_ui(root: str) -> None:
                 breves[row[0]] = row
                 for phase in range(4):
                     assert phase_regions(phase_coverage(face, chr(row[0]), px, phase, False), True) == 3, "breve stack is joined or fragmented"
-            refinements: dict[int, list[list[int]]] = group_mark_refinements(UI_MARK_REFINEMENTS[role][px - 9] + ui_grave_stack_refinements(role, px) + hooks)
+            refinements: dict[int, list[list[int]]] = group_mark_refinements(UI_MARK_REFINEMENTS[role][px - 9] + ui_grave_stack_refinements(role, px) + hooks + ui_stack_mark_fits(role, px))
             for hook in hooks:
                 for phase in range(4):
                     assert phase_regions(phase_coverage(face, chr(hook[0]), px, phase, False), True) == 2, "Regular hook touches its base or fragments"

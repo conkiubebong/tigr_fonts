@@ -28,7 +28,7 @@ from daomaiui.text.layout import dui_text_wrap
 from canvas import Canvas, load
 from display_text import tigr_display_text
 from graphemes import tigr_grapheme_boundaries
-from label_layout import tigr_wrap_label, tigr_ellipsize_label
+from label_layout import tigr_wrap_label, tigr_ellipsize_label, tigr_label_width
 from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path
 from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
@@ -545,23 +545,23 @@ def label_layout_cases(root: str) -> None:
     narrow_nbsp: str = chr(0x202F)
     joiner: str = chr(0x2060)
     zws: str = chr(0x200B)
-    assert dui_text_width("A" + nbsp + "B", latin) == dui_text_width("A B", latin)
-    assert 0 < dui_text_width(narrow_nbsp, latin) and dui_text_width(narrow_nbsp, latin) < dui_text_width(" ", latin)
-    assert dui_text_width(chr(0x2007), latin) == dui_text_width("0", latin)
-    assert dui_text_width(joiner, latin) == 0 and dui_text_width(zws, latin) == 0
+    assert tigr_label_width("A" + nbsp + "B", latin) == tigr_label_width("A B", latin)
+    assert 0 < tigr_label_width(narrow_nbsp, latin) and tigr_label_width(narrow_nbsp, latin) < tigr_label_width(" ", latin)
+    assert tigr_label_width(chr(0x2007), latin) == tigr_label_width("0", latin)
+    assert tigr_label_width(joiner, latin) == 0 and tigr_label_width(zws, latin) == 0
     assert "\n".join(tigr_wrap_label("AA" + nbsp + "BB", latin, 1)) == "A\nA" + nbsp + "B\nB"
     assert "\n".join(tigr_wrap_label("1" + narrow_nbsp + "2", latin, 1)) == "1" + narrow_nbsp + "2"
     assert "\n".join(tigr_wrap_label("A" + joiner + "B", latin, 1)) == "AB"
-    assert "\n".join(tigr_wrap_label("AB" + zws + "AB", latin, dui_text_width("AB", latin))) == "AB\nAB"
+    assert "\n".join(tigr_wrap_label("AB" + zws + "AB", latin, tigr_label_width("AB", latin))) == "AB\nAB"
     assert "\n".join(tigr_wrap_label("one\r\n\r\ntwo" + chr(0x2028) + "end", latin, 100)) == "one\n\ntwo\nend"
     assert tigr_wrap_label("ﾊﾟタ", japanese, 1)[0] == "ﾊﾟ"
     assert tigr_wrap_label("｢ﾊﾟ｣", japanese, 1)[0] == "｢ﾊﾟ｣"
     assert tigr_wrap_label("ปุ๋ย", thai, 1)[0] == "ปุ๋"
     assert tigr_wrap_label("เริ่ม", thai, 1)[0] == "เริ่"
-    assert tigr_wrap_label("한글 설정, 저장합니다.", korean, dui_text_width("한글 설정, 저", korean))[0] == "한글 설정,"
+    assert tigr_wrap_label("한글 설정, 저장합니다.", korean, tigr_label_width("한글 설정, 저", korean))[0] == "한글 설정,"
     assert tigr_wrap_label("A" + chr(0x0301) + "B", latin, 1)[0] == "Á"
-    assert tigr_ellipsize_label("AB" + nbsp + "12", latin, dui_text_width("A...", latin)) == "A..."
-    assert tigr_ellipsize_label("ﾊﾟタタタタ", japanese, dui_text_width("ﾊ...", japanese)) == "..."
+    assert tigr_ellipsize_label("AB" + nbsp + "12", latin, tigr_label_width("A...", latin)) == "A..."
+    assert tigr_ellipsize_label("ﾊﾟタタタタ", japanese, tigr_label_width("ﾊ...", japanese)) == "..."
     assert tigr_ellipsize_label("WIDE", latin, 0) == ""
     before: list[str] = dui_text_wrap("ﾊﾟタ", japanese, 1)
     if before[0] == "ﾊ":
@@ -581,21 +581,21 @@ def vietnamese_optical_layout(root: str) -> None:
         family: int = tigr_ui_label_family(root, "vi-VN", sample[0], px, False, True)
         assert family > 0
         font: int = dui_font_family_handle(family, px)
-        whole: int = dui_text_width(label, font)
-        assert whole > 1 and dui_text_width(nbsp, font) == dui_text_width(" ", font)
+        whole: int = tigr_label_width(label, font)
+        assert whole > 1 and tigr_label_width(nbsp, font) == tigr_label_width(" ", font)
         # At 9 px, both spaces can round to the same whole-pixel width.
         narrow_advance: int = dui_fonts_text_advance_64(narrow, font)
         assert 0 < narrow_advance and narrow_advance < dui_fonts_text_advance_64(" ", font)
-        assert dui_text_width(chr(0x2060), font) == 0 and dui_text_width(chr(0x200B), font) == 0
+        assert tigr_label_width(chr(0x2060), font) == 0 and tigr_label_width(chr(0x200B), font) == 0
         assert tigr_display_text(decomposed) == label
         assert tigr_wrap_label(decomposed, font, whole) == [label]
         for width in [whole - 1, whole // 2]:
             wrapped: list[str] = tigr_wrap_label(decomposed, font, width)
             assert without_break_spaces("".join(wrapped)) == without_break_spaces(label)
             for line in wrapped:
-                assert dui_text_width(line, font) <= width
+                assert tigr_label_width(line, font) <= width
             shortened: str = tigr_ellipsize_label(decomposed, font, width)
-            assert dui_text_width(shortened, font) <= width
+            assert tigr_label_width(shortened, font) <= width
             checks += 1
         block: Canvas = Canvas(whole + 8, px * 3)
         advance: int = dui_fonts_draw_text(block.pix, block.w, block.h, 0, 0, block.w, block.h, 2, 2, label, font, INK)
@@ -660,15 +660,31 @@ def verify_thai_mark_layers(root: str) -> None:
                         if with_tone < without_tone:
                             top_added = min(top_added, row)
                     assert top_added < top, "Thai tone does not rise above the other ink: " + detail
-                    width: int = dui_text_width(text, handle)
+                    width: int = tigr_label_width(text, handle)
                     for limit in [max(1, width - 1), width, width + 1]:
                         lines: list[str] = tigr_wrap_label(words[i], handle, limit)
                         assert "".join(lines) == words[i] and lines[0].startswith(text), "Thai stack split at wrap: " + detail
-                        shortened: str = tigr_ellipsize_label(words[i] + " " + words[i], handle, limit + dui_text_width("...", handle))
+                        shortened: str = tigr_ellipsize_label(words[i] + " " + words[i], handle, limit + tigr_label_width("...", handle))
                         assert shortened == "..." or shortened.startswith(text), "Thai stack split at ellipsis: " + detail
                     cases += 1
     print(str(cases) + " Thai stacks keep their mark order, upper ink and cluster boundaries at 100–200% DPI")
 
+
+def checked_label_raster(text: str, font: int, px: int, width: int) -> Canvas:
+    """Verify a nonempty label through the same fallback and draw path used in previews."""
+    measured: int = tigr_label_width(text, font)
+    sample: Canvas = Canvas(max(width, measured) + 20, px * 3 + 4)
+    advance: int = dui_fonts_draw_text(sample.pix, sample.w, sample.h, 0, 0, sample.w, sample.h,
+        10, px // 2, text, font, INK)
+    assert advance == measured, "label draw advance differs: " + text
+    nonempty: bool = False
+    for y in range(sample.h):
+        for x in range(sample.w):
+            if sample.pix[y * sample.w + x] != 0xFFFFFFFF:
+                nonempty = True
+                assert 0 < y and y + 1 < sample.h and 0 < x and x + 1 < sample.w, "ink reaches padded raster edge: " + text
+    assert nonempty, "missing label ink: " + text
+    return sample
 
 def label_layout(output: str, root: str) -> None:
     label_layout_cases(root)
@@ -688,36 +704,44 @@ def label_layout(output: str, root: str) -> None:
     checks: int = 0
     overflows: int = 0
     for i in range(len(locales)):
+        truncations: int = 0
         for px in [9, 12, 16, 20]:
             font: int = label_handle(root, locales[i], px)
             for width in [48, 73, 126]:
                 lines: list[str] = tigr_wrap_label(texts[i], font, width)
                 shortened: str = tigr_ellipsize_label(texts[i], font, width)
-                assert len(lines) > 0 and dui_text_width(shortened, font) <= width
+                assert len(lines) > 0 and tigr_label_width(shortened, font) <= width
                 assert without_break_spaces("".join(lines)) == without_break_spaces(tigr_display_text(texts[i]))
                 for line in lines:
-                    measured: int = dui_text_width(line, font)
+                    measured: int = tigr_label_width(line, font)
                     if measured > width:
                         assert len(tigr_wrap_label(line, font, 1)) == 1, "unexpected overflow " + locales[i] + " " + line
                         overflows += 1
                     if locales[i] == "ja" or locales[i] == "zh":
                         assert not (line[0] in "、。，。）」、ー" or line[len(line) - 1] in "「（"), "unexpected punctuation boundary " + line
-                    sample: Canvas = Canvas(max(width, measured) + 20, px * 3 + 4)
-                    dui_fonts_draw_text(sample.pix, sample.w, sample.h, 0, 0, sample.w, sample.h, 10, px // 2, line, font, INK)
-                    nonempty: bool = False
-                    for y in range(sample.h):
-                        for x in range(sample.w):
-                            if sample.pix[y * sample.w + x] != 0xFFFFFFFF:
-                                nonempty = True
-                                assert 0 < y and y + 1 < sample.h and 0 < x and x + 1 < sample.w, "ink reaches padded raster edge " + line
-                    assert nonempty
+                    checked_label_raster(line, font, px, width)
+                displayed: Canvas = checked_label_raster(shortened, font, px, width)
+                if shortened != tigr_display_text(texts[i]):
+                    truncations += 1
+                    assert shortened.endswith("..."), "missing ellipsis in " + locales[i]
+                    prefix: str = shortened[:len(shortened) - 3]
+                    bare: Canvas = Canvas(displayed.w, displayed.h)
+                    dui_fonts_draw_text(bare.pix, bare.w, bare.h, 0, 0, bare.w, bare.h, 10, px // 2, prefix, font, INK)
+                    extra: bool = False
+                    for at in range(len(bare.pix)):
+                        if (displayed.pix[at] & 255) < (bare.pix[at] & 255):
+                            extra = True
+                    assert extra, "ellipsis adds no visible ink in " + locales[i]
                 checks += 1
+        assert truncations > 0, "missing truncated labels for " + locales[i]
 
-    c: Canvas = Canvas(550, 680)
+    c: Canvas = Canvas(825, 680)
     label: DuiFace = load(root + "/app/TigrUI-Regular.ttf")
     c.text(label, 12, 21, "DaoMaiUI wrap", 14, INK)
     c.text(label, 285, 21, "Tigr grapheme wrap", 14, INK)
+    c.text(label, 560, 21, "Tigr ellipsis", 14, INK)
     c.vline(274)
+    c.vline(549)
     for i in range(len(locales)):
         font: int = label_handle(root, locales[i], 14)
         y: int = 33 + i * 80
@@ -725,6 +749,8 @@ def label_layout(output: str, root: str) -> None:
         y += 12
         baseline: list[str] = dui_text_wrap(texts[i], font, 104)
         candidate: list[str] = tigr_wrap_label(texts[i], font, 104)
+        short_preview: str = tigr_ellipsize_label(texts[i], font, 104)
+        dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 560, y, short_preview, font, INK)
         for j in range(len(baseline)):
             dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 12, y + j * 17, baseline[j], font, INK)
         for j in range(len(candidate)):
