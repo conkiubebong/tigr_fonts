@@ -419,6 +419,12 @@ vùng mực trung bình/thấp nhất và sai lệch bề rộng tiền tố tru
 Thêm `holdout` để dùng bộ nhãn độc lập. Lệnh `verify-ui-metrics` kiểm tra
 thêm thứ tự bảng kerning, giá trị từng cặp và tính nhất quán giữa các bản.
 
+`score.exe corpus <system_font_dir> <fonts_app_dir> holdout optical placement`
+giữ nét Tigr và phát lại cùng dòng theo bề rộng ký tự của font đối chứng, theo
+kerning của đối chứng, rồi theo cả hai. Khi dùng cùng một font cho cả ba vai
+trò, ảnh phát lại phải trùng từng pixel với ảnh vẽ thông thường. Các điểm phát
+lại giúp chọn phần cần chỉnh. Cổng nghiệm thu vẫn dùng điểm dòng thông thường.
+
 `locales` vẽ English, Tiếng Việt, 中文, 日本語, 한국어, ไทย, Português và Español
 ở 10, 12 và 14 px với Regular/Bold và font dự phòng tiếng Trung giản thể,
 tiếng Nhật và tiếng Thái. Mẫu tiếng Nhật kiểm tra thêm katakana halfwidth và

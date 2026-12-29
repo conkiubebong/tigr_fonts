@@ -2,7 +2,7 @@
 
     score.exe <old.ttf> <new.ttf> <list: "cp name" lines, or a line of characters> <icons|text>
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
-    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese] [compatible-bold|optical] [per-size]
+    score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|vietnamese] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir>
@@ -26,7 +26,7 @@ from sfnt import be32, tables_of
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
 from daomaiui.text.glyph_cache_text import dui_glyph_measure_text_fx
-from daomaiui.text.glyph_cache_text import _dui_glyph_blit
+from daomaiui.text.glyph_cache_text import _dui_glyph_blit, _dui_glyph_kern_fx, _DUI_DARKEN_MAX_PX
 from daomaiui.text.glyph_hint import dui_hint_wanted
 from daomaiui.text.font_registry import dui_font_family_at, dui_font_family_pick, dui_fonts_load_file
 from daomaiui.text.true_type_font import TtfFont, TtfOutline
@@ -118,6 +118,34 @@ def line_similarity(reference: DuiFace, candidate: DuiFace, line: str, px: int) 
         assert dui_ttf_glyph_index(reference.font, ord(ch)) > 0, "reference lacks " + ch
         assert dui_ttf_glyph_index(candidate.font, ord(ch)) > 0, "Tigr font lacks " + ch
     return coverage_similarity(coverage(reference, line, px), coverage(candidate, line, px))
+
+
+def replay_line(advance: DuiFace, spacing: DuiFace, face: DuiFace, line: str, px: int) -> list[int]:
+    """Rasterize Latin text with independently selected advances, kerning and glyphs."""
+    c: Canvas = Canvas(px * (len(line) + 2), px * 3)
+    size: int = px * 64
+    pen: int = 0
+    previous: int = -1
+    for ch in line:
+        cp: int = ord(ch)
+        assert cp < 0x2000 and not (0x0E00 <= cp and cp <= 0x0E7F), "replay only supports the Latin corpus"
+        gid: int = dui_ttf_glyph_index(advance.font, cp)
+        pair_gid: int = dui_ttf_glyph_index(spacing.font, cp)
+        ink_gid: int = dui_ttf_glyph_index(face.font, cp)
+        assert gid > 0 and pair_gid > 0 and ink_gid > 0, "missing glyph in placement check: " + ch
+        if previous >= 0:
+            pen += _dui_glyph_kern_fx(spacing, previous, pair_gid, size)
+        quarter: int = (pen + 8) >> 4
+        hint: bool = dui_hint_wanted(face, cp, size)
+        ink: int = _dui_glyph_get_64(face, ink_gid, size, quarter & 3, hint)
+        if face.e_w[ink] > 0:
+            _dui_glyph_blit(face, ink, c.pix, c.w, 0, 0, c.w, c.h,
+                            px // 2 + (quarter >> 2) + face.e_left[ink], px * 2 - face.e_top[ink],
+                            0xFF000000, False, hint and face.light_face and px <= _DUI_DARKEN_MAX_PX)
+        entry: int = _dui_glyph_get_64(advance, gid, size, quarter & 3, dui_hint_wanted(advance, cp, size))
+        pen += advance.e_adv[entry]
+        previous = pair_gid
+    return [255 - (pixel & 255) for pixel in c.pix]
 
 
 def prefix_drift(reference: DuiFace, candidate: DuiFace, line: str, px: int) -> int:
@@ -293,7 +321,7 @@ def roles(system: str, app: str, mode: str) -> None:
                "[INFO] id=01 task_ok := 37", scalable)
 
 
-def corpus(system: str, app: str, mode: str, compatible: str, per_size: bool) -> None:
+def corpus(system: str, app: str, mode: str, compatible: str, detail: str) -> None:
     """UI labels by language, averaged equally across labels and sizes."""
     locale: list[str] = ["en", "vi", "pt", "es"]
     texts: list[list[str]] = [
@@ -332,6 +360,9 @@ def corpus(system: str, app: str, mode: str, compatible: str, per_size: bool) ->
         min_score: list[float] = [1.0, 1.0, 1.0, 1.0]
         sum_drift: list[int] = [0, 0, 0, 0]
         worst_drift: list[int] = [0, 0, 0, 0]
+        sum_replay: list[float] = [0.0, 0.0, 0.0, 0.0]
+        sum_advances: list[float] = [0.0, 0.0, 0.0, 0.0]
+        sum_kerning: list[float] = [0.0, 0.0, 0.0, 0.0]
         for px in range(9, 21):
             path: str = app + "/hint/TigrUI-" + faces[role] + "-" + str(px) + ".ttf"
             if compatible == "compatible-bold" and faces[role] == "Bold":
@@ -343,9 +374,19 @@ def corpus(system: str, app: str, mode: str, compatible: str, per_size: bool) ->
                 size_score: float = 0.0
                 size_min: float = 1.0
                 size_drift: int = 0
+                size_replay: float = 0.0
+                size_advances: float = 0.0
+                size_kerning: float = 0.0
                 for line in texts[i]:
                     similarity: float = line_similarity(reference, fitted, line, px)
                     drift: int = prefix_drift(reference, fitted, line, px)
+                    if detail == "placement":
+                        expected: list[int] = coverage(reference, line, px)
+                        assert coverage_similarity(expected, replay_line(reference, reference, reference, line, px)) == 1.0, "reference replay differs"
+                        assert coverage_similarity(coverage(fitted, line, px), replay_line(fitted, fitted, fitted, line, px)) == 1.0, "candidate replay differs"
+                        size_replay += coverage_similarity(expected, replay_line(reference, reference, fitted, line, px))
+                        size_advances += coverage_similarity(expected, replay_line(reference, fitted, fitted, line, px))
+                        size_kerning += coverage_similarity(expected, replay_line(fitted, reference, fitted, line, px))
                     sum_score[i] += similarity
                     min_score[i] = min(min_score[i], similarity)
                     sum_drift[i] += drift
@@ -353,15 +394,30 @@ def corpus(system: str, app: str, mode: str, compatible: str, per_size: bool) ->
                     size_score += similarity
                     size_min = min(size_min, similarity)
                     size_drift = max(size_drift, drift)
-                if per_size:
+                if detail == "per-size" or detail == "placement":
                     print(faces[role] + " " + locale[i] + " " + str(px) + "px mean/worst line " +
                           pct(size_score / float(len(texts[i]))) + "/" + pct(size_min) +
                           " worst prefix drift (1/64 px) " + str(size_drift))
+                if detail == "placement":
+                    sum_replay[i] += size_replay
+                    sum_advances[i] += size_advances
+                    sum_kerning[i] += size_kerning
+                    print_placement(faces[role] + " " + locale[i] + " " + str(px) + "px", len(texts[i]),
+                                    size_advances, size_kerning, size_replay)
         for i in range(len(locale)):
             count: int = len(texts[i]) * 12
             print(faces[role] + " " + locale[i] + " samples " + str(count) +
                   " mean/worst line " + pct(sum_score[i] / float(count)) + "/" + pct(min_score[i]) +
                   " mean/worst prefix drift (1/64 px) " + str(sum_drift[i] // count) + "/" + str(worst_drift[i]))
+            if detail == "placement":
+                print_placement(faces[role] + " " + locale[i] + " samples " + str(count), count,
+                                sum_advances[i], sum_kerning[i], sum_replay[i])
+
+
+def print_placement(label: str, count: int, advance: float, kerning: float, both: float) -> None:
+    total: float = float(count)
+    print(label + " reference advances " + pct(advance / total) +
+          " kerning " + pct(kerning / total) + " placement " + pct(both / total))
 
 
 def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont, optical_role: int = -1) -> int:
@@ -918,7 +974,7 @@ def main() -> None:
         return
     if args[1] == "corpus":
         corpus(args[2], args[3], args[4] if len(args) > 4 else "",
-               args[5] if len(args) > 5 else "", len(args) > 6 and args[6] == "per-size")
+               args[5] if len(args) > 5 else "", args[6] if len(args) > 6 else "")
         return
     if args[1] == "verify-compatible-bold":
         verify_compatible_bold(args[2])
