@@ -317,6 +317,12 @@ dấu thanh và chiều rộng khi đặt chữ. Chạy `verify-horn-tips <befor
 để so đường nét với gói liền trước và `verify-optical-ui` để kiểm các
 vùng mực và lòng chữ ở bốn pha ngang.
 
+Các chữ có dấu thanh thuộc nhóm này còn có 296 hiệu chỉnh vị trí và tỉ lệ
+dấu ở ba độ đậm. Bước này chạy sau khi căn đầu móc và kiểm tiếp xúc giữa
+contour dấu với contour móc riêng. `verify-horn-tones <before> <after>`
+đọc lại hai TTF để xác nhận mọi điểm ngoài contour dấu, thứ tự contour
+và advance giữ nguyên.
+
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.
 Các ứng viên được đo ở bốn pha ngang và giữ số vùng mực rời cùng số khoang

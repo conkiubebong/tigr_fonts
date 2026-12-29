@@ -7,6 +7,7 @@
     score.exe verify-optical-ui <fonts_dir>
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
     score.exe verify-horn-tips <baseline_fonts_dir> <fitted_fonts_dir>
+    score.exe verify-horn-tones <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-mark-refinements <baseline_fonts_dir> <fitted_fonts_dir> [grave|hook]
     score.exe verify-local-interior <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-spacing-refinements <baseline_fonts_dir> <fitted_fonts_dir> [vi]
@@ -51,11 +52,11 @@ from optical_spacing_metrics import UI_PAIR_DELTAS, ui_sized_pair_deltas
 from optical_spacing_metrics import ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_mark, with_vietnamese_tone
-from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone
 from vietnamese_optical import console_body_prefix
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 
@@ -818,6 +819,7 @@ def verify_accented_pairs(base: TtfFont, fitted: TtfFont, role: int) -> None:
 def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[int]], fits: dict[int, list[int]], refinements: dict[int, list[list[int]]], role: int, px: int) -> int:
     candidate: TtfFont = face.font
     tips: dict[int, list[int]] = ui_horn_tip_fits(role, px)
+    final_tones: dict[int, list[int]] = ui_horn_tone_fits(role, px)
     positions: dict[int, list[int]] = {}
     for row in ui_horn_positions(role, px):
         positions[row[0]] = row
@@ -868,7 +870,10 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                 expected = fit_optical_position(expected, position[1], position[2], position[3])
             if cp in tips and cp != plain:
                 expected = fit_horn_tip(expected, parent, True, tips[cp])
-            if cp in fits or cp in positions or cp in tips:
+            if cp in final_tones:
+                expected = fit_horn_tone(expected, candidate.descent, candidate.ascent, final_tones[cp])
+                assert len(expected.xs) > 0, "invalid final horned tone: " + ch
+            if cp in fits or cp in positions or cp in tips or cp in final_tones:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
                     assert phase_regions(pixels, True) == (1 if cp == plain else 2), "horn or tone separated incorrectly: " + ch
@@ -923,6 +928,8 @@ def verify_optical_ui(root: str) -> None:
                 changed[cp] = 1
             final_horns: list[int] = [row[0] for row in ui_horn_positions(role, px)]
             for cp in ui_horn_tip_fits(role, px):
+                final_horns.append(cp)
+            for cp in ui_horn_tone_fits(role, px):
                 final_horns.append(cp)
             for cp in final_horns:
                 # The horn verifier checks the complete outline after the final fit.
@@ -1222,6 +1229,37 @@ def verify_horn_tips(before: str, after: str) -> None:
                     count += 1
     assert count > 0
     print(str(count) + " horn tip fits checked against the previous outline and advance")
+
+
+def verify_horn_tones(before: str, after: str) -> None:
+    """Verify directly that only the detached tone contour changed."""
+    weights: list[str] = ["Regular", "Semibold", "Bold"]
+    count: int = 0
+    for role in range(len(weights)):
+        for px in range(9, 21):
+            rows: dict[int, list[int]] = ui_horn_tone_fits(role, px)
+            if len(rows) == 0:
+                continue
+            path: str = "/app/hint/TigrUI-Compatible-" + weights[role] + "-" + str(px) + ".ttf"
+            original: TtfFont = load(before + path).font
+            fitted: TtfFont = load(after + path).font
+            assert original.ascent == fitted.ascent and original.descent == fitted.descent
+            for cp in rows:
+                go: int = dui_ttf_glyph_index(original, cp)
+                gn: int = dui_ttf_glyph_index(fitted, cp)
+                a: TtfOutline = TtfOutline()
+                b: TtfOutline = TtfOutline()
+                assert go > 0 and go == gn
+                assert dui_ttf_outline(original, go, a) and dui_ttf_outline(fitted, gn, b)
+                assert a.ends == b.ends and a.on == b.on and len(a.ends) >= 3
+                assert dui_ttf_advance(original, go) == dui_ttf_advance(fitted, gn)
+                end: int = a.ends[len(a.ends) - 2] + 1
+                for i in range(end):
+                    assert a.xs[i] == b.xs[i] and a.ys[i] == b.ys[i], "horn or body changed: " + chr(cp)
+                assert a.xs != b.xs or a.ys != b.ys, "tone did not move: " + chr(cp)
+                count += 1
+    assert count > 0
+    print(str(count) + " horned tone fits preserve body, horn, advance and baseline metrics")
 
 
 def verify_stroke_fit(before: str, after: str, mode: str) -> None:
@@ -1761,6 +1799,9 @@ def main() -> None:
         return
     if args[1] == "verify-horn-tips":
         verify_horn_tips(args[2], args[3])
+        return
+    if args[1] == "verify-horn-tones":
+        verify_horn_tones(args[2], args[3])
         return
     if args[1] == "verify-mark-refinements":
         verify_mark_refinements(args[2], args[3], args[4] if len(args) > 4 else "")

@@ -17,10 +17,10 @@ from optical_stroke_metrics import UI_LOCAL_INTERIORS
 from optical_spacing_metrics import UI_PAIR_DELTAS, ui_sized_pair_deltas
 from optical_spacing_metrics import ui_kern_after_rounding, ui_vi_rounding_followers, ui_vi_rounding_rows
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
-from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
-from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits
+from vietnamese_body_metrics import UI_MARK_REFINEMENTS, ui_grave_stack_refinements, ui_hook_refinements, ui_horn_positions, ui_horn_tip_fits, ui_horn_tone_fits
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
 ROLES: list[str] = ["Regular", "Semibold", "Bold"]
@@ -291,6 +291,12 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             if cp in tips:
                 slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
                 font.glyphs[slot] = fit_horn_tip(font.glyphs[slot], parent, ch != forms[0], tips[cp])
+    tone_fits: dict[int, list[int]] = ui_horn_tone_fits(role, px)
+    for cp in tone_fits:
+        slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
+        adjusted: Outline = fit_horn_tone(font.glyphs[slot], -font.descent, font.ascent, tone_fits[cp])
+        assert len(adjusted.xs) > 0, "invalid horned tone fit: " + chr(cp)
+        font.glyphs[slot] = adjusted
     family: str = font.family
     font.kern = remap_kerning(kerning, glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))

@@ -497,3 +497,11 @@ def with_vietnamese_tone(shape: Outline, body_count: int, limit_bottom: int, lim
     out.ends.extend(shape.ends)
     out.on.extend(shape.on)
     return out
+
+
+def fit_horn_tone(shape: Outline, limit_bottom: int, limit_top: int, calibration: list[int]) -> Outline:
+    """Fit the last contour, with separate clearance checks for body and horn."""
+    # The last two contours in these forms are the attached horn and the tone.
+    assert len(shape.ends) >= 3
+    body_count: int = shape.ends[len(shape.ends) - 3] + 1
+    return with_vietnamese_tone(shape, body_count, limit_bottom, limit_top, calibration)
