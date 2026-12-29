@@ -19,6 +19,44 @@ def nearest_unit(value: float) -> int:
     return int(value + 0.5)
 
 
+def fit_interior_axis(points: list[int], fraction: int, shift: int) -> list[int]:
+    """Move one interior axis position, interpolating to fixed outside bounds."""
+    if shift == 0:
+        return points[:]
+    low: int = min(points)
+    high: int = max(points)
+    anchor: int = low + ((high - low) * fraction + 500) // 1000
+    if anchor <= low or anchor >= high or anchor + shift <= low or anchor + shift >= high:
+        return []
+    out: list[int] = []
+    for value in points:
+        offset: int = value - low if value <= anchor else high - value
+        span: int = anchor - low if value <= anchor else high - anchor
+        out.append(value + (offset * shift + span // 2) // span)
+    return out
+
+
+def fit_stroke_interior(original: Outline, x_anchor: int, x_shift: int, y_anchor: int, y_shift: int) -> Outline:
+    """Move internal strokes and counters without changing the outer box or winding."""
+    out: Outline = Outline()
+    if len(original.xs) == 0:
+        return out
+    out.xs = fit_interior_axis(original.xs, x_anchor, x_shift)
+    out.ys = fit_interior_axis(original.ys, y_anchor, y_shift)
+    if len(out.xs) == 0 or len(out.ys) == 0:
+        return Outline()
+    first: int = 0
+    for last in original.ends:
+        old_area: int = signed_area(original, first, last)
+        new_area: int = signed_area(out, first, last)
+        if new_area == 0 or (old_area < 0) != (new_area < 0) or abs(new_area) * 2 < abs(old_area):
+            return Outline()
+        first = last + 1
+    out.on.extend(original.on)
+    out.ends.extend(original.ends)
+    return out
+
+
 def fit_stroke_weight(original: Outline, x_weight: int, y_weight: int) -> Outline:
     """Move TrueType edges along the outward miter, then restore the original glyph bounds."""
     if (x_weight == 0 and y_weight == 0) or len(original.xs) == 0:

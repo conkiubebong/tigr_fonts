@@ -11,8 +11,8 @@ from stroke import Outline
 from ttf import Font, UNITS, build
 from ui_optical_metrics import REGULAR_OPTICAL, SEMIBOLD_OPTICAL, SEMIBOLD_OPTICAL_BY_SIZE, BOLD_OPTICAL
 from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
-from optical_strokes import fit_stroke_weight
-from optical_stroke_metrics import WEIGHT_REGULAR, WEIGHT_SEMIBOLD
+from optical_strokes import fit_stroke_interior, fit_stroke_weight
+from optical_stroke_metrics import STROKE_INTERIOR, WEIGHT_REGULAR, WEIGHT_SEMIBOLD
 from optical_spacing_metrics import UI_PAIR_DELTAS
 from vietnamese_optical import VietnameseParts, fit_vietnamese, with_vietnamese_body, with_vietnamese_tone
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES
@@ -152,6 +152,14 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             shape = with_vietnamese_tone(shape, len(shape.xs) - mark_points, -font.descent, font.ascent, tone_row)
             assert len(shape.xs) > 0, "invalid Vietnamese tone " + chr(cp) + " at " + str(px) + " px"
         font.add(cp, advance, shape)
+    # The Vietnamese body fits use calibrated Latin donors before this pass.
+    for row in STROKE_INTERIOR[role][px - 9]:
+        gid: int = dui_ttf_glyph_index(base, row[0])
+        assert gid > 0 and gid in glyph_ids
+        slot: int = glyph_ids[gid]
+        adjusted: Outline = fit_stroke_interior(font.glyphs[slot], row[1], row[2], row[3], row[4])
+        assert len(adjusted.xs) > 0, "invalid interior fit " + chr(row[0]) + " at " + str(px) + " px"
+        font.glyphs[slot] = adjusted
     for pair in kerning:
         amount: int = kerning[pair]
         if amount != 0:
