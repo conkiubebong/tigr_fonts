@@ -26,7 +26,7 @@ ASCII lần lượt theo Segoe UI Regular, Semibold và Bold. Hình nét và d�
 Nếu DaoMaiUI từng nạp `TigrUI-Bold.ttf` để thay Segoe UI Semibold, hãy đổi sang
 `TigrUI-Semibold.ttf` để giữ độ đậm và bề rộng ASCII của bản cũ.
 
-Ba độ đậm có cùng quy tắc kerning cho các cặp chữ Latin như `Tr`, `Av`
+Ba độ đậm mặc định có cùng quy tắc kerning cho các cặp chữ Latin như `Tr`, `Av`
 và `ve`. Quy tắc này điều chỉnh khoảng cách theo cặp, giữ bề rộng của từng
 ký tự. Bản scalable và bản khớp điểm ảnh dùng cùng giá trị. Chữ số và
 font console đơn cách giữ cách đặt ký tự hiện có.
@@ -216,14 +216,16 @@ trọn bộ, hoặc chỉ truyền tệp của độ đậm cần dùng.
 dùng đường nét OFL của Selawik hoặc nét Tigr đã căn lại hộp glyph. Một số
 chữ Việt dựng sẵn được căn riêng thân chữ và vị trí cụm dấu. Phép căn giữ
 nguyên nét và vị trí tương đối giữa các dấu trong cùng cụm. Dấu móc dính
-thân của `ơ` và `ư` giữ nguyên nét Tigr. Bề rộng, kerning và fallback cho
-kana, Hangul, chữ Hán và Thái tiếp tục qua TigrUI.
+thân của `ơ` và `ư` giữ nguyên nét Tigr. Fallback cho kana, Hangul, chữ Hán
+và Thái tiếp tục qua TigrUI.
 
 Regular, Semibold và Bold có hiệu chỉnh riêng ở từng cỡ 9–20 px. Phép đo
 dùng bốn vị trí ngang cách nhau 1/4 pixel của DaoMaiUI để chọn hộp nét Tigr
 hoặc Selawik. Phép đo Regular ở 9–12 px tính cả bước tăng độ phủ của bộ vẽ.
 Font Segoe UI cài trên máy chỉ dùng để đo. Các tệp xuất ra giữ nguyên
-advance, baseline và kerning.
+advance và baseline. Kerning Latin của các bản 9–20 px có hiệu chỉnh riêng
+cho từng độ đậm, từ số đo cặp chữ ở 11, 15 và 20 px qua DaoMaiUI. Các bản
+TigrUI mặc định và bản tương thích Bold scalable vẫn dùng kerning gốc.
 
 Regular và Semibold có thêm hiệu chỉnh độ dày cho một số glyph ASCII.
 Bộ sinh dịch cạnh nét rồi đưa hộp điểm điều khiển về kích thước ban đầu.

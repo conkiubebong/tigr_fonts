@@ -13,6 +13,7 @@ from ui_optical_metrics import REGULAR_OPTICAL, SEMIBOLD_OPTICAL, SEMIBOLD_OPTIC
 from ui_optical_metrics import REGULAR_OPTICAL_BY_SIZE, BOLD_OPTICAL_BY_SIZE
 from optical_strokes import fit_stroke_weight
 from optical_stroke_metrics import WEIGHT_REGULAR, WEIGHT_SEMIBOLD
+from optical_spacing_metrics import UI_PAIR_DELTAS
 from vietnamese_optical import VietnameseParts, fit_vietnamese
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
@@ -64,7 +65,27 @@ def fit_outline(source: TtfFont, gid: int, metric: list[int]) -> Outline:
     return out
 
 
-def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
+def compatible_kerning(base: TtfFont, role: int) -> dict[int, int]:
+    """Preserve baseline pairs and apply the optical role's signed Latin adjustments."""
+    values: dict[int, int] = {}
+    for i in range(base.kern_count):
+        entry: int = base.kern_pairs + i * 6
+        left: int = _dui_ttf_u16(base, entry)
+        right: int = _dui_ttf_u16(base, entry + 2)
+        value: int = _dui_ttf_u16(base, entry + 4)
+        values[left * 65536 + right] = value if value < 32768 else value - 65536
+    for row in UI_PAIR_DELTAS[role]:
+        left: int = dui_ttf_glyph_index(base, row[0])
+        assert left > 0
+        for i in range(2, len(row)):
+            right: int = dui_ttf_glyph_index(base, row[i])
+            assert right > 0
+            key: int = left * 65536 + right
+            values[key] = (values[key] if key in values else 0) + row[1]
+    return values
+
+
+def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]], kerning: dict[int, int]) -> None:
     name: str = ROLES[role]
     tail: str = name + "-" + str(px) + ".ttf"
     fitted: TtfFont = dui_ttf_load(fs.read_file(app + "/hint/TigrUI-" + tail))
@@ -105,13 +126,11 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             adjustment: list[int] = weights[cp]
             shape = fit_stroke_weight(shape, adjustment[1], adjustment[2])
         font.add(cp, advance, shape)
-    for i in range(base.kern_count):
-        entry: int = base.kern_pairs + i * 6
-        left: int = _dui_ttf_u16(base, entry)
-        right: int = _dui_ttf_u16(base, entry + 2)
-        value: int = _dui_ttf_u16(base, entry + 4)
-        key: int = glyph_ids[left] * 65536 + glyph_ids[right]
-        font.kern[key] = value if value < 32768 else value - 65536
+    for pair in kerning:
+        amount: int = kerning[pair]
+        if amount != 0:
+            key: int = glyph_ids[pair // 65536] * 65536 + glyph_ids[pair % 65536]
+            font.kern[key] = amount
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
 
 
@@ -133,6 +152,7 @@ def main() -> None:
     vietnamese: list[list[list[int]]] = VIETNAMESE_REGULAR if role == 0 else (VIETNAMESE_SEMIBOLD if role == 1 else VIETNAMESE_BOLD)
     optical_weight: list[list[list[int]]] = WEIGHT_REGULAR if role == 0 else (WEIGHT_SEMIBOLD if role == 1 else [])
     assert len(by_size) == 12 and len(vietnamese) == 12, "expected calibration for every size from 9 to 20 px"
+    kerning: dict[int, int] = compatible_kerning(base, role)
     for px in range(9, 21):
         metrics: dict[int, list[int]] = {}
         for row in rows:
@@ -140,7 +160,7 @@ def main() -> None:
         for row in by_size[px - 9]:
             metrics[row[0]] = row
         strokes: list[list[int]] = optical_weight[px - 9] if len(optical_weight) > 0 else []
-        emit_size(app, role, px, base, source, metrics, vietnamese[px - 9], strokes)
+        emit_size(app, role, px, base, source, metrics, vietnamese[px - 9], strokes, kerning)
     fs.write_file(app + "/OFL-Selawik.txt", license_text)
     print(ROLES[role] + " compatible sizes 9–20 px, shared calibration for " + str(len(rows)) + " glyphs")
 

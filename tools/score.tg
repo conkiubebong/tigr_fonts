@@ -29,6 +29,7 @@ from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index,
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
 from optical_stroke_metrics import WEIGHT_REGULAR, WEIGHT_SEMIBOLD
+from optical_spacing_metrics import UI_PAIR_DELTAS
 from vietnamese_optical import VietnameseParts
 from vietnamese_optical_metrics import VIETNAMESE_REGULAR, VIETNAMESE_SEMIBOLD, VIETNAMESE_BOLD
 
@@ -311,11 +312,11 @@ def corpus(system: str, app: str, mode: str, compatible: str, per_size: bool) ->
                   " mean/worst prefix drift (1/64 px) " + str(sum_drift[i] // count) + "/" + str(worst_drift[i]))
 
 
-def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont) -> int:
+def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont, optical_role: int = -1) -> int:
     assert base.err == 0 and candidate.err == 0 and base.units_per_em == candidate.units_per_em, "compatible face or UPEM differs"
     assert base.ascent == candidate.ascent and base.descent == candidate.descent, "compatible line metrics differ"
     assert base.typo_ascent == candidate.typo_ascent and base.typo_descent == candidate.typo_descent, "compatible typographic metrics differ"
-    assert base.typo_gap == candidate.typo_gap and base.kern_count == candidate.kern_count, "compatible typographic gap or kerning count differs"
+    assert base.typo_gap == candidate.typo_gap, "compatible typographic gap differs"
     ids: dict[int, int] = {}
     for cp in range(1, 0x3000):
         old: int = dui_ttf_glyph_index(base, cp)
@@ -324,11 +325,34 @@ def check_compatible_ui_metrics(base: TtfFont, candidate: TtfFont) -> int:
         if old > 0:
             assert dui_ttf_advance(base, old) == dui_ttf_advance(candidate, new), "compatible advance differs: " + str(cp)
             ids[old] = new
+    changes: dict[int, int] = {}
+    if optical_role >= 0:
+        for spacing_row in UI_PAIR_DELTAS[optical_role]:
+            left: int = dui_ttf_glyph_index(base, spacing_row[0])
+            for i in range(2, len(spacing_row)):
+                right: int = dui_ttf_glyph_index(base, spacing_row[i])
+                key: int = left * 65536 + right
+                assert key not in changes, "duplicate optical pair"
+                changes[key] = spacing_row[1]
+    pair_count: int = base.kern_count
     for i in range(base.kern_count):
         row: int = base.kern_pairs + i * 6
         left: int = _dui_ttf_u16(base, row)
         right: int = _dui_ttf_u16(base, row + 2)
-        assert dui_ttf_kern(base, left, right) == dui_ttf_kern(candidate, ids[left], ids[right]), "compatible kerning differs"
+        key: int = left * 65536 + right
+        if key not in changes:
+            assert dui_ttf_kern(base, left, right) == dui_ttf_kern(candidate, ids[left], ids[right]), "base kerning differs"
+    for key in changes:
+        left: int = key // 65536
+        right: int = key % 65536
+        original: int = dui_ttf_kern(base, left, right)
+        adjusted: int = original + changes[key]
+        assert dui_ttf_kern(candidate, ids[left], ids[right]) == adjusted, "optical kerning differs"
+        if original == 0 and adjusted != 0:
+            pair_count += 1
+        elif original != 0 and adjusted == 0:
+            pair_count -= 1
+    assert candidate.kern_count == pair_count, "unexpected compatible kerning count"
     assert len(ids) > 0 and base.kern_count > 0
     return len(ids)
 
@@ -392,7 +416,7 @@ def verify_optical_ui(root: str) -> None:
         for px in range(9, 21):
             path: str = app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + ".ttf"
             candidate: TtfFont = load(path).font
-            advances += check_compatible_ui_metrics(base, candidate)
+            advances += check_compatible_ui_metrics(base, candidate, role)
             pairs += candidate.kern_count
             original_size: TtfFont = load(app + "/hint/TigrUI-" + name + "-" + str(px) + ".ttf").font
             for row in fitted_marks[px - 9]:
@@ -418,7 +442,7 @@ def verify_optical_ui(root: str) -> None:
         assert dui_font_family_pick(mixed, ord("ộ")) == primary
         assert dui_font_family_pick(mixed, ord("한")) == original
         assert tigr_ui_label_family(root, "ko", classes[role], 14) != mixed
-    print("36 optical faces preserve " + str(advances) + " advances and " + str(pairs) + " kerning pairs")
+    print("36 optical faces preserve " + str(advances) + " advances and match " + str(pairs) + " profiled kerning pairs")
     print(str(accents) + " Vietnamese fits preserve mark shapes, body clearance, and contour topology")
     print("72 checks preserved the attached horns and tone points of ỡ and ữ")
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
