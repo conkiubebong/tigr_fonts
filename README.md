@@ -464,6 +464,14 @@ Noto Sans Mono/Cousine theo OFL, được căn riêng ở từng cỡ. Dùng
 để kiểm cách sinh glyph, bề rộng và số vùng nét, lòng chữ ở bốn pha ngang.
 Dùng `score.exe numeric-console <system_font_dir> fonts/app console-render-holdout optical`
 để đo tập log độc lập ở bốn ngôn ngữ và kiểm cột 80/132.
+Nhóm nguyên âm có dấu dùng Noto Sans Mono hoặc Cousine ở các ô đã qua kiểm
+tra. Bộ sinh giữ đường chân chữ và kiểm số vùng nét, lòng chữ ở cả bốn pha.
+Thêm `vietnamese` vào cuối lệnh `verify-console-cells` để kiểm bước này.
+Chạy `numeric-console` với `console-vietnamese-holdout optical` để đo riêng
+dòng log tiếng Việt. Lệnh `score.exe ink-profile <system_font_dir> fonts/app console`
+xuất sai số vùng mực theo từng cỡ và vị trí dưới pixel, chia theo dải thân
+nguyên âm đối chứng và hai dải trên/dưới. Các dải có thể chứa một phần dấu
+đi qua ranh giới và điểm này dùng để chẩn đoán sai khác hình dạng.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
 số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.

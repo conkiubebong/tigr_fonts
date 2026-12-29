@@ -21,6 +21,18 @@ def fit_role_box(original: TtfOutline, bounds: list[int]) -> Outline:
     return out
 
 
+def normalize_role_cell(original: TtfOutline, source_cell: int, source_em: int, target_cell: int) -> Outline:
+    """Preserve the OFL outline's baseline and scale it into the common console cell."""
+    assert source_cell > 0 and source_em > 0 and target_cell > 0
+    out: Outline = Outline()
+    out.on.extend(original.on)
+    out.ends.extend(original.ends)
+    for i in range(len(original.xs)):
+        out.xs.append((original.xs[i] * target_cell + source_cell // 2) // source_cell)
+        out.ys.append((original.ys[i] * 2048 + source_em // 2) // source_em)
+    return out
+
+
 def signed_area(outline: Outline, first: int, last: int) -> int:
     """Twice the signed area of one contour's control polygon."""
     area: int = 0
