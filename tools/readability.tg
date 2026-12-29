@@ -326,6 +326,7 @@ def icon_compatibility(output: str, lucide: str, app: str) -> None:
 COMPACT_ICON_REGIONS: dict[int, list[int]] = {
     0xF215: [5, 0], 0xF220: [2, 1], 0xF234: [3, 3], 0xF269: [2, 1],
     0xF271: [2, 2], 0xF272: [2, 2], 0xF274: [1, 4], 0xF276: [4, 1],
+    0xF294: [1, 1], 0xF29A: [2, 0],
 }
 
 
@@ -436,7 +437,7 @@ def icon_sets(output: str, app: str) -> None:
             c.text(fitted[0], x, baseline, chr(cp), 9, INK)
             c.text(fitted[3], x + 22, baseline, chr(cp), 12, INK)
             c.text(fitted[11], x + 49, baseline, chr(cp), 20, INK)
-            c.text(title, x, baseline + 17, name[len(theme) + 1:], 11, INK)
+            c.text(title, x, baseline + 17, name[name.find("-") + 1:], 11, INK)
             count += 1
     prepare_output(output)
     c.save(output + "/icon-sets.bmp")
