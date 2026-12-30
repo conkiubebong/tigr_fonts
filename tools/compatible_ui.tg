@@ -207,7 +207,7 @@ def fit_semibold_a15_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int
 
 
 def fit_regular_a20_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
-    """Lighten Tigr's 20 px a and lower its inner bowl without detaching the body."""
+    """Lighten Tigr's 20 px a and lift its inner bowl without detaching the body."""
     gid: int = dui_ttf_glyph_index(base, 97)
     assert gid > 0
     slot: int = glyph_ids[gid]
