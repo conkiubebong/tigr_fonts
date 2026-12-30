@@ -189,6 +189,22 @@ def fit_semibold_horn11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) ->
     font.glyphs[slot] = moved
 
 
+def fit_semibold_right_stems11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Taper only the outer right walls of n and h at 11 px, keeping their counters and advances."""
+    for cp in [104, 110]:
+        gid: int = dui_ttf_glyph_index(base, cp)
+        assert gid > 0
+        slot: int = glyph_ids[gid]
+        glyph: Outline = font.glyphs[slot]
+        left: int = min(glyph.xs)
+        right: int = max(glyph.xs)
+        for i in range(len(glyph.xs)):
+            reach: int = min(50, max(0, glyph.xs[i] - 492))
+            rise: int = min(120, max(0, 420 - glyph.ys[i]))
+            glyph.xs[i] -= (38 * reach * rise + 3000) // 6000
+        assert min(glyph.xs) == left and max(glyph.xs) < right
+
+
 def fit_semibold_a15_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
     """Thin Tigr's 15 px a and open its upper pocket without detaching the bowl."""
     gid: int = dui_ttf_glyph_index(base, 97)
@@ -437,6 +453,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         for row in SEMIBOLD_A11_FITS:
             fit_semibold_a11_body(font, base, fitted, glyph_ids, row)
         fit_semibold_horn11(font, base, glyph_ids)
+        fit_semibold_right_stems11(font, base, glyph_ids)
     if role == 1 and px == 15:
         fit_semibold_a15_counter(font, base, glyph_ids)
     if role == 0 and px == 20:

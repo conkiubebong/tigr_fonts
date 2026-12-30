@@ -47,7 +47,7 @@ Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 
 Khi build từ mã nguồn, `fonts/app/hint/` cũng có `TigrApp-Icons-9.ttf` đến
 `TigrApp-Icons-20.ttf`. Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
-`TigrApp-Icons-14.ttf` ở 14 px. Các bản này giữ mã ký tự và bề rộng của 819 icon.
+`TigrApp-Icons-14.ttf` ở 14 px. Các bản này giữ mã ký tự và bề rộng của 867 icon.
 Dùng `TigrApp-Icons.ttf` cho các cỡ còn lại.
 
 Nét chữ và icon được vẽ riêng cho repo này (`src/glyphs.tg`, `src/icons.tg`). Một số icon dùng
@@ -58,7 +58,7 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 
 ## TigrApp-Icons
 
-819 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
+867 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
 Cùng mã ký tự với các tên Lucide mà DaoMaiUI gọi; không chép đường vẽ của bộ icon nào.
 All drawn here on a 24 grid; code points match the Lucide names DaoMaiUI asks for, no artwork is taken from any icon set.
 Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và tên).
@@ -66,7 +66,7 @@ Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và
 32 icon ảnh, âm thanh, video và công cụ phát triển được nối tiếp ở U+F1D1–U+F1F0.
 Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 
-### Hai mươi sáu bộ icon theo chủ đề
+### Ba mươi bộ icon theo chủ đề
 
 | Bộ | Phạm vi | Mã |
 |---|---|---|
@@ -96,9 +96,13 @@ Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 | Communication | Luồng tin nhắn, lịch gửi, biên nhận, dịch và chuyển cuộc gọi | U+F370–U+F37B |
 | Video | Giải mã, mã hóa, mặt phẳng màu, nhịp khung hình, timestamp và bitrate | U+F380–U+F38B |
 | Scene3D | Trục, lưới, camera, nguồn sáng, mesh, vật liệu và bộ xương | U+F390–U+F39B |
+| Codec | Bitstream, lượng tử hóa, dự đoán chuyển động, lọc khối và đầu ra YUV | U+F3A0–U+F3AB |
+| Captioning | Mốc phụ đề, người nói, ngôn ngữ, vùng an toàn và xuất tệp phụ | U+F3B0–U+F3BB |
+| AssetPipeline | Nhập, kiểm hash, proxy, đồng bộ, đóng gói và xác minh tài sản | U+F3C0–U+F3CB |
+| SceneAnimation | Rig, IK, đường cong, keyframe, retarget và xem trước hoạt hình | U+F3D0–U+F3DB |
 
 Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
-Cả 312 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
+Cả 360 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
 Ở 9–12 px, tám icon nhiều chi tiết có bản vẽ gọn hơn để giữ khoảng hở giữa
 các nét. Dùng tệp theo cỡ pixel thực trong `fonts/app/hint/` để nhận các bản này.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
