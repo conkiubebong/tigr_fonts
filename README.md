@@ -527,6 +527,14 @@ dòng log tiếng Việt. Lệnh `score.exe ink-profile <system_font_dir> fonts/
 xuất sai số vùng mực theo từng cỡ và vị trí dưới pixel, chia theo dải thân
 nguyên âm đối chứng và hai dải trên/dưới. Các dải có thể chứa một phần dấu
 đi qua ranh giới và điểm này dùng để chẩn đoán sai khác hình dạng.
+Sau các bước căn nét, glyph ghép Latin trong bản console 9–20 px dùng lại
+thân nguyên âm cuối cùng đã căn, giữ các contour dấu Tigr và độ rộng ô.
+Chạy `score.exe verify-console-bodies <fonts_trước> <fonts_sau> <Consolas.ttf>`
+để kiểm từng glyph đổi, dấu, advance và raster ở bốn vị trí dưới pixel.
+Trên gói DaoMai 0.2.70, tập `independent optical` của console tăng từ
+88,7%/77,0% lên 89,2%/80,9% (trung bình/dòng thấp nhất); tập
+`console-vietnamese-holdout optical` tăng từ 79,6%/70,1% lên 83,3%/75,3%.
+Các số này vẫn dưới mục tiêu 95% cho chữ nhỏ.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
 số có dấu phần trăm ở vị trí đầu, giữa và cuối dãy.

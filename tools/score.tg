@@ -24,6 +24,7 @@
     score.exe verify-digit-cells <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-ui-letter-ink <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-console-cells <before/fonts> <after/fonts> <Noto.ttf> <Cousine.ttf> [vietnamese]
+    score.exe verify-console-bodies <before/fonts> <after/fonts> [Consolas.ttf]
     score.exe numeric-console <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|percent|punctuation|console-shapes|accented-logs|horn-logs|console-horn-holdout|donor-logs|console-fresh|console-mark-holdout|console-align-holdout|console-donor-holdout|console-content-holdout|console-render-holdout|console-vietnamese-holdout|digits-fresh] [optical]
     score.exe verify-role-pixels <fonts_dir>
     score.exe verify-percent <fonts_dir>
@@ -59,6 +60,7 @@ from optical_strokes import fit_local_interior, fit_optical_position, fit_role_a
 from role_metrics import ROLE_STROKE_FITS, ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
 from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK, CONSOLE_VIETNAMESE_CELLS, CONSOLE_HORN_JOINS
+from role_metrics import CONSOLE_COMPOSITE_GROUPS, CONSOLE_COMPOSITE_BASES
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
 from optical_spacing_metrics import ui_sized_pair_deltas
@@ -2307,6 +2309,92 @@ def verify_console_cells(before: str, after: str, noto: str, cousine: str, vietn
     print(str(count) + " console cells preserve advances, baseline and topology at four pixel phases")
 
 
+def verify_console_bodies(before: str, after: str, reference_path: str) -> None:
+    """Check changed bodies, preserved marks and their four-phase raster score."""
+    original: TtfFont = load(before + "/app/TigrMono-Regular.ttf").font
+    changed: int = 0
+    old_diff: int = 0
+    old_union: int = 0
+    new_diff: int = 0
+    new_union: int = 0
+    for px in range(9, 21):
+        path: str = "/app/hint/TigrMono-Compatible-" + str(px) + ".ttf"
+        old: DuiFace = load(before + path)
+        new: DuiFace = load(after + path)
+        reference: DuiFace = old
+        if reference_path != "":
+            reference = load(reference_path)
+        check_role_map(old.font, new.font, old.font, True)
+        assert old.font.num_glyphs == new.font.num_glyphs
+        assert old.font.ascent == new.font.ascent and old.font.descent == new.font.descent
+        codepoints: list[int] = [0] * new.font.num_glyphs
+        bases: list[int] = [0] * new.font.num_glyphs
+        for group in range(len(CONSOLE_COMPOSITE_GROUPS)):
+            base_cp: int = ord(CONSOLE_COMPOSITE_BASES[group])
+            for character in CONSOLE_COMPOSITE_GROUPS[group]:
+                cp: int = ord(character)
+                gid: int = dui_ttf_glyph_index(new.font, cp)
+                assert gid > 0 and codepoints[gid] == 0
+                codepoints[gid] = cp
+                bases[gid] = base_cp
+        for gid in range(new.font.num_glyphs):
+            a: TtfOutline = TtfOutline()
+            b: TtfOutline = TtfOutline()
+            exists: bool = dui_ttf_outline(old.font, gid, a)
+            assert dui_ttf_outline(new.font, gid, b) == exists
+            assert dui_ttf_advance(old.font, gid) == dui_ttf_advance(new.font, gid)
+            if a.xs == b.xs and a.ys == b.ys and a.on == b.on and a.ends == b.ends:
+                continue
+            cp: int = codepoints[gid]
+            assert cp > 0, "unexpected changed console glyph " + str(gid) + " at " + str(px)
+            source: TtfOutline = TtfOutline()
+            plain: TtfOutline = TtfOutline()
+            base: TtfOutline = TtfOutline()
+            assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), source)
+            assert dui_ttf_outline(original, dui_ttf_glyph_index(original, bases[gid]), plain)
+            assert dui_ttf_outline(new.font, dui_ttf_glyph_index(new.font, bases[gid]), base)
+            prefix: int = console_body_prefix(source, plain)
+            assert prefix > 0 and (prefix - 1) in a.ends
+            tail: int = len(base.xs)
+            offset: int = tail - prefix
+            assert len(b.xs) == len(a.xs) + offset and tail > 0
+            assert b.xs[:tail] == base.xs and b.ys[:tail] == base.ys
+            assert b.on[:tail] == base.on and b.ends[:len(base.ends)] == base.ends
+            start: int = prefix
+            for end in a.ends:
+                if end < prefix:
+                    continue
+                assert (end + offset) in b.ends
+                dx: int = b.xs[start + offset] - a.xs[start]
+                dy: int = b.ys[start + offset] - a.ys[start]
+                for point in range(start, end + 1):
+                    assert b.on[point + offset] == a.on[point]
+                    assert b.xs[point + offset] - a.xs[point] == dx
+                    assert b.ys[point + offset] - a.ys[point] == dy
+                start = end + 1
+            assert min(b.xs) >= 0 and max(b.xs) <= dui_ttf_advance(new.font, gid)
+            assert min(b.ys) >= new.font.descent and max(b.ys) <= new.font.ascent
+            for phase in range(4):
+                old_pixels: list[int] = phase_coverage(old, chr(cp), px, phase, False)
+                new_pixels: list[int] = phase_coverage(new, chr(cp), px, phase, False)
+                assert max(new_pixels) > 0, "empty console raster: " + chr(cp) + " at " + str(px)
+                if reference_path != "":
+                    ref_pixels: list[int] = phase_coverage(reference, chr(cp), px, phase, False)
+                    for i in range(len(ref_pixels)):
+                        old_diff += abs(ref_pixels[i] - old_pixels[i])
+                        old_union += max(ref_pixels[i], old_pixels[i])
+                        new_diff += abs(ref_pixels[i] - new_pixels[i])
+                        new_union += max(ref_pixels[i], new_pixels[i])
+            changed += 1
+    assert changed > 0
+    print(str(changed) + " console composites reuse the final body with preserved marks and four visible raster phases")
+    if reference_path != "":
+        assert old_union > 0 and new_union > 0
+        print("changed glyph raster similarity " + pct(1.0 - float(old_diff) / float(old_union)) +
+              " -> " + pct(1.0 - float(new_diff) / float(new_union)))
+        assert new_diff * old_union <= old_diff * new_union, "composite raster score regressed"
+
+
 def verify_ui_letter_ink(before: str, after: str) -> None:
     """Check every changed optical outline and the four phase masks."""
     names: list[str] = ["Regular", "Semibold", "Bold"]
@@ -2755,6 +2843,10 @@ def main() -> None:
     if args[1] == "verify-console-cells":
         assert len(args) == 6 or (len(args) == 7 and args[6] == "vietnamese"), "usage: verify-console-cells <before/fonts> <after/fonts> <Noto.ttf> <Cousine.ttf> [vietnamese]"
         verify_console_cells(args[2], args[3], args[4], args[5], len(args) == 7)
+        return
+    if args[1] == "verify-console-bodies":
+        assert len(args) == 4 or len(args) == 5, "usage: verify-console-bodies <before/fonts> <after/fonts> [Consolas.ttf]"
+        verify_console_bodies(args[2], args[3], args[4] if len(args) == 5 else "")
         return
     if args[1] == "verify-console-parts":
         verify_console_parts(args[2], args[3], args[4] if len(args) > 4 else "")

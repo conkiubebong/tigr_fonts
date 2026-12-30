@@ -2,6 +2,17 @@
 # Reference defaults: local Windows Bahnschrift and Consolas, measured via DaoMaiUI.
 # Row: Unicode code point, advance, left, bottom, right, top.
 
+# Composed Latin console glyphs eligible to share the final fitted vowel body.
+# Groups align with the base glyph in CONSOLE_COMPOSITE_BASES; the body builder
+# still checks each original contour prefix and preserves all separate marks.
+CONSOLE_COMPOSITE_GROUPS: list[str] = [
+    "áàảãạăắằẳẵặâấầẩẫậ", "éèẻẽẹêếềểễệ", "íìỉĩị",
+    "óòỏõọôốồổỗộơớờởỡợ", "úùủũụưứừửữự", "ýỳỷỹỵ",
+    "ÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬ", "ÉÈẺẼẸÊẾỀỂỄỆ", "ÍÌỈĨỊ",
+    "ÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢ", "ÚÙỦŨỤƯỨỪỬỮỰ", "ÝỲỶỸỴ",
+]
+CONSOLE_COMPOSITE_BASES: str = "aeıouyAEIOUY"
+
 # Cousine console glyphs: code point, size mask (bit 0 = 9 px), and measured bounds.
 # These fits leave the outlines and the bases of Tigr mark fits intact.
 CONSOLE_LATIN_DONORS: list[list[int]] = [

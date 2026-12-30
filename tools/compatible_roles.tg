@@ -11,6 +11,7 @@ from role_metrics import DIGITS_BOUNDS, MONO_BOUNDS, DIGITS_BY_SIZE, MONO_BY_SIZ
 from role_metrics import ROLE_ALIGNMENT, CONSOLE_SHAPES, CONSOLE_LATIN_BODIES, CONSOLE_HORN_BODIES
 from role_metrics import CONSOLE_LATIN_DONORS, ROLE_REDRAWS, ROLE_INK_FITS, CONSOLE_CURVE_FITS, CONSOLE_PART_FITS, CONSOLE_CELL_ALIGNMENTS, CONSOLE_FINISH_FITS, CONSOLE_NOTO_DONORS
 from role_metrics import CONSOLE_CORE_FITS, CONSOLE_NOTO_BODY_FITS, CONSOLE_CELL_INK, CONSOLE_VIETNAMESE_CELLS, CONSOLE_HORN_JOINS
+from role_metrics import CONSOLE_COMPOSITE_GROUPS, CONSOLE_COMPOSITE_BASES
 from role_metrics import DIGITS_OPEN_FITS, THREE_LOBE_FITS, DIGITS_CURVE_FITS
 from role_metrics import DIGITS_CELL_FITS
 from optical_strokes import fit_stroke_interior, fit_stroke_weight, fit_role_alignment, fit_role_ink, fit_digit_three_lobes, fit_role_box, normalize_role_cell
@@ -415,6 +416,52 @@ def refine_console_parts(font: Font, source: TtfFont, px: int, rows: list[list[i
         assert len(shape.xs) > 0, "invalid console contour fit: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[gid] = shape
 
+
+def reuse_console_bodies(font: Font, source: TtfFont, original: TtfFont, px: int) -> None:
+    """Give composed letters the final fitted base while preserving their drawn marks.
+
+    Existing Latin and joined-horn fits have separate contour contracts. Other
+    horned forms keep their connected horn at sizes where the base replacement
+    would separate it from the vowel.
+    """
+    size_bit: int = 1 << (px - 9)
+    for group in range(len(CONSOLE_COMPOSITE_GROUPS)):
+        base_cp: int = ord(CONSOLE_COMPOSITE_BASES[group])
+        base_gid: int = dui_ttf_glyph_index(source, base_cp)
+        raw_base: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(original, dui_ttf_glyph_index(original, base_cp), raw_base)
+        for character in CONSOLE_COMPOSITE_GROUPS[group]:
+            cp: int = ord(character)
+            joined_horn: bool = False
+            for join in CONSOLE_HORN_JOINS:
+                if join[0] == px and join[1] == cp:
+                    joined_horn = True
+            if joined_horn:
+                continue
+            already_fitted: bool = False
+            for row in CONSOLE_LATIN_BODIES:
+                if row[0] == cp and ((row[2] | row[3]) & size_bit) != 0:
+                    already_fitted = True
+            if already_fitted:
+                continue
+            if px != 15:
+                horned: bool = False
+                for forms in HORN_FORMS:
+                    if forms.find(character) >= 0:
+                        horned = True
+                if horned:
+                    continue
+            gid: int = dui_ttf_glyph_index(source, cp)
+            raw: TtfOutline = TtfOutline()
+            assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), raw)
+            body_count: int = console_body_prefix(raw, raw_base)
+            if body_count <= 0 or body_count >= len(font.glyphs[gid].xs) or not (body_count - 1 in font.glyphs[gid].ends):
+                continue
+            fitted: Outline = with_native_console_body(font.glyphs[gid], font.glyphs[base_gid], body_count)
+            if (min(fitted.xs) >= 0 and max(fitted.xs) <= font.advances[gid] and
+                    min(fitted.ys) >= -font.descent and max(fitted.ys) <= font.ascent):
+                font.glyphs[gid] = fitted
+
 def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font: TtfFont, noto: TtfFont, with_noto: bool, path: str, by_size: list[list[list[int]]]) -> None:
     """Preserve the scalable face's glyph order and metrics at every fitted size."""
     assert len(by_size) == 12
@@ -637,6 +684,7 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                     assert min(joined.xs) >= 0 and max(joined.xs) <= font.advances[gid]
                     assert min(joined.ys) >= -font.descent and max(joined.ys) <= font.ascent
                     font.glyphs[gid] = joined
+            reuse_console_bodies(font, source, original, px)
         font.family = family + " " + str(px)
         fs.write_file(stem + str(px) + ".ttf", build(font))
 
