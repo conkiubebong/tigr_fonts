@@ -724,7 +724,8 @@ raster không đổi giữa các vòng; CI chạy trên gói đã đóng và dù
 `--mem-stats` để phát hiện phân bổ còn sống. Ảnh preview giữ nguyên.
 Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng cụm vẫn cần kiểm riêng.
 `cjk-coverage` kiểm mã glyph và advance cho toàn bộ hai bộ chữ Hán, vẽ mẫu ngoài tập cũ,
-và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng bộ vẽ DaoMaiUI.
+kiểm font SC/JP được chọn đúng theo locale và so các mẫu hình vùng ở 9, 12, 16, 20 px
+bằng bộ vẽ DaoMaiUI. Nét của cả hai nguồn AOSP có thể khác nhau kể cả ở chữ ngoài nhóm mẫu vùng.
 
 Mốc kiểm `efa84d9` với DaoMai 0.2.71: gói ứng dụng có SHA-256
 `D11EC9FE9DC522CAB6A31934270B2BD042CC31184DEC8698E74B79A4CE0CB052`, trùng bản

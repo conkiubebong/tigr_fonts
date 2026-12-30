@@ -1101,11 +1101,13 @@ def label_layout(output: str, root: str) -> None:
     print("indivisible groups wider than their boxes: " + str(overflows))
 
 
-def regional_han_pixels(root: str, locale: str, ch: str, px: int) -> list[int]:
+def regional_han_pixels(root: str, locale: str, region: str, ch: str, px: int) -> list[int]:
     """Draw a Han glyph through the registered regional fallback."""
     family: int = tigr_ui_label_family(root, locale, 400, px)
     extra: int = dui_font_family_at(family, 2)
     assert extra > 0 and dui_font_family_pick(family, ord(ch)) == extra, "wrong regional fallback for " + ch
+    expected: int = dui_fonts_load_file(root + "/cjk/TigrCJK-" + region + ".ttf")
+    assert expected > 0 and extra == expected, "wrong CJK source for " + locale + " " + ch
     handle: int = dui_font_family_handle(family, px)
     glyph: Canvas = Canvas(40, 40)
     assert dui_fonts_draw_text(glyph.pix, glyph.w, glyph.h, 0, 0, glyph.w, glyph.h, 5, 5, ch, handle, INK) > 0
@@ -1147,18 +1149,23 @@ def cjk_coverage(output: str, root: str, data: str) -> None:
             assert dui_fonts_draw_text(sheet.pix, sheet.w, sheet.h, 0, 0, sheet.w, sheet.h,
                 i * 260 + 10, 6 + px + 42 * row, regional + " · " + controls, handle, INK) > 0
         print(regions[i] + ": " + str(checks) + " glyphs with positive advance")
+    distinct_controls: int = 0
     for px in [9, 12, 16, 20]:
         for ch in regional + controls:
-            sc: list[int] = regional_han_pixels(root, locales[0], ch, px)
-            jp: list[int] = regional_han_pixels(root, locales[1], ch, px)
-            assert (sc != jp) == (ch in regional), "unexpected SC/JP forms for " + ch + " at " + str(px) + " px"
-    print("verified distinct SC/JP forms for " + regional + " and shared forms for " + controls + " at 9, 12, 16 and 20 px")
+            sc: list[int] = regional_han_pixels(root, locales[0], "SC", ch, px)
+            jp: list[int] = regional_han_pixels(root, locales[1], "JP", ch, px)
+            if ch in regional:
+                assert sc != jp, "missing SC/JP visual difference for " + ch + " at " + str(px) + " px"
+            elif sc != jp:
+                distinct_controls += 1
+    print("verified SC/JP routing and distinct regional forms for " + regional +
+          " at 9, 12, 16 and 20 px; " + str(distinct_controls) + "/8 other sampled rasters differ")
     for tag in ["zh-TW", "zh-TW-u-nu-latn", "ZH-hK-U-CA-GREGORY", "zh-MO-x-test", "zh-Hant-CN-u-nu-latn"]:
         assert tigr_ui_label_family(root, tag, 400, 14) == 0, "traditional locale routed to SC: " + tag
     for tag in ["zh-Hans-CN-u-nu-latn", "zh-Hans-TW", "zh-CN-x-hant"]:
         for ch in regional:
-            normal: list[int] = regional_han_pixels(root, "zh-CN", ch, 14)
-            extended: list[int] = regional_han_pixels(root, tag, ch, 14)
+            normal: list[int] = regional_han_pixels(root, "zh-CN", "SC", ch, 14)
+            extended: list[int] = regional_han_pixels(root, tag, "SC", ch, 14)
             assert normal == extended, "simplified locale routed differently: " + tag
     print("verified Han script and region routing with locale extensions")
     sheet.vline(259)
