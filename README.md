@@ -512,7 +512,9 @@ baseline, ô console và dấu gạch ở `0`. Lệnh
 đo chuỗi số, log và độ lệch cột trên tập độc lập với các bản theo cỡ.
 Ở 17 px, số `2` của bản compatible được mở rộng trong cùng advance;
 `verify-role-pixels` kiểm khung và bốn pha raster. Tập số độc lập đạt
-95,6% trung bình, 93,6% thấp nhất; mức 95% tối thiểu chưa đạt ở 18 px.
+95,6% trung bình, 93,7% thấp nhất sau khi căn lại đáy số `5` ở 18 px.
+Điểm dòng độc lập ở 18 px tăng từ 94,2% lên 94,5%; mức 95% tối thiểu
+vẫn chưa đạt.
 `score.exe verify-stroke-fit <before_fonts_dir> <after_fonts_dir> roles`
 đối chiếu khung ngoài, contour và advance ngay sau bước căn nét.
 `score.exe verify-role-alignment <before_fonts_dir> <after_fonts_dir>` kiểm
