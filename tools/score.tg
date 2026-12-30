@@ -1314,7 +1314,21 @@ def verify_optical_ui(root: str) -> None:
     verify_plain_vi_bodies(root)
     verify_semibold_a11(root)
     verify_semibold_horn11(root)
+    verify_semibold_g14(root)
     print("All three app families route Latin to the optional face and Hangul to scalable TigrUI")
+
+
+def verify_semibold_g14(root: str) -> None:
+    """Keep the small Tigr g bowl open without splitting its descending stroke."""
+    face: DuiFace = load(root + "/app/hint/TigrUI-Compatible-Semibold-14.ttf")
+    for phase in range(4):
+        pixels: list[int] = phase_coverage(face, "g", 14, phase, False)
+        for cutoff in [32, 64]:
+            assert phase_regions(pixels, True, cutoff) == 1, "Semibold 14 px g ink split"
+            assert phase_regions(pixels, False, cutoff) == 2, "Semibold 14 px g low-alpha bowl changed"
+        assert phase_regions(pixels, True) == 1, "Semibold 14 px g ink split"
+        assert phase_regions(pixels, False) == 1, "Semibold 14 px g bowl closed"
+    print("24 Semibold 14 px g threshold/phase checks keep the bowl and descender open")
 
 
 def verify_plain_vi_bodies(root: str) -> None:

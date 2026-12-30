@@ -245,6 +245,23 @@ def fit_semibold_bowls11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -
         glyph.xs[i] += (40 * reach * height + 2750) // 5500
 
 
+def fit_semibold_g14_aperture(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Open the lower-right bowl junction of the Tigr g at 14 physical pixels."""
+    gid: int = dui_ttf_glyph_index(base, 103)
+    assert gid > 0
+    glyph: Outline = font.glyphs[glyph_ids[gid]]
+    assert len(glyph.ends) == 3 and glyph.ends[0] == 71
+    for i in range(glyph.ends[0] + 1):
+        x: int = glyph.xs[i]
+        y: int = glyph.ys[i]
+        if x < 190 and 140 < y and y < 380:
+            side: int = min(70, y - 140, 380 - y)
+            glyph.xs[i] += 32 * side // 70
+        if 325 < x and x < 380 and y < 110:
+            reach: int = min(x - 325, 380 - x)
+            glyph.ys[i] -= 90 * reach // 27
+
+
 def fit_semibold_horn_bowls11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
     """Open the left counter and restore the right wall of ơ/ớ without moving horns or tones."""
     for cp in [417, 7899]:
@@ -591,6 +608,8 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, lat
         fit_semibold_u_tones11(font, base, glyph_ids)
     if role == 1 and px == 15:
         fit_semibold_a15_counter(font, base, glyph_ids)
+    if role == 1 and px == 14:
+        fit_semibold_g14_aperture(font, base, glyph_ids)
     if role == 0 and px == 19:
         fit_regular_e_circumflex19(font, base, glyph_ids)
     if role == 0 and px == 15:
