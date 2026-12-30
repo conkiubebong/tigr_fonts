@@ -8,7 +8,7 @@
    readability.exe unicode-graphemes GraphemeBreakTest.txt
    readability.exe label-layout out_dir fonts
    readability.exe cjk-coverage out_dir fonts data
-   readability.exe locales out_dir fonts [optical]
+   readability.exe locales out_dir fonts [optical] [stress]
    readability.exe console-preview out_dir fonts
 Small Vietnamese and Spanish text drawn by tigr_daomaiui's font registry (the path an application
 uses), at 9-14 px in black and grey, the face under test left and a reference face right. Writes
@@ -210,7 +210,7 @@ def small_faces(output: str, before: str, after: str) -> None:
     c.save(output + "/small-faces.bmp")
 
 
-def locale_faces(output: str, root: str, optical: bool) -> None:
+def locale_faces(output: str, root: str, optical: bool, stress: bool = False) -> None:
     locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
     samples: list[list[str]] = [
         ["English · Settings, file 01: Il1 O0 rn m", "Open 24 files; save a copy.", "Zoom 125% · crop at (8, 16)."],
@@ -235,6 +235,14 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
         line_height = 22
     row_height: int = len(sizes) * len(samples[0]) * line_height + 8
     c: Canvas = Canvas(480 * len(weights), row_height * len(locales) + 8)
+    stress_families: list[int] = []
+    stress_handles: list[int] = []
+    stress_sizes: list[int] = []
+    stress_labels: list[str] = []
+    stress_advances: list[int] = []
+    stress_fitted: list[int] = []
+    stress_probes: list[int] = []
+    stress_picks: list[int] = []
     for column in range(len(weights)):
         weight: str = weights[column]
         class_weight: int = classes[column]
@@ -283,6 +291,24 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
                         8 + column * 480, 3 + i * row_height + (j * len(samples[i]) + k) * line_height,
                         label, handle, INK)
                     assert 0 < advance and advance <= 464, "locale preview exceeds column: " + label
+                    if stress and k == 0:
+                        probe_cp: int = ord("a")
+                        if i == 2:
+                            probe_cp = ord("设")
+                        elif i == 3:
+                            probe_cp = ord("設")
+                        elif i == 4:
+                            probe_cp = ord("글")
+                        elif i == 5:
+                            probe_cp = ord("ฐ")
+                        stress_families.append(family)
+                        stress_handles.append(handle)
+                        stress_sizes.append(px)
+                        stress_labels.append(label)
+                        stress_advances.append(advance)
+                        stress_fitted.append(fitted)
+                        stress_probes.append(probe_cp)
+                        stress_picks.append(dui_font_family_pick(family, probe_cp))
     for column in range(1, len(weights)):
         c.vline(column * 480 - 1)
     prepare_output(output)
@@ -294,6 +320,28 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
         print("rendered 3 labels in each of eight locales through three optical weights at DPI 100%, 125%, 150% and 200%, plus 11 px")
     else:
         print("rendered 3 labels in each of eight locales through registry fallback at 10, 12 and 14 px in both weights")
+    if stress:
+        # Reuse the actual registered families and handles; a fresh target on each
+        # pass catches stale cache entries as well as draw and advance drift.
+        baseline: list[Canvas] = []
+        for cycle in range(33):
+            for index in range(len(stress_handles)):
+                family: int = stress_families[index]
+                px: int = stress_sizes[index]
+                assert dui_font_family_handle(family, px) == stress_handles[index], "font handle changed"
+                assert dui_font_family_at(family, 0) == stress_fitted[index], "fitted font changed"
+                assert dui_font_family_pick(family, stress_probes[index]) == stress_picks[index], "fallback changed"
+                frame: Canvas = Canvas(480, 32)
+                drawn: int = dui_fonts_draw_text(frame.pix, frame.w, frame.h, 0, 0, frame.w, frame.h,
+                    8, 3, stress_labels[index], stress_handles[index], INK)
+                assert drawn == stress_advances[index], "locale advance changed"
+                if cycle == 0:
+                    assert min(frame.pix) != 0xFFFFFFFF, "empty locale raster"
+                    baseline.append(frame)
+                else:
+                    assert frame.pix == baseline[index].pix, "locale raster changed in cycle " + str(cycle)
+        print("font cache stress: 32 repeat cycles x " + str(len(stress_handles)) +
+              " locale/weight/size cases; handles, fallback, advance and raster stable")
 
 
 def draw(c: Canvas, x: int, y: int, s: str, face: int, px: int, color: int) -> int:
@@ -1102,7 +1150,10 @@ def main() -> None:
         console_preview(args[2], args[3])
         return
     if out == "locales":
-        locale_faces(args[2], args[3], len(args) > 4 and args[4] == "optical")
+        assert 4 <= len(args) and len(args) <= 6
+        assert len(args) <= 4 or args[4] == "optical"
+        assert len(args) <= 5 or args[5] == "stress"
+        locale_faces(args[2], args[3], len(args) > 4, len(args) > 5)
         return
     if out == "icon-compat":
         icon_compatibility(args[2], args[3], args[4])

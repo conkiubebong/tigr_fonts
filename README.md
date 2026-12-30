@@ -662,6 +662,10 @@ dấu đục/bán đục dạng rời dành cho halfwidth.
 Thêm `optical` sau đường dẫn `fonts` để kiểm đúng font tương thích của cả ba
 độ đậm ở DPI 100%, 125%, 150% và 200% (7 pt, tương ứng 9, 12, 14 và 19 px),
 kèm một mẫu 11 px cho nét nhỏ Semibold.
+Thêm `stress` sau `optical` để vẽ lại 120 tổ hợp ngôn ngữ/độ đậm/cỡ
+trong 32 vòng bằng cùng family và handle. Lệnh kiểm fallback, advance và
+raster không đổi giữa các vòng; CI chạy trên gói đã đóng và dùng
+`--mem-stats` để phát hiện phân bổ còn sống. Ảnh preview giữ nguyên.
 Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng cụm vẫn cần kiểm riêng.
 `cjk-coverage` kiểm mã glyph và advance cho toàn bộ hai bộ chữ Hán, vẽ mẫu ngoài tập cũ,
 và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng bộ vẽ DaoMaiUI.

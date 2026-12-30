@@ -78,6 +78,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $hash = (Get-FileHash -LiteralPath $snapshot).Hash.ToLowerInvariant()
           "modules-sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Stress localized font cache in the packaged fonts
+        shell: pwsh
+        run: |
+          $unpacked = Join-Path $env:RUNNER_TEMP 'font-cache-stress'
+          $preview = Join-Path $unpacked 'preview'
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/app-fonts.zip" -DestinationPath $unpacked
+          New-Item -ItemType Directory -Path $preview | Out-Null
+          $paths = @('--path', 'src', '--path', 'tools')
+          foreach ($module in (Get-ChildItem modules -Directory)) {
+            $paths += @('--path', $module.FullName)
+          }
+          $result = & daomai run --native --mem-stats --features font-existing-output @paths tools/readability.tg -- locales $preview "$unpacked/fonts" optical stress 2>&1
+          $result | Write-Host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (($result -join "`n") -notmatch 'font cache stress: 32 repeat cycles x 120 ' -or
+              ($result -join "`n") -notmatch 'mem: .*live=0 ') {
+            throw 'Font cache stress or native memory check did not finish'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: app-fonts
