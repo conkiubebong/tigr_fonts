@@ -304,6 +304,43 @@ def fit_regular_a20_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]
     font.glyphs[slot] = adjusted
 
 
+def fit_regular_e_circumflex19(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Open the 19 px e bowl and keep its circumflex clear of the cap."""
+    gid: int = dui_ttf_glyph_index(base, 234)
+    assert gid > 0
+    slot: int = glyph_ids[gid]
+    original: Outline = font.glyphs[slot]
+    assert font.cps[slot] == 234 and len(original.ends) == 3 and len(original.xs) == 41
+    adjusted: Outline = Outline()
+    adjusted.xs.extend(original.xs)
+    adjusted.ys.extend(original.ys)
+    adjusted.on.extend(original.on)
+    adjusted.ends.extend(original.ends)
+    adjusted.ref.extend(original.ref)
+    for i in range(len(adjusted.xs)):
+        if i <= adjusted.ends[0]:
+            adjusted.ys[i] = -12 + ((adjusted.ys[i] + 12) * 1044 + 500) // 1000
+        elif i <= adjusted.ends[1]:
+            adjusted.ys[i] += 30
+        else:
+            adjusted.xs[i] += 10
+    font.glyphs[slot] = adjusted
+
+
+def fit_semibold_i_hook11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Keep the Vietnamese question mark detached from the 11 px i stem."""
+    gid: int = dui_ttf_glyph_index(base, 7881)
+    assert gid > 0
+    slot: int = glyph_ids[gid]
+    glyph: Outline = font.glyphs[slot]
+    assert font.cps[slot] == 7881 and len(glyph.ends) == 2
+    for i in range(glyph.ends[0] + 1):
+        reach: int = min(55, max(0, glyph.xs[i] - 129))
+        glyph.xs[i] += (42 * reach + 27) // 55
+    for i in range(glyph.ends[0] + 1, len(glyph.xs)):
+        glyph.ys[i] += 60
+
+
 def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
     name: str = ROLES[role]
     tail: str = name + "-" + str(px) + ".ttf"
@@ -529,6 +566,10 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         fit_semibold_a15_counter(font, base, glyph_ids)
     if role == 0 and px == 20:
         fit_regular_a20_counter(font, base, glyph_ids)
+    if role == 0 and px == 19:
+        fit_regular_e_circumflex19(font, base, glyph_ids)
+    if role == 1 and px == 11:
+        fit_semibold_i_hook11(font, base, glyph_ids)
     family: str = font.family
     font.kern = remap_kerning(ui_compatible_kerning(base, role, px), glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
