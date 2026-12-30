@@ -445,6 +445,10 @@ def icon_compatibility(output: str, lucide: str, app: str) -> None:
 # has three rings, wait has three queue strokes and two bars, and broadcast
 # has one source cell and three receiver cells.
 COMPACT_ICON_REGIONS: dict[int, list[int]] = {
+    # The region frame keeps four corners and a hollow center at 9–12 px.
+    0xF200: [5, 1],
+    # The focus plane retains them at 9 px; the 10 px phase is naturally joined.
+    0xF209: [5, 1, 1, 1, 5, 1, 5, 1],
     0xF215: [5, 0], 0xF220: [2, 1], 0xF234: [3, 3], 0xF269: [2, 1],
     0xF271: [2, 2], 0xF272: [2, 2], 0xF274: [1, 4], 0xF276: [4, 1],
     0xF294: [1, 1], 0xF29A: [2, 1, 2, 0, 2, 0, 2, 0],

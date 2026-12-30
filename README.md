@@ -670,6 +670,18 @@ Ca tổ hợp Unicode ngoài tập mẫu và chất lượng dấu theo từng c
 `cjk-coverage` kiểm mã glyph và advance cho toàn bộ hai bộ chữ Hán, vẽ mẫu ngoài tập cũ,
 và thử chọn đúng dạng vùng của `骨` ở 12, 16 và 20 px bằng bộ vẽ DaoMaiUI.
 
+Mốc kiểm `efa84d9` với DaoMai 0.2.71: gói ứng dụng có SHA-256
+`D11EC9FE9DC522CAB6A31934270B2BD042CC31184DEC8698E74B79A4CE0CB052`, trùng bản
+build bằng 0.2.70. `verify-optical-ui`, `verify-role-pixels`, `cjk-coverage`,
+`canonical-labels` và `locales optical stress` đều đạt; stress 32 vòng × 120 ca
+giữ nguyên handle, fallback, advance và raster, với `live=0`. Font tương thích
+khớp 1.539 icon Lucide ở từng cỡ 9–20 px. Trong tập chữ độc lập, digits tương
+thích đạt trung bình/thấp nhất 95,6%/93,7%, console 89,2%/80,9%; Regular tiếng
+Việt 87,6%/81,7%, Bold tiếng Việt 11 px 87,7%/83,2%. Các điểm chữ còn dưới
+mục tiêu 95% và cần tiếp tục sửa nét. Bộ 408 icon Tigr riêng giữ hình khác nhau
+ở 9–20 px; 137 icon có nhiều mảnh ở 20 px nhập thành một tại 9 px, đang được
+rà soát độ rõ theo từng hình.
+
 ### Tạo và kiểm gói font ứng dụng
 
 Trên Windows, cài các module cần cho DaoMai rồi tạo gói ZIP mới từ các bản
