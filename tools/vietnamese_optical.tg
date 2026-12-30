@@ -533,7 +533,44 @@ def fit_horn_tone(shape: Outline, limit_bottom: int, limit_top: int, calibration
     # The last two contours in these forms are the attached horn and the tone.
     assert len(shape.ends) >= 3
     body_count: int = shape.ends[len(shape.ends) - 3] + 1
+    if len(calibration) > 6 and calibration[6] == 1:
+        assert calibration[0] == 7919 and calibration[2:6] == [0, 0, 1000, 1000]
+        return fit_compact_tilde15(shape)
     return with_vietnamese_tone(shape, body_count, limit_bottom, limit_top, calibration)
+
+
+def fit_compact_tilde15(shape: Outline) -> Outline:
+    """Draw a connected, compact tilde above the Tigr Regular 15 px horn."""
+    assert len(shape.ends) == 4
+    tone_first: int = shape.ends[len(shape.ends) - 2] + 1
+    xs: list[int] = [145, 175, 210, 240, 275, 310, 360, 410,
+                     410, 360, 310, 275, 240, 210, 175, 145]
+    ys: list[int] = [695, 720, 720, 695, 695, 720, 720, 695,
+                     605, 630, 630, 605, 605, 630, 630, 605]
+    mark: Outline = Outline()
+    mark.xs.extend(xs)
+    mark.ys.extend(ys)
+    mark.on.extend([1] * len(xs))
+    mark.ends.append(len(xs) - 1)
+    reverse: bool = signed_area(shape, tone_first, len(shape.xs) - 1) * signed_area(mark, 0, len(xs) - 1) < 0
+    out: Outline = Outline()
+    out.xs.extend(shape.xs[:tone_first])
+    out.ys.extend(shape.ys[:tone_first])
+    out.on.extend(shape.on[:tone_first])
+    for i in range(len(shape.ends) - 1):
+        out.ends.append(shape.ends[i])
+    horn_first: int = shape.ends[len(shape.ends) - 3] + 1
+    for i in range(horn_first, tone_first):
+        if out.xs[i] <= 468 and out.ys[i] <= 549:
+            out.xs[i] -= 15
+            out.ys[i] -= 20
+    for i in range(len(xs)):
+        at: int = len(xs) - 1 - i if reverse else i
+        out.xs.append(xs[at])
+        out.ys.append(ys[at])
+        out.on.append(1)
+    out.ends.append(len(out.xs) - 1)
+    return out
 
 
 def fit_breve_marks(shape: Outline, limit_bottom: int, limit_top: int, row: list[int]) -> Outline:

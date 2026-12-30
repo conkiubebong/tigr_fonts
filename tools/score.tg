@@ -1125,6 +1125,8 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
                     assert phase_regions(pixels, True) == (1 if cp == plain else 2), "horn or tone separated incorrectly: " + ch
+                    if role == 0 and px == 15 and cp == 7919:
+                        assert phase_regions(pixels, True, 32) == 2 and phase_regions(pixels, True, 64) == 2, "Regular 15 tilde touched horn"
                     assert phase_regions(pixels, False) == (2 if group % 2 == 0 else 1), "horned letter counter differs: " + ch
             # The unaccented glyph has its own optical box before the body fit.
             # Its final topology is checked against the donor and original horn.

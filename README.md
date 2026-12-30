@@ -331,6 +331,12 @@ Nhóm chữ thường có dấu bổ sung các cặp như `tê`, `pá`, `ré`, `
 `óx`. Dùng `corpus ... kerning optical per-size` để đo trên các nhãn khác
 với các cặp được dùng lúc tinh chỉnh.
 
+Ở Regular 15 px, `ế` dùng dấu mũ gọn hơn và `ữ` dùng dấu ngã do Tigr vẽ
+để giữ khe với thân có móc. `verify-optical-ui` kiểm dấu `ữ` vẫn tách rời
+ở bốn pha và ba ngưỡng phủ. Trên nhãn tiếng Việt độc lập tại cỡ này,
+điểm trung bình/thấp nhất tăng từ 85,6/83,9% lên 85,7/84,2%; toàn bộ
+vai trò Regular vẫn chưa đạt mục tiêu 95%.
+
 Các bản tương thích còn có hiệu chỉnh theo cỡ cho các cặp Latin đã đo.
 Khi locale là `es` hoặc một biến thể như `es-MX`, Semibold tương thích
 ưu tiên tệp `TigrUI-Compatible-Semibold-<px>-es.ttf` nếu có. Bản này chỉ
