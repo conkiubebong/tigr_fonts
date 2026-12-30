@@ -66,7 +66,7 @@ Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và
 32 icon ảnh, âm thanh, video và công cụ phát triển được nối tiếp ở U+F1D1–U+F1F0.
 Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 
-### Mười bốn bộ icon theo chủ đề
+### Mười sáu bộ icon theo chủ đề
 
 | Bộ | Phạm vi | Mã |
 |---|---|---|
@@ -84,9 +84,11 @@ Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 | Streaming | Nguồn/đích, chuyển tiếp, bitrate, độ trễ, bộ đệm và khung đồng bộ | U+F2B0–U+F2BB |
 | Typography | Baseline, chiều cao chữ, kerning, dấu kết hợp, ligature và font fallback | U+F2C0–U+F2CB |
 | Storage | Snapshot, khử trùng lặp, mã hóa, bản sao, quota và xác minh dữ liệu | U+F2D0–U+F2DB |
+| Verification | Kiểm glyph, vùng mực, baseline, advance, khoảng trống, fallback và DPI | U+F2E0–U+F2EB |
+| Layout | Vùng an toàn, lưới, tự ngắt dòng, mật độ, điểm neo và phân bố phần tử | U+F2F0–U+F2FB |
 
 Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
-Cả 168 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
+Cả 192 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
 Ở 9–12 px, tám icon nhiều chi tiết có bản vẽ gọn hơn để giữ khoảng hở giữa
 các nét. Dùng tệp theo cỡ pixel thực trong `fonts/app/hint/` để nhận các bản này.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
