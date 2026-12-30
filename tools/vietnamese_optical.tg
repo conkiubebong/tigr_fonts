@@ -440,6 +440,18 @@ def with_vietnamese_mark(shape: Outline, body_count: int, limit_bottom: int, lim
     mark.ys = scale_tone_axis(mark.ys, row[4], row[6])
     low: int = min(mark.ys)
     high: int = max(mark.ys)
+    if len(row) > 9 and row[9] != 0:
+        # Bend the lower terminal of a detached hook while anchoring its upper arc.
+        # The final optional value is a horizontal shift at the lowest point.
+        half: int = low + (high - low) // 2
+        span: int = max(1, half - low)
+        original_area: int = signed_area(mark, 0, mark.ends[0])
+        for i in range(len(mark.xs)):
+            if mark.ys[i] < half:
+                mark.xs[i] += row[9] * (half - mark.ys[i]) // span
+        new_area: int = signed_area(mark, 0, mark.ends[0])
+        if original_area * new_area <= 0 or abs(new_area) * 2 < abs(original_area):
+            return Outline()
     if low == high or min(mark.xs) == max(mark.xs):
         return Outline()
     if low < min(limit_bottom, old_low) or high > max(limit_top, old_high):
