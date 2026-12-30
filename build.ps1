@@ -39,6 +39,7 @@ try {
     if ($calibrate) {
         # Retain a reproducible verifier fixture outside the distributable ZIP.
         $calibration = (New-Item -ItemType Directory -Force 'work/vi-compatible-calibration/app/hint').FullName
+        Copy-Item -LiteralPath 'fonts/app/TigrMono-Regular.ttf' -Destination (Split-Path $calibration) -Force
         foreach ($role in @('Regular','Semibold','Bold')) {
             Copy-Item -LiteralPath "fonts/app/TigrUI-$role.ttf" -Destination (Split-Path $calibration) -Force
             foreach ($px in 9..20) {
@@ -74,18 +75,6 @@ foreach ($face in $uiFaces) {
             & $daomai run --native @paths --path tools tools\compatible_ui.tg -- $face[0] $face[1] fonts/app
         }
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    }
-}
-if ($calibrate) {
-    # Regenerate only original app faces after the compatible faces are fixed.
-    # The quick marker prevents the second pass from emitting the text matrix.
-    $secondQuick = -not (Test-Path -LiteralPath $quick)
-    if ($secondQuick) { New-Item -ItemType File -Path $quick | Out-Null }
-    try {
-        & .\work\tigr_fonts.exe
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    } finally {
-        if ($secondQuick) { Remove-Item -LiteralPath $quick }
     }
 }
 if ($DINishMedium) {
@@ -126,6 +115,18 @@ if ($CousineRegular) {
     Get-VerifiedNotoFont $notoMono $monoUri '2CB2ADB378A8F574213E23DF697050B83C54C27DF465A2015552740B2769A081'
     & $daomai run --native @paths --path tools tools\compatible_roles.tg -- console $CousineRegular fonts/app $notoMono
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+if ($calibrate) {
+    # Build all compatible faces from calibration geometry before refining
+    # the Original UI and Mono faces in the final pass.
+    $secondQuick = -not (Test-Path -LiteralPath $quick)
+    if ($secondQuick) { New-Item -ItemType File -Path $quick | Out-Null }
+    try {
+        & .\work\tigr_fonts.exe
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally {
+        if ($secondQuick) { Remove-Item -LiteralPath $quick }
+    }
 }
 if (-not $AppOnly) { & "$PSScriptRoot\tools\preview.ps1" }
 

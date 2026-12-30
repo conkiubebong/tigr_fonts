@@ -46,14 +46,16 @@ fi
 
 if [[ -n "$calibration" ]]; then
     score verify-optical-ui "$fonts" "$calibration"
+    score verify-role-pixels "$fonts" "$calibration"
 else
     score verify-optical-ui "$fonts"
+    score verify-role-pixels "$fonts"
 fi
 score verify-compatible-bold "$fonts"
-score verify-role-pixels "$fonts"
 score verify-percent "$fonts"
 score compatible-icons "$lucide" "$fonts/app"
 draw locales "$preview" "$fonts" optical stress
+draw jamo-coverage "$fonts"
 draw canonical-labels "$preview" "$fonts"
 draw console-preview "$preview" "$fonts"
 draw label-layout "$preview" "$fonts"

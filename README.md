@@ -25,7 +25,7 @@ includes the Lucide ISC and Feather MIT notices.
 
 Tải ở mục **Releases**.
 
-**Ngôn ngữ / languages:** tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha, Hy Lạp, Cyrillic, Hangul (đủ 11172 âm tiết), hiragana, katakana trong TigrUI; chữ Thái trong TigrThai-Regular/Bold.ttf;
+**Ngôn ngữ / languages:** tiếng Việt, Anh, Tây Ban Nha, Bồ Đào Nha, Hy Lạp, Cyrillic, Hangul (đủ 11172 âm tiết và 67 Jamo hiện đại đứng riêng), hiragana, katakana trong TigrUI; chữ Thái trong TigrThai-Regular/Bold.ttf;
 chữ Hán trong TigrCJK-SC.ttf / TigrCJK-JP.ttf. Vietnamese, Latin, Greek, Cyrillic, Hangul and kana in TigrUI; Thai in TigrThai; Han in TigrCJK.
 
 **TigrUI (font giao diện / interface faces).** Chọn `TigrUI-Regular.ttf` cho mức 400,
@@ -54,13 +54,15 @@ Selawik để tạo face Compatible, `build.ps1` lưu ba face scalable và 36 fa
 Original chưa chỉnh ở
 `work/vi-compatible-calibration`, tạo face Compatible từ bộ này, rồi sinh lại
 face Original cuối. Vì vậy khoảng cách của Compatible giữ nguyên. Thư mục
-hiệu chuẩn chỉ dùng để kiểm thử, không nằm trong ZIP.
+hiệu chuẩn còn giữ bản Mono Original trước khi căn lại chiều cao, để kiểm
+contour của Mono Compatible. Thư mục này chỉ dùng để kiểm thử, không nằm trong ZIP.
 Sau khi giải nén ZIP vào `work/unpacked`, kiểm hai phần bằng:
 
 ```powershell
 $paths = @('--path','src','--path','tools','--path','modules')
 foreach ($m in Get-ChildItem modules -Directory) { $paths += @('--path',"modules/$($m.Name)") }
 daomai run --native --mem-stats @paths tools/score.tg -- verify-optical-ui work/unpacked/fonts work/vi-compatible-calibration
+daomai run --native --mem-stats @paths tools/score.tg -- verify-role-pixels work/unpacked/fonts work/vi-compatible-calibration
 daomai run --native --mem-stats @paths tools/verify_vi_latin.tg -- work/vi-compatible-calibration work/unpacked/fonts data/latin-optical.tsv
 ```
 
@@ -571,6 +573,11 @@ dấu thanh do Tigr vẽ. Bộ sinh căn riêng chỗ nối móc và vị trí d
 `verify-role-pixels` kiểm công thức ráp và số vùng nét, lòng chữ ở bốn pha
 ngang. Chế độ `console-horn-holdout optical` đo riêng các dòng log có nhiều
 chữ mang dấu móc.
+
+Bản `TigrMono-Regular.ttf` tự vẽ được căn lại chiều cao và phân biệt nét của
+`1`, `l`, `I`. Trên tập console holdout 9–20 px, độ giống dòng tăng từ 46,2%
+lên 54,4%; tập độc lập tăng từ 48,7% lên 56,5%. Cả hai vẫn dưới mục tiêu
+95%, nên bản Compatible tiếp tục là lựa chọn khi cần độ giống cao hơn.
 Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
 glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
 pha ngang. Bề rộng ký tự, baseline và dấu chéo của số `0` console giữ nguyên.
@@ -591,7 +598,7 @@ font_id = tigr_ui_role_font("fonts", "console", px)
 handle = dui_font_handle(font_id, px)
 ```
 
-`score.exe verify-role-pixels fonts` kiểm các tệp trong gói, gồm bề rộng,
+`score.exe verify-role-pixels fonts work/vi-compatible-calibration` kiểm các tệp trong gói, gồm bề rộng,
 baseline, ô console và dấu gạch ở `0`. Lệnh
 `score.exe numeric-console <system_font_dir> fonts/app independent optical`
 đo chuỗi số, log và độ lệch cột trên tập độc lập với các bản theo cỡ.
@@ -842,12 +849,12 @@ theo từng nhóm tối đa 128 dòng để bộ biên dịch ARM64 xử lý đ�
 
 Trong thư mục làm việc ghi được trên thiết bị, giải nén gói và kiểm
 `SHA256SUMS`. Tạo thư mục `preview` trước khi chạy. Dùng tệp Lucide đã ghim
-trong phần tương thích ở trên và chép hai danh sách CJK từ `data/` vào
-`data/` trên thiết bị.
+trong phần tương thích ở trên, chép hai danh sách CJK từ `data/` vào
+`data/` trên thiết bị và chuyển kèm thư mục hiệu chuẩn từ cùng lượt build.
 
 ```sh
 ./score verify-optical-ui fonts
-./score verify-role-pixels fonts
+./score verify-role-pixels fonts work/vi-compatible-calibration
 ./score compatible-icons lucide.ttf fonts/app
 ./readability locales preview fonts optical
 ./readability canonical-labels preview fonts

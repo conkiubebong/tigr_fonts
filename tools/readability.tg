@@ -34,6 +34,8 @@ from label_layout import tigr_wrap_label, tigr_ellipsize_label, tigr_label_width
 from ui_font_family import tigr_ui_label_family, tigr_ui_optical_label_path, tigr_ui_role_font
 from ui_new import APP_ICON_SET_NAMES, APP_ICON_SET_STARTS, APP_ICON_SET_ART
 from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.true_type_font import TtfOutline
+from daomaiui.text.true_type_outline import dui_ttf_outline
 from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
 from daomaiui.text.glyph_cache_text import _dui_glyph_blit
 from daomaiui.text.glyph_hint import dui_hint_wanted
@@ -211,6 +213,9 @@ def small_faces(output: str, before: str, after: str) -> None:
 
 
 def locale_faces(output: str, root: str, optical: bool, stress: bool = False) -> None:
+    # This is the package path used on Windows, Linux and macOS CI. Keep the
+    # real-glyph gate here so every host rejects Korean Jamo .notdef squares.
+    jamo_coverage(root)
     locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
     samples: list[list[str]] = [
         ["English · Settings, file 01: Il1 O0 rn m", "Open 24 files; save a copy.", "Zoom 125% · crop at (8, 16)."],
@@ -1208,9 +1213,70 @@ def console_preview(output: str, root: str) -> None:
     sheet.save(output + "/console-optical.bmp")
     print(str(count) + " console labels rendered with fixed cells at 8–21 physical pixels")
 
+def jamo_coverage(root: str) -> None:
+    """Require real Tigr outlines for standalone modern Korean Jamo in the app family."""
+    lead_compat: str = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+    single: str = "ㄱㄲㄳㄴㄵㄶㄷㄸㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅃㅄㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+    pairs: list[str] = ["ㄱ", "ㄱㄱ", "ㄱㅅ", "ㄴ", "ㄴㅈ", "ㄴㅎ", "ㄷ", "ㄷㄷ", "ㄹ", "ㄹㄱ", "ㄹㅁ", "ㄹㅂ", "ㄹㅅ", "ㄹㅌ", "ㄹㅍ", "ㄹㅎ", "ㅁ", "ㅂ", "ㅂㅂ", "ㅂㅅ", "ㅅ", "ㅅㅅ", "ㅇ", "ㅈ", "ㅈㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+    tails: list[str] = ["ㄱ", "ㄱㄱ", "ㄱㅅ", "ㄴ", "ㄴㅈ", "ㄴㅎ", "ㄷ", "ㄹ", "ㄹㄱ", "ㄹㅁ", "ㄹㅂ", "ㄹㅅ", "ㄹㅌ", "ㄹㅍ", "ㄹㅎ", "ㅁ", "ㅂ", "ㅂㅅ", "ㅅ", "ㅅㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"]
+    modern: list[int] = []
+    source: list[int] = []
+    for i in range(19):
+        modern.append(0x1100 + i)
+        source.append(ord(lead_compat[i]))
+    for i in range(21):
+        modern.append(0x1161 + i)
+        source.append(12623 + i)
+    for i in range(27):
+        modern.append(0x11A8 + i)
+        source.append(ord(single[pairs.index(tails[i])]))
+    checks: int = 0
+    roles: list[str] = ["Regular", "Semibold", "Bold"]
+    weights: list[int] = [400, 600, 700]
+    for r in range(3):
+        role: str = roles[r]
+        weight: int = weights[r]
+        path: str = root + "/app/TigrUI-" + role + ".ttf"
+        scalable: DuiFace = load(path)
+        scalable_id: int = dui_fonts_load_file(path)
+        assert scalable_id > 0
+        for i in range(len(modern)):
+            cp: int = modern[i]
+            gid: int = dui_ttf_glyph_index(scalable.font, cp)
+            src_gid: int = dui_ttf_glyph_index(scalable.font, source[i])
+            assert gid > 0 and src_gid > 0, "missing standalone Jamo U+" + str(cp)
+            assert dui_ttf_advance(scalable.font, gid) == dui_ttf_advance(scalable.font, src_gid)
+            outline: TtfOutline = TtfOutline()
+            assert dui_ttf_outline(scalable.font, gid, outline) and len(outline.xs) > 0
+            donor: TtfOutline = TtfOutline()
+            assert dui_ttf_outline(scalable.font, src_gid, donor)
+            assert outline.xs == donor.xs and outline.ys == donor.ys
+            assert outline.on == donor.on and outline.ends == donor.ends
+            for px in [14, 40]:
+                for optical in [False, True]:
+                    family: int = tigr_ui_label_family(root, "ko", weight, px, False, optical)
+                    assert family > 0
+                    picked: int = dui_font_family_pick(family, cp)
+                    if picked != scalable_id:
+                        assert optical and px <= 20
+                        fitted_path: str = tigr_ui_optical_label_path(root + "/app", "ko", role, px)
+                        assert picked == dui_fonts_load_file(fitted_path), "Jamo uses the wrong face"
+                        fitted: DuiFace = load(fitted_path)
+                        fitted_gid: int = dui_ttf_glyph_index(fitted.font, cp)
+                        assert fitted_gid > 0, "Jamo uses .notdef"
+                        fitted_outline: TtfOutline = TtfOutline()
+                        assert dui_ttf_outline(fitted.font, fitted_gid, fitted_outline) and len(fitted_outline.xs) > 0
+                    checks += 1
+    assert tigr_display_text(chr(0x1112) + chr(0x1161) + chr(0x11AB)) == "한"
+    print(str(checks) + " Jamo family picks select a real outline at 14/40 px, normal/optical")
+
+
 def main() -> None:
     args: list[str] = sys.argv
     out: str = args[1]
+    if out == "jamo-coverage":
+        jamo_coverage(args[2])
+        return
     if out == "glyph-compare":
         assert len(args) == 7, "usage: glyph-compare out_dir reference.ttf candidate.ttf 9..20 characters"
         glyph_compare(args[2], args[3], args[4], int(args[5]), args[6])

@@ -428,6 +428,30 @@ def make_mono(family: str, st: Style, weight_class: int) -> Font:
     return f
 
 
+def fit_original_mono(font: Font) -> None:
+    """Fit log glyph heights to the pixel grid and distinguish 1, l and I."""
+    blue_zones: list[int] = [101, 108, 91, 93, 7879, 273, 102, 227, 7875,
+                             7919, 77, 7897, 123, 125, 7893, 7871, 7891,
+                             234, 7847, 233, 7845, 47, 244, 37, 33, 297,
+                             7905, 7889, 241, 63, 226, 120, 72]
+    pen: Style = Style(0, 100, 0, CAP_BUTT)
+    for gid in range(len(font.glyphs)):
+        cp: int = font.cps[gid]
+        if cp < 32 or cp >= 57344:
+            continue
+        shape: Outline = font.glyphs[gid]
+        scale_y: int = 1000 if cp in blue_zones else 900
+        for point in range(len(shape.ys)):
+            shape.ys[point] = (shape.ys[point] * scale_y + 500) // 1000
+        if cp == 73:
+            shape.add([360.0, 766.0, 766.0, 360.0], [1190.0, 1190.0, 1320.0, 1320.0], pen)
+            shape.add([360.0, 766.0, 766.0, 360.0], [-28.0, -28.0, 102.0, 102.0], pen)
+        elif cp == 108:
+            shape.add([505.0, 724.0, 724.0, 505.0], [-28.0, -28.0, 102.0, 102.0], pen)
+        elif cp == 49:
+            shape.add([365.0, 765.0, 765.0, 365.0], [-28.0, -28.0, 102.0, 102.0], pen)
+
+
 def make_digits() -> Font:
     """Original Tigr outlines with proportional advances of default Bahnschrift."""
     chars: str = "0123456789.,:+-%"
@@ -809,7 +833,10 @@ def main() -> None:
     emit_ui_faces("Semibold", "Tigr UI Semibold", 107, 122, 600, calibration)
     emit_ui_faces("Bold", "Tigr UI Bold", 132, 144, 700, calibration)
     mono: Style = Style(76, 92, 0, CAP_ROUND)
-    emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
+    mono_face: Font = make_mono("Tigr Mono", mono, 400)
+    if not calibration:
+        fit_original_mono(mono_face)
+    emit(mono_face, "fonts\\app\\TigrMono-Regular.ttf")
     emit(make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
     print("hinted faces: 72")
     if fs.exists("work\\quick"):

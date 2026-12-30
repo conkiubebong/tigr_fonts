@@ -229,3 +229,12 @@ def hangul(f: Font, weight: int) -> None:
             flat(o, weight, v, 60, 560, 320, 160)
             upright(o, weight, v, 850, -60, 40, ADVANCE)
         f.add(12623 + v, ADVANCE, o)             # U+314F..
+    # Standalone modern Jamo reuse the Tigr compatibility outlines. NFC
+    # sequences still use the full syllable composites above.
+    lead_compat: str = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+    for lead in range(19):
+        f.add(0x1100 + lead, ADVANCE, f.glyphs[f.cps.index(ord(lead_compat[lead]))])
+    for v in range(21):
+        f.add(0x1161 + v, ADVANCE, f.glyphs[f.cps.index(12623 + v)])
+    for t in range(27):
+        f.add(0x11A8 + t, ADVANCE, f.glyphs[f.cps.index(ord(single[pairs.index(TAILS[t])]))])
