@@ -402,6 +402,8 @@ COMPACT_ICON_REGIONS: dict[int, list[int]] = {
     0xF294: [1, 1], 0xF29A: [2, 0],
     # Focus ring keeps one enclosed center gap at every small size.
     0xF261: [1, 1, 3, 1, 3, 1, 1, 1],
+    # One endpoint stays hollow at 9 px, both at 10–12 px.
+    0xF34B: [2, 1, 1, 2, 3, 2, 2, 2],
 }
 
 

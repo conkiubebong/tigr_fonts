@@ -103,7 +103,7 @@ Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 
 Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
 Cả 360 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
-Ở 9–12 px, chín icon nhiều chi tiết có bản vẽ gọn hơn để giữ khoảng hở giữa
+Ở 9–12 px, mười icon nhiều chi tiết có bản vẽ gọn hơn để giữ khoảng hở giữa
 các nét. Dùng tệp theo cỡ pixel thực trong `fonts/app/hint/` để nhận các bản này.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
 `dui_icon_glyph`. Lệnh `readability.exe icon-sets <out_dir> fonts/app`

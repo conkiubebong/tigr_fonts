@@ -568,6 +568,27 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         fit_regular_a20_counter(font, base, glyph_ids)
     if role == 0 and px == 19:
         fit_regular_e_circumflex19(font, base, glyph_ids)
+    if role == 0 and px == 15:
+        horn15_gid: int = dui_ttf_glyph_index(base, 7899)
+        horn15_slot: int = glyph_ids[horn15_gid]
+        horn15_source: Outline = font.glyphs[horn15_slot]
+        assert font.cps[horn15_slot] == 7899 and len(horn15_source.ends) == 4
+        horn15: Outline = Outline()
+        horn15.xs.extend(horn15_source.xs)
+        horn15.ys.extend(horn15_source.ys)
+        horn15.on.extend(horn15_source.on)
+        horn15.ends.extend(horn15_source.ends)
+        horn15.ref.extend(horn15_source.ref)
+        for horn15_point in range(len(horn15.xs)):
+            if horn15_point <= horn15.ends[0]:
+                horn15.ys[horn15_point] = 56 + ((horn15.ys[horn15_point] - 84) * 1060 + 500) // 1000
+            elif horn15_point > horn15.ends[1] and horn15_point <= horn15.ends[2]:
+                horn15.xs[horn15_point] = 399 + ((horn15.xs[horn15_point] - 399) * 770 + 500) // 1000
+                horn15.ys[horn15_point] = 386 + ((horn15.ys[horn15_point] - 386) * 790 + 500) // 1000
+            elif horn15_point > horn15.ends[2]:
+                horn15.xs[horn15_point] -= 58
+                horn15.ys[horn15_point] = 595 + ((horn15.ys[horn15_point] - 648) * 660 + 500) // 1000
+        font.glyphs[horn15_slot] = horn15
     if role == 1 and px == 11:
         fit_semibold_i_hook11(font, base, glyph_ids)
     family: str = font.family

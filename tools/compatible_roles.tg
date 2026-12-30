@@ -114,6 +114,22 @@ def console_double_storey_g(target: Outline, upper: int, lower: int, height: int
     out.ends.append(len(out.xs) - 1)
     return ink_in_box(out, target)
 
+def redraw_console_e_circumflex(shape: Outline) -> Outline:
+    assert len(shape.xs) == 216 and shape.ends == [157, 191, 215]
+    out: Outline = Outline()
+    out.xs.extend(shape.xs[:158])
+    out.ys.extend(shape.ys[:158])
+    out.on.extend(shape.on[:158])
+    out.ends.append(157)
+    role_polygon(out, [260, 555, 848, 710, 555, 398], [1237, 1577, 1237, 1237, 1410, 1237])
+    for i in range(192, 216):
+        out.xs.append(shape.xs[i])
+        out.ys.append(shape.ys[i])
+        out.on.append(shape.on[i])
+    out.ends.append(len(out.xs) - 1)
+    return out
+
+
 def console_comma_shape(target: Outline, dot: bool, shoulder: int, curve: int, split: int) -> Outline:
     out: Outline = Outline()
     # The comma has a rounded head and a continuous taper below the baseline.
@@ -543,6 +559,9 @@ def write_pixel_roles(font: Font, data: list[int], original: TtfFont, open_font:
                 assert gid > 0 and font.cps[gid] == cp
                 font.glyphs[gid] = fit_role_alignment(font.glyphs[gid], [role] + row)
             refine_console_parts(font, source, px, CONSOLE_FINISH_FITS)
+            if px == 15:
+                gid: int = dui_ttf_glyph_index(source, 7879)
+                font.glyphs[gid] = redraw_console_e_circumflex(font.glyphs[gid])
             if with_noto:
                 for row in CONSOLE_NOTO_DONORS:
                     if row[0] != px:
