@@ -4,7 +4,7 @@
     score.exe roles <system_font_dir> <generated_fonts_app_dir> [scalable|holdout]
     score.exe corpus <system_font_dir> <generated_fonts_app_dir> [sample|holdout|independent|ui-labels|vietnamese|kerning|horns|latin-fresh|label-fresh|placement-holdout|vi-marks-holdout|semibold-mark-holdout] [compatible-bold|optical] [per-size|placement]
     score.exe verify-compatible-bold <fonts_dir>
-    score.exe verify-optical-ui <fonts_dir>
+    score.exe verify-optical-ui <fonts_dir> [calibration_fonts_dir]
     score.exe verify-optical-position <baseline_fonts_dir> <fitted_fonts_dir> [refinements|horns]
     score.exe verify-horn-tips <baseline_fonts_dir> <fitted_fonts_dir>
     score.exe verify-horn-tones <baseline_fonts_dir> <fitted_fonts_dir>
@@ -1156,8 +1156,9 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
     return count
 
 
-def verify_optical_ui(root: str) -> None:
+def verify_optical_ui(root: str, calibration_root: str = "") -> None:
     app: str = root + "/app"
+    calibration_app: str = app if calibration_root == "" else calibration_root + "/app"
     weights: list[str] = ["Regular", "Semibold", "Bold"]
     classes: list[int] = [400, 600, 700]
     advances: int = 0
@@ -1185,7 +1186,7 @@ def verify_optical_ui(root: str) -> None:
                 assert dui_ttf_advance(candidate, opening) == dui_ttf_advance(candidate, closing), "mismatched Spanish punctuation advance " + pair
             verify_optical_pair_widths(face, px)
             pairs += candidate.kern_count
-            original_size: TtfFont = load(app + "/hint/TigrUI-" + name + "-" + str(px) + ".ttf").font
+            original_size: TtfFont = load(calibration_app + "/hint/TigrUI-" + name + "-" + str(px) + ".ttf").font
             shifts: dict[int, list[int]] = {}
             tone_moves: dict[int, list[int]] = {}
             details: dict[int, list[list[int]]] = {}
@@ -1311,7 +1312,7 @@ def verify_optical_ui(root: str) -> None:
     print(str(tones) + " Vietnamese tone fits preserve contour topology and avoid outline collisions")
     print(str(detailed_marks) + " detached Vietnamese mark fits retain the body box and mark clearance")
     print(str(horns) + " checks preserve attached horns, detached tones and counters of Ơ/Ư forms")
-    verify_plain_vi_bodies(root)
+    verify_plain_vi_bodies(root, calibration_root)
     verify_semibold_a11(root)
     verify_semibold_horn11(root)
     verify_semibold_g14(root)
@@ -1331,15 +1332,16 @@ def verify_semibold_g14(root: str) -> None:
     print("24 Semibold 14 px g threshold/phase checks keep the bowl and descender open")
 
 
-def verify_plain_vi_bodies(root: str) -> None:
+def verify_plain_vi_bodies(root: str, calibration_root: str = "") -> None:
     """Check the Tigr a donor, untouched marks, and four-phase topology in Semibold."""
     app: str = root + "/app"
+    calibration_app: str = app if calibration_root == "" else calibration_root + "/app"
     checked: int = 0
     for px in SEMIBOLD_PLAIN_A_PX:
         stem: str = app + "/hint/TigrUI-Compatible-Semibold-" + str(px)
         standard: DuiFace = load(stem + ".ttf")
         vietnamese: DuiFace = load(stem + "-vi.ttf")
-        source: TtfFont = load(app + "/hint/TigrUI-Semibold-" + str(px) + ".ttf").font
+        source: TtfFont = load(calibration_app + "/hint/TigrUI-Semibold-" + str(px) + ".ttf").font
         donor: TtfOutline = TtfOutline()
         assert dui_ttf_outline(standard.font, dui_ttf_glyph_index(standard.font, 97), donor)
         for cp in [224, 225, 227, 7843]:
@@ -2841,7 +2843,8 @@ def main() -> None:
         verify_compatible_bold(args[2])
         return
     if args[1] == "verify-optical-ui":
-        verify_optical_ui(args[2])
+        assert len(args) == 3 or len(args) == 4
+        verify_optical_ui(args[2], args[3] if len(args) == 4 else "")
         return
     if args[1] == "verify-optical-position":
         verify_optical_position(args[2], args[3], args[4] if len(args) > 4 else "")

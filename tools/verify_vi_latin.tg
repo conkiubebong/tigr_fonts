@@ -1,0 +1,185 @@
+"""Exact-package invariant gate for original Tigr Vietnamese marks plus ASCII optical TSV.
+
+Run: daomai run --native --mem-stats --path src --path modules/tigr_daomaiui
+     --path modules/tigr_fs --path tools verify_vi_latin.tg --
+     <baseline/fonts> <final/fonts> <latin-optical.tsv>
+"""
+import sys
+import tigrfs_windows as fs
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from daomaiui.text.true_type_load import _dui_ttf_u8
+from daomaiui.text.font_registry import dui_font_family_at, dui_font_family_len, dui_font_family_pick
+from display_text import tigr_display_text
+from ui_font_family import tigr_ui_label_family
+from vietnamese_optical import VietnameseParts
+
+ROLES: list[str] = ["Regular", "Semibold", "Bold"]
+WEIGHTS: list[int] = [400, 600, 700]
+VI: str = "áàảãạéèẻẽẹóòỏõọúùủũụ"
+BASE: str = "aaaaaeeeeeooooouuuuu"
+COMBINING: list[str] = ["\u0301", "\u0300", "\u0309", "\u0303", "\u0323"]
+VOWELS: list[int] = [65, 69, 73, 79, 85, 89, 97, 101, 105, 111, 117, 121]
+
+def read_rows(path: str) -> list[list[int]]:
+    lines: list[str] = fs.read_text(path).split("\n")
+    assert len(lines) > 0 and lines[0].strip() == "# tigr-latin-optical-v1"
+    rows: list[list[int]] = []
+    seen: list[int] = []
+    for line in lines[1:]:
+        if line.strip() == "":
+            continue
+        fields: list[str] = line.strip().split("\t")
+        assert len(fields) == 11
+        role: int = ROLES.index(fields[0])
+        px: int = int(fields[1])
+        cp: int = int(fields[2])
+        dx: int = int(fields[3])
+        dy: int = int(fields[4])
+        assert px in [9, 11, 14, 19]
+        assert (65 <= cp <= 90 or 97 <= cp <= 122) and not (cp in VOWELS)
+        assert abs(dx) <= 32 and abs(dy) <= 32 and (dx != 0 or dy != 0)
+        key: int = role * 0x1000000 + px * 0x10000 + cp
+        assert not (key in seen)
+        seen.append(key)
+        rows.append([role, px, cp, dx, dy, int(fields[5]), int(fields[6]), int(fields[7]),
+                     int(fields[8]), int(fields[9]), int(fields[10])])
+    assert len(rows) > 0
+    return rows
+
+def outline(face: DuiFace, gid: int) -> TtfOutline:
+    shape: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(face.font, gid, shape)
+    return shape
+
+def same_table(a: TtfFont, b: TtfFont, a_off: int, b_off: int, count: int) -> None:
+    for i in range(count):
+        assert _dui_ttf_u8(a, a_off + i) == _dui_ttf_u8(b, b_off + i)
+
+def raster(face: DuiFace, ch: str, px: int, phase: int) -> Canvas:
+    c: Canvas = Canvas(92, px * 5 + 24)
+    c.text(face, 12 + phase % 2, px * 3 + 8 + phase // 2, ch, px)
+    ink: int = 0
+    for y in range(c.h):
+        for x in range(c.w):
+            if c.pix[y * c.w + x] != 0xFFFFFFFF:
+                assert x > 0 and x + 1 < c.w and y > 0 and y + 1 < c.h, "clipped ink"
+                ink += 1
+    assert ink > 0, "empty glyph"
+    return c
+
+def check_vi(old: DuiFace, new: DuiFace, px: int) -> int:
+    minimum: int = 32767
+    for i in range(len(VI)):
+        cp: int = ord(VI[i])
+        old_gid: int = dui_ttf_glyph_index(old.font, cp)
+        new_gid: int = dui_ttf_glyph_index(new.font, cp)
+        assert old_gid > 0 and old_gid == new_gid
+        a: TtfOutline = outline(old, old_gid)
+        b: TtfOutline = outline(new, new_gid)
+        parts: VietnameseParts = VietnameseParts(old.font, cp, ord(BASE[i]))
+        n: int = parts.body_count
+        assert n > 0 and n < len(a.xs)
+        assert a.ends == b.ends and a.on == b.on
+        assert a.xs[:n] == b.xs[:n] and a.ys[:n] == b.ys[:n], "Vietnamese body/counter changed"
+        assert a.xs != b.xs or a.ys != b.ys, "Vietnamese mark unchanged"
+        assert dui_ttf_advance(old.font, old_gid) == dui_ttf_advance(new.font, new_gid)
+        clearance: int = min(b.ys[n:]) - max(b.ys[:n])
+        if i % 5 == 4:
+            clearance = min(b.ys[:n]) - max(b.ys[n:])
+        assert clearance > 0, "Vietnamese mark touches body"
+        minimum = min(minimum, clearance)
+        decomposed: str = BASE[i] + COMBINING[i % 5]
+        normalized: str = tigr_display_text(decomposed)
+        assert normalized == VI[i]
+        for phase in range(4):
+            composed: Canvas = raster(new, VI[i], px, phase)
+            from_nfd: Canvas = raster(new, normalized, px, phase)
+            assert composed.pix == from_nfd.pix
+    return minimum
+
+def check_latin(old: DuiFace, new: DuiFace, row: list[int], px: int) -> None:
+    cp: int = row[2]
+    gid: int = dui_ttf_glyph_index(old.font, cp)
+    assert gid > 0 and gid == dui_ttf_glyph_index(new.font, cp)
+    a: TtfOutline = outline(old, gid)
+    b: TtfOutline = outline(new, gid)
+    assert len(a.xs) == row[5] and a.ends == b.ends and a.on == b.on
+    assert min(a.xs) == row[6] and min(a.ys) == row[7]
+    assert max(a.xs) == row[8] and max(a.ys) == row[9]
+    assert dui_ttf_advance(old.font, gid) == row[10] == dui_ttf_advance(new.font, gid)
+    for p in range(len(a.xs)):
+        assert b.xs[p] == a.xs[p] + row[3] and b.ys[p] == a.ys[p] + row[4], "wrong Latin optical offset"
+    for phase in range(4):
+        raster(new, chr(cp), px, phase)
+
+def check_face(before_root: str, after_root: str, role: int, px: int,
+               rows: list[list[int]]) -> None:
+    path: str = "/app/hint/TigrUI-" + ROLES[role] + "-" + str(px) + ".ttf"
+    old: DuiFace = load(before_root + path)
+    new: DuiFace = load(after_root + path)
+    a: TtfFont = old.font
+    b: TtfFont = new.font
+    assert a.err == 0 and b.err == 0 and a.num_glyphs == b.num_glyphs
+    assert a.units_per_em == b.units_per_em and a.ascent == b.ascent and a.descent == b.descent
+    assert a.len_cmap == b.len_cmap and a.len_kern == b.len_kern
+    assert a.len_hmtx == b.len_hmtx and a.num_hmetrics == b.num_hmetrics
+    same_table(a, b, a.off_cmap, b.off_cmap, a.len_cmap)
+    same_table(a, b, a.off_kern, b.off_kern, a.len_kern)
+    latin: dict[int, list[int]] = {}
+    for row in rows:
+        if row[0] == role and row[1] == px:
+            gid: int = dui_ttf_glyph_index(a, row[2])
+            assert gid > 0 and not (gid in latin)
+            latin[gid] = row
+    vi_gids: list[int] = [dui_ttf_glyph_index(a, ord(ch)) for ch in VI]
+    assert len(vi_gids) == 20 and 0 not in vi_gids
+    changed: int = 0
+    unchanged: int = 0
+    for gid in range(a.num_glyphs):
+        assert dui_ttf_advance(a, gid) == dui_ttf_advance(b, gid)
+        if gid in vi_gids or gid in latin:
+            changed += 1
+            continue
+        old_shape: TtfOutline = TtfOutline()
+        new_shape: TtfOutline = TtfOutline()
+        aa: bool = dui_ttf_outline(a, gid, old_shape)
+        bb: bool = dui_ttf_outline(b, gid, new_shape)
+        assert aa == bb
+        if aa:
+            assert old_shape.xs == new_shape.xs and old_shape.ys == new_shape.ys
+            assert old_shape.on == new_shape.on and old_shape.ends == new_shape.ends
+        unchanged += 1
+    assert changed == 20 + len(latin) and changed + unchanged == a.num_glyphs
+    clearance: int = check_vi(old, new, px)
+    for gid in latin:
+        check_latin(old, new, latin[gid], px)
+    family: int = tigr_ui_label_family(after_root, "vi-VN", WEIGHTS[role], px, False, False)
+    assert family > 0 and dui_font_family_len(family) == 2
+    fitted: int = dui_font_family_at(family, 0)
+    scalable: int = dui_font_family_at(family, 1)
+    for ch in VI:
+        assert dui_font_family_pick(family, ord(ch)) == fitted
+    assert dui_font_family_pick(family, ord("あ")) == scalable
+    print("face " + ROLES[role] + " " + str(px) + "px Latin=" + str(len(latin)) +
+          " VI=20 unchanged=" + str(unchanged) + " clearance=" + str(clearance) +
+          " cmap/kern/advance/NFC-NFD/fallback/raster=pass")
+
+def main() -> None:
+    before_root: str = sys.argv[1]
+    after_root: str = sys.argv[2]
+    rows: list[list[int]] = read_rows(sys.argv[3])
+    total_latin: int = 0
+    for role in range(3):
+        for px in [9, 11, 14, 19]:
+            check_face(before_root, after_root, role, px, rows)
+            for row in rows:
+                if row[0] == role and row[1] == px:
+                    total_latin += 1
+    assert total_latin == len(rows), "unused Latin row"
+    print("gate faces=12 Latin=" + str(total_latin) + " Vietnamese=240; all other glyphs identical")
+
+main()

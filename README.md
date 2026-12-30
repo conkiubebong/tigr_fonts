@@ -45,6 +45,26 @@ trong `fonts/app/hint/`, gồm Regular, Semibold và Bold cho từng cỡ 9–32
 Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 `TigrUI-Semibold-15.ttf` cho chữ 12 px ở mức 125%. Ngoài dải này, dùng bản scalable.
 
+Ở các cỡ 9, 11, 14 và 19 px, face Original có thêm 49 vị trí phụ âm Latin
+trong `data/latin-optical.tsv` và dấu của 20 chữ Việt thường do Tigr tự vẽ.
+Thân chữ Việt, cmap, advance và kerning được giữ nguyên. Khi build với font
+Selawik để tạo face Compatible, `build.ps1` lưu 36 face Original chưa chỉnh ở
+`work/vi-compatible-calibration`, tạo face Compatible từ bộ này, rồi sinh lại
+face Original cuối. Thư mục hiệu chuẩn chỉ dùng để kiểm thử, không nằm trong ZIP.
+Sau khi giải nén ZIP vào `work/unpacked`, kiểm hai phần bằng:
+
+```powershell
+$paths = @('--path','src','--path','tools','--path','modules')
+foreach ($m in Get-ChildItem modules -Directory) { $paths += @('--path',"modules/$($m.Name)") }
+daomai run --native --mem-stats @paths tools/score.tg -- verify-optical-ui work/unpacked/fonts work/vi-compatible-calibration
+daomai run --native --mem-stats @paths tools/verify_vi_latin.tg -- work/vi-compatible-calibration work/unpacked/fonts data/latin-optical.tsv
+```
+
+Chạy `build.ps1` với các đối chứng Selawik đã ghim để tạo thư mục hiệu chuẩn
+trước hai lệnh này. Nếu chỉ có ZIP, cần sinh lại thư mục đó từ cùng source;
+ZIP không chứa các face hiệu chuẩn cũ. Điểm đo face Original vẫn dưới mục tiêu
+95%, nên các chỉnh sửa này là bước cải thiện, chưa phải nghiệm thu cuối.
+
 **Chỉnh contour Tigr bằng CLI.** `tools/glyph_editor.tg` làm việc với các face
 `TigrUI-<Regular|Semibold|Bold>-9..20.ttf` do `src/main.tg` tự vẽ. Dùng mã Unicode
 thập phân và tọa độ font unit (1000/em); `inspect` in contour, số điểm và cờ
@@ -234,8 +254,13 @@ và MIT của Feather. Bộ `TigrApp-Icons.ttf` vẫn dùng toàn bộ hình do 
 
 ## So với font cũ / Closeness to the replaced faces
 
-`tools/score.tg` vẽ cũ và mới bằng renderer tigr_daomaiui, điểm = 1 - Σ|a-b| / Σmax(a,b) trên mực (6–48 px).
-Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~79% so với Lucide. Độ đậm lệch vài %, bề rộng ASCII trùng. Để chữ và icon nét trên màn hình, dùng `tigr_daomaiui` v0.4.9 trở lên.
+`tools/score.tg` vẽ font đối chứng và Tigr bằng cùng renderer DaoMaiUI; điểm vùng mực
+= 1 − Σ|a−b| / Σmax(a,b). Trên tập holdout 9–20 px của face **Original**,
+điểm dòng trung bình hiện là Regular 69,8%, Semibold 65,8%, Bold 70,6%,
+chữ số 46,4% và console 46,5%. Đây là điểm gần hình đối chứng, không phải
+điểm đọc được, và còn xa cổng 95%. Bộ icon **Compatible** dùng Lucide đã ghim
+đạt 100% ở phép so cùng font, gồm 1.539 mã; icon do Tigr tự thiết kế được
+kiểm độ rõ riêng. Dùng DaoMaiUI v0.4.14 để tái lập các phép đo này.
 
 ![Tiếng Việt](preview/vietnamese.png)
 ![Ngôn ngữ](preview/languages.png)

@@ -1,10 +1,15 @@
 param(
     [Parameter(Mandatory)]
-    [string]$Archive
+    [string]$Archive,
+    [string]$CalibrationOut
 )
 
 $ErrorActionPreference = 'Stop'
 $Archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Archive)
+if ($CalibrationOut) {
+    $CalibrationOut = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CalibrationOut)
+    if (Test-Path -LiteralPath $CalibrationOut) { throw "Calibration output already exists: $CalibrationOut" }
+}
 Set-Location (Split-Path $PSScriptRoot)
 if (Test-Path -LiteralPath $Archive) { throw "Output archive already exists: $Archive" }
 
@@ -65,6 +70,9 @@ try {
     }
     & "$source/build.ps1" @argsApp
     if ($LASTEXITCODE -ne 0) { throw 'App font build failed' }
+    if ($CalibrationOut) {
+        Copy-Item -LiteralPath (Join-Path $source 'work/vi-compatible-calibration') -Destination $CalibrationOut -Recurse
+    }
     Set-Location (Split-Path $PSScriptRoot)
     $packFonts = (New-Item -ItemType Directory (Join-Path $package 'fonts')).FullName
     foreach ($family in @('app','thai','cjk')) {

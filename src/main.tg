@@ -1,6 +1,8 @@
 """Build the sample variants into fonts/. Run from the repository root (see build.ps1)."""
 
+import sys
 import tigrfs_windows as fs
+from latin_optical import replay as replay_latin_optical
 from fit import ADVANCE, ADVANCE_SEMIBOLD, SPACE, SPACE_SEMIBOLD, LSB, RSB, LSB_SEMIBOLD, RSB_SEMIBOLD, ASCENDERS, ASCENDER, XHEIGHT, CAPHEIGHT
 from fit import ADVANCE_BOLD, LSB_BOLD, RSB_BOLD, SPACE_BOLD
 from fit import KERN_ACCENTS, KERN_RULES, MIDDLE_DOT_ADVANCE, BARRED_D_EXTRA, HORN_EXTRA
@@ -690,7 +692,42 @@ def add_label_spaces(font: Font, space: int, digit: int) -> None:
     font.add(0x2060, 0, Outline())
 
 
-def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, weight_class: int) -> None:
+# Original Tigr mark adjustments for the most common singly accented
+# Vietnamese lowercase letters. Their Latin bodies retain their outlines.
+VI_MARK_CHARS: str = "áàảãạéèẻẽẹóòỏõọúùủũụ"
+VI_MARK_BASES: str = "aaaaaeeeeeooooouuuuu"
+
+
+def fit_original_vi_marks(font: Font) -> int:
+    """Fit authored Vietnamese marks while retaining bodies, advances and kerning."""
+    x_scale: list[int] = [900, 900, 620, 700, 800]
+    y_scale: list[int] = [650, 650, 650, 770, 800]
+    x_shift: list[int] = [20, 5, 25, 15, 15]
+    y_shift: list[int] = [-29, -29, -29, -48, 46]
+    changed: int = 0
+    for k in range(len(VI_MARK_CHARS)):
+        cp: int = ord(VI_MARK_CHARS[k])
+        base: int = ord(VI_MARK_BASES[k])
+        slot: int = font.cps.index(cp)
+        body: Outline = font.glyphs[font.cps.index(base)]
+        shape: Outline = font.glyphs[slot]
+        count: int = len(body.xs)
+        assert count > 0 and count < len(shape.xs)
+        assert shape.xs[:count] == body.xs and shape.ys[:count] == body.ys
+        assert shape.on[:count] == body.on
+        kind: int = k % 5
+        low_x: int = min(shape.xs[count:])
+        high_x: int = max(shape.xs[count:])
+        low_y: int = min(shape.ys[count:])
+        centre: int = (low_x + high_x) // 2
+        for i in range(count, len(shape.xs)):
+            shape.xs[i] = centre + ((shape.xs[i] - centre) * x_scale[kind]) // 1000 + x_shift[kind]
+            shape.ys[i] = low_y + ((shape.ys[i] - low_y) * y_scale[kind]) // 1000 + y_shift[kind]
+        changed += 1
+    return changed
+
+
+def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, weight_class: int, calibration: bool) -> None:
     st: Style = Style(base_weight, 100, 0, CAP_ROUND)
     st.fitted = True
     st.ui_weight = weight_class
@@ -709,10 +746,19 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
         add_ui_kerning(hinted)
         if px <= 20:
             replay_glyph_edits(hinted, face, px, "data/glyph_edits.tsv")
+            if not calibration:
+                replay_latin_optical(hinted, face, px, "data/latin-optical.tsv")
+        if px in [9, 11, 14, 19] and not calibration:
+            assert fit_original_vi_marks(hinted) == 20
         emit(hinted, "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
 
 
 def main() -> None:
+    # Avoid repeated temporary argv membership checks in the face loop.
+    calibration: bool = False
+    for argument in sys.argv:
+        if argument == "--compatible-calibration":
+            calibration = True
     wn: list[str] = ["Thin", "Light", "Regular", "Bold", "Black"]
     wv: list[int] = [36, 54, 72, 116, 156]
     wc: list[int] = [100, 300, 400, 700, 900]
@@ -742,9 +788,9 @@ def main() -> None:
         fs.write_text(stem + ".txt", "\n".join(theme_names) + "\n")
     if fs.exists("work\\icons-only"):
         return
-    emit_ui_faces("Regular", "Tigr UI", 79, 84, 400)
-    emit_ui_faces("Semibold", "Tigr UI Semibold", 107, 122, 600)
-    emit_ui_faces("Bold", "Tigr UI Bold", 132, 144, 700)
+    emit_ui_faces("Regular", "Tigr UI", 79, 84, 400, calibration)
+    emit_ui_faces("Semibold", "Tigr UI Semibold", 107, 122, 600, calibration)
+    emit_ui_faces("Bold", "Tigr UI Bold", 132, 144, 700, calibration)
     mono: Style = Style(76, 92, 0, CAP_ROUND)
     emit(make_mono("Tigr Mono", mono, 400), "fonts\\app\\TigrMono-Regular.ttf")
     emit(make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")

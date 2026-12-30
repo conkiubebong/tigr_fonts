@@ -27,12 +27,24 @@ foreach ($d in Get-ChildItem modules -Directory) { $paths += @('--path', "module
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $quick = 'work\quick'
 $createdQuickMarker = $AppOnly -and -not (Test-Path -LiteralPath $quick)
+$calibrate = [bool]($SelawikRegular -or $SelawikSemibold -or $SelawikBold)
 if ($createdQuickMarker) {
     New-Item -ItemType File -Path $quick | Out-Null
 }
 try {
-    & .\work\tigr_fonts.exe
+    # Compatible calibrations still depend on the unadjusted Tigr mark geometry.
+    if ($calibrate) { & .\work\tigr_fonts.exe --compatible-calibration }
+    else { & .\work\tigr_fonts.exe }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($calibrate) {
+        # Retain a reproducible verifier fixture outside the distributable ZIP.
+        $calibration = (New-Item -ItemType Directory -Force 'work/vi-compatible-calibration/app/hint').FullName
+        foreach ($role in @('Regular','Semibold','Bold')) {
+            foreach ($px in 9..20) {
+                Copy-Item -LiteralPath "fonts/app/hint/TigrUI-$role-$px.ttf" -Destination $calibration -Force
+            }
+        }
+    }
 } finally {
     if ($createdQuickMarker) { Remove-Item -LiteralPath $quick }
 }
@@ -61,6 +73,18 @@ foreach ($face in $uiFaces) {
             & $daomai run --native @paths --path tools tools\compatible_ui.tg -- $face[0] $face[1] fonts/app
         }
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+if ($calibrate) {
+    # Regenerate only original app faces after the compatible faces are fixed.
+    # The quick marker prevents the second pass from emitting the text matrix.
+    $secondQuick = -not (Test-Path -LiteralPath $quick)
+    if ($secondQuick) { New-Item -ItemType File -Path $quick | Out-Null }
+    try {
+        & .\work\tigr_fonts.exe
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally {
+        if ($secondQuick) { Remove-Item -LiteralPath $quick }
     }
 }
 if ($DINishMedium) {
