@@ -67,7 +67,7 @@ from optical_spacing_metrics import ui_sized_pair_deltas
 from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement
 from stroke import Outline
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_mark, with_vietnamese_tone
-from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks, fit_console_horn_join
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks, fit_console_horn_join, fit_bold_u_tilde11
 from vietnamese_optical import console_body_prefix, fit_console_part, with_native_console_body
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS, SEMIBOLD_HORN_11, SEMIBOLD_HORN_11_CONTOURS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
@@ -1070,6 +1070,9 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                     assert len(expected.xs) > 0, "invalid optical horn tone replay: " + ch
             if role == 0 and px == 15 and cp == 7899:
                 expected = replay_regular_horn15(expected)
+            bold_tilde11: bool = role == 2 and px == 11 and cp == 7919
+            if bold_tilde11:
+                expected = fit_bold_u_tilde11(expected)
             if role == 1 and px == 11 and cp == SEMIBOLD_HORN_11[0]:
                 center_x: int = (min(expected.xs) + max(expected.xs)) // 2
                 for i in range(len(expected.xs)):
@@ -1097,7 +1100,14 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                     rise: int = min(120, max(0, 180 - abs(expected.ys[i] - 250)))
                     expected.xs[i] += (42 * reach * rise + 4500) // 9000
             u11: bool = role == 1 and px == 11 and cp in [7917, 7915, 7921]
-            if u11:
+            if bold_tilde11:
+                assert len(actual.ends) == 4 and len(expected.ends) == 4, "Bold 11 Vietnamese tilde contour differs"
+                for phase in range(4):
+                    pixels: list[int] = phase_coverage(face, ch, px, phase, False)
+                    assert phase_regions(pixels, True, 128) == 3, "Bold 11 Vietnamese tilde regions differ at alpha128"
+                    assert phase_regions(pixels, True, 64) == 1 and phase_regions(pixels, True, 32) == 1, "Bold 11 Vietnamese tilde loses low-alpha bridges"
+                    assert phase_regions(pixels, False, 128) == 1, "Bold 11 Vietnamese tilde closes the counter"
+            elif u11:
                 neutral_u: TtfOutline = TtfOutline()
                 neutral_gid: int = dui_ttf_glyph_index(candidate, 432)
                 assert neutral_gid > 0 and dui_ttf_outline(candidate, neutral_gid, neutral_u)

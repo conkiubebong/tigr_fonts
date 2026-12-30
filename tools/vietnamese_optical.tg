@@ -573,6 +573,45 @@ def fit_compact_tilde15(shape: Outline) -> Outline:
     return out
 
 
+def fit_bold_u_tilde11(shape: Outline) -> Outline:
+    """Fit Tigr's Bold 11 px horn tip and draw a compact detached tilde."""
+    assert len(shape.ends) == 4
+    tone_first: int = shape.ends[2] + 1
+    xs: list[int] = [70, 130, 200, 270, 340, 420, 420, 340, 270, 200, 130, 105, 95, 85, 70]
+    ys: list[int] = [685, 700, 695, 680, 695, 685, 600, 610, 600, 605, 600, 580, 535, 580, 565]
+    mark: Outline = Outline()
+    mark.xs.extend(xs)
+    mark.ys.extend(ys)
+    mark.on.extend([1] * len(xs))
+    mark.ends.append(len(xs) - 1)
+    reverse: bool = signed_area(shape, tone_first, len(shape.xs) - 1) * signed_area(mark, 0, len(xs) - 1) < 0
+    out: Outline = Outline()
+    out.xs.extend(shape.xs[:tone_first])
+    out.ys.extend(shape.ys[:tone_first])
+    out.on.extend(shape.on[:tone_first])
+    out.ends.extend(shape.ends[:3])
+    # Lift only the exposed tip; the shoulder and U bowl stay untouched.
+    body_end: int = shape.ends[1] + 1
+    right: int = shape.xs[0]
+    top: int = shape.ys[0]
+    for i in range(1, body_end):
+        right = max(right, shape.xs[i])
+        top = max(top, shape.ys[i])
+    for i in range(body_end, tone_first):
+        reach: int = max(shape.xs[i] - right, shape.ys[i] - top)
+        blend: int = min(80, max(0, reach - 8))
+        out.xs[i] += (70 * blend + 40) // 80
+        out.ys[i] += (-60 * blend + 40) // 80
+    assert signed_area(shape, body_end, tone_first - 1) * signed_area(out, body_end, tone_first - 1) > 0
+    for i in range(len(xs)):
+        at: int = len(xs) - 1 - i if reverse else i
+        out.xs.append(xs[at])
+        out.ys.append(ys[at])
+        out.on.append(1)
+    out.ends.append(len(out.xs) - 1)
+    return out
+
+
 def fit_breve_marks(shape: Outline, limit_bottom: int, limit_top: int, row: list[int]) -> Outline:
     """Fit the breve and tone while retaining every point in the letter body."""
     assert len(shape.ends) >= 3

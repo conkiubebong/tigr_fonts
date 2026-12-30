@@ -16,7 +16,7 @@ from optical_stroke_metrics import ui_optical_positions, STROKE_INTERIOR, WEIGHT
 from optical_stroke_metrics import UI_LOCAL_INTERIORS, ui_latin_ink_fits, UI_LETTER_FITS
 from optical_spacing_metrics import ui_compatible_kerning, ui_has_vietnamese_placement, ui_sized_pair_deltas
 from vietnamese_optical import VietnameseParts, fit_vietnamese, fit_vietnamese_body_interior, with_vietnamese_body, with_vietnamese_mark, with_vietnamese_tone
-from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks
+from vietnamese_optical import HORN_BASES, HORN_FORMS, fit_horn_body, fit_horned_body, fit_horn_tip, fit_horn_tone, fit_breve_marks, fit_bold_u_tilde11
 from vietnamese_body_metrics import VIETNAMESE_BODIES, VIETNAMESE_TONES, VIETNAMESE_BODY_INTERIOR, VIETNAMESE_MARK_DETAILS, SEMIBOLD_PLAIN_A_PX, SEMIBOLD_PLAIN_A_TARGETS, SEMIBOLD_A11_FITS, SEMIBOLD_HORN_11, SEMIBOLD_HORN_11_CONTOURS
 from vietnamese_body_metrics import VIETNAMESE_HORN_WEIGHTS, ui_horn_body_fits
 from vietnamese_body_metrics import ui_final_mark_fits
@@ -514,6 +514,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         adjusted: Outline = fit_horn_tone(font.glyphs[slot], -font.descent, font.ascent, tone_fits[cp])
         assert len(adjusted.xs) > 0, "invalid horned tone fit: " + chr(cp)
         font.glyphs[slot] = adjusted
+    if role == 2 and px == 11:
+        slot: int = glyph_ids[dui_ttf_glyph_index(base, 7919)]
+        font.glyphs[slot] = fit_bold_u_tilde11(font.glyphs[slot])
     for row in ui_breve_mark_fits(role, px):
         cp: int = row[0]
         slot: int = glyph_ids[dui_ttf_glyph_index(base, cp)]
