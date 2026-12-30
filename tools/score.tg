@@ -2145,6 +2145,13 @@ def verify_role_pixels(root: str) -> None:
                 if row[0] == px and (row[1] == ord("7")) == (not mono):
                     verify_role_redraw(face, row[1], px)
             if not mono:
+                if px == 17:
+                    two: TtfOutline = TtfOutline()
+                    two_id: int = dui_ttf_glyph_index(face.font, ord("2"))
+                    assert two_id > 0 and dui_ttf_outline(face.font, two_id, two)
+                    assert min(two.xs) == 107 and max(two.xs) == 929, "17 px numeric two bounds changed"
+                    for phase in range(4):
+                        assert phase_regions(phase_coverage(face, "2", px, phase, False), True) == 1, "17 px numeric two broke apart"
                 for row in DIGITS_OPEN_FITS:
                     if row[0] == px:
                         verify_role_redraw(face, row[1], px)
