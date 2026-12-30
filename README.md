@@ -688,7 +688,7 @@ mô tả mép nét thẳng tại hàng đó. Điểm chồng mực của cả nh
 
 ### Kiểm gói font trên Android
 
-Với DaoMai 0.2.63 và DaoMaiUI 0.4.12, build `tools/score.tg` và
+Với DaoMai 0.2.69 và DaoMaiUI 0.4.12, build `tools/score.tg` và
 `tools/readability.tg` với `--target android-arm64` hoặc `android-armv7`.
 Truyền cùng các đường dẫn module như ở phần Linux và bật
 `--features font-existing-output` cho `readability`. Bảng NFC được khởi tạo
@@ -705,9 +705,11 @@ trong phần tương thích ở trên và chép hai danh sách CJK từ `data/` 
 ./score compatible-icons lucide.ttf fonts/app
 ./readability locales preview fonts optical
 ./readability canonical-labels preview fonts
+./readability console-preview preview fonts
 ./readability label-layout preview fonts
 ./readability cjk-coverage preview fonts data
 ./readability icon-compat preview lucide.ttf fonts/app
+./readability icon-sets preview fonts/app
 sha256sum preview/*.bmp
 ```
 
