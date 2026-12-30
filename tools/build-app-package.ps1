@@ -25,6 +25,18 @@ $cousine = Join-Path $inputs 'Cousine-Regular.ttf'
 if (-not (Test-Path -LiteralPath $cousine)) {
     Invoke-WebRequest 'https://raw.githubusercontent.com/google/fonts/e7c22d9f3e219cfd9a1a994a1ba672675034d5a4/ofl/cousine/Cousine-Regular.ttf' -OutFile $cousine
 }
+$lato = Join-Path $inputs 'Lato-Regular.ttf'
+$latoHash = 'D636E4683231F931EDA222D588E944D082BFD3BDBA02F928BEE461C0F185B251'
+if (-not (Test-Path -LiteralPath $lato) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $lato).Hash -ne $latoHash) {
+    $temporaryLato = "$lato.$([Guid]::NewGuid().ToString('N')).download"
+    try {
+        Invoke-WebRequest 'https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lato/Lato-Regular.ttf' -OutFile $temporaryLato
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $temporaryLato).Hash -ne $latoHash) { throw 'Pinned Lato source checksum mismatch' }
+        Copy-Item -LiteralPath $temporaryLato -Destination $lato -Force
+    } finally {
+        if (Test-Path -LiteralPath $temporaryLato) { Remove-Item -LiteralPath $temporaryLato }
+    }
+}
 
 function Find-Font($Root, $Name) {
     $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File -Filter $Name)
@@ -38,6 +50,7 @@ $argsApp = @{
     SelawikRegular = Find-Font $selawik 'selawk.ttf'
     SelawikSemibold = Find-Font $selawik 'selawksb.ttf'
     SelawikBold = Find-Font $selawik 'selawkb.ttf'
+    LatoRegular = $lato
     DINishMedium = Find-Font $dinish 'DINish-Medium.ttf'
     CousineRegular = $cousine
     NotoCache = Join-Path (Get-Location).Path 'work/noto'

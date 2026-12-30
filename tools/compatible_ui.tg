@@ -119,6 +119,27 @@ def reuse_plain_vietnamese_body(font: Font, base: TtfFont, fitted: TtfFont,
     font.glyphs[slot] = candidate
 
 
+def reuse_fitted_vietnamese_body(font: Font, base: TtfFont, fitted: TtfFont,
+                                 glyph_ids: dict[int, int], cp: int, base_cp: int, donor: Outline) -> None:
+    """Retain an accented body's calibrated box and marks while changing its contour."""
+    original: VietnameseParts = VietnameseParts(fitted, cp, base_cp)
+    assert original.body_count > 0
+    gid: int = dui_ttf_glyph_index(base, cp)
+    assert gid > 0
+    slot: int = glyph_ids[gid]
+    body: Outline = font.glyphs[slot]
+    body_contours: int = 0
+    for end in original.shape.ends:
+        if end >= original.body_count:
+            break
+        body_contours += 1
+    assert body_contours > 0 and body_contours < len(body.ends)
+    count: int = body.ends[body_contours - 1] + 1
+    candidate: Outline = with_vietnamese_body(body, count, donor)
+    assert len(candidate.xs) > 0
+    font.glyphs[slot] = candidate
+
+
 def fit_semibold_a11_body(font: Font, base: TtfFont, fitted: TtfFont,
                           glyph_ids: dict[int, int], row: list[int]) -> None:
     """Fit the existing a body at 11 px while retaining its counter and marks."""
@@ -290,20 +311,6 @@ def fit_semibold_a15_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int
     font.glyphs[slot] = adjusted
 
 
-def fit_regular_a20_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
-    """Lighten Tigr's 20 px a and lift its inner bowl without detaching the body."""
-    gid: int = dui_ttf_glyph_index(base, 97)
-    assert gid > 0
-    slot: int = glyph_ids[gid]
-    original: Outline = font.glyphs[slot]
-    adjusted: Outline = fit_stroke_weight(original, 0, -20)
-    assert len(adjusted.ends) == 2
-    for i in range(adjusted.ends[0] + 1, len(adjusted.xs)):
-        adjusted.ys[i] += 10
-    assert adjusted.ends == original.ends and adjusted.on == original.on
-    font.glyphs[slot] = adjusted
-
-
 def fit_regular_e_circumflex19(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
     """Open the 19 px e bowl and keep its circumflex clear of the cap."""
     gid: int = dui_ttf_glyph_index(base, 234)
@@ -341,7 +348,7 @@ def fit_semibold_i_hook11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) 
         glyph.ys[i] += 60
 
 
-def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
+def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, lato: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
     name: str = ROLES[role]
     tail: str = name + "-" + str(px) + ".ttf"
     fitted: TtfFont = dui_ttf_load(fs.read_file(app + "/hint/TigrUI-" + tail))
@@ -352,6 +359,9 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
     font.typo_gap = base.typo_gap
     font.notice = "Copyright 2015 Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik. Tigr contributions are from tigr_fonts."
     font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt)"
+    if role == 0 and px == 20:
+        font.notice = font.notice + " Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com), with Reserved Font Name Lato."
+        font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt, OFL-Lato.txt)"
     glyph_ids: dict[int, int] = {}
     marks: dict[int, list[int]] = {}
     for row in mark_rows:
@@ -553,6 +563,16 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         adjusted: Outline = with_vietnamese_mark(font.glyphs[slot], row[2], -font.descent, font.ascent, mark)
         assert len(adjusted.xs) > 0, "invalid optical mark: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[slot] = adjusted
+    if role == 0 and px == 20:
+        a_gid: int = dui_ttf_glyph_index(base, 97)
+        a_slot: int = glyph_ids[a_gid]
+        donor_gid: int = dui_ttf_glyph_index(lato, 97)
+        assert donor_gid > 0
+        font.glyphs[a_slot] = fit_outline(lato, donor_gid, [97, 2, 0, 0, 0, 0])
+        # Only these body fits pass the independent, holdout and UI-label
+        # raster gates; acute, tilde and stacked forms retain their calibrated ink.
+        for accent_cp in [224, 7841, 7843]:
+            reuse_fitted_vietnamese_body(font, base, fitted, glyph_ids, accent_cp, 97, font.glyphs[a_slot])
     if role == 1 and px in SEMIBOLD_PLAIN_A_PX:
         for cp in [224, 225, 227]:
             if px * 65536 + cp in SEMIBOLD_PLAIN_A_TARGETS:
@@ -567,8 +587,6 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         fit_semibold_u_tones11(font, base, glyph_ids)
     if role == 1 and px == 15:
         fit_semibold_a15_counter(font, base, glyph_ids)
-    if role == 0 and px == 20:
-        fit_regular_a20_counter(font, base, glyph_ids)
     if role == 0 and px == 19:
         fit_regular_e_circumflex19(font, base, glyph_ids)
     if role == 0 and px == 15:
@@ -614,13 +632,19 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
 
 
 def main() -> None:
-    assert len(sys.argv) == 4, "usage: compatible_ui <Regular|Semibold|Bold> <Selawik.ttf> <fonts/app>"
     role: int = ROLES.index(sys.argv[1])
+    assert len(sys.argv) == (5 if role == 0 else 4), "usage: compatible_ui <Regular|Semibold|Bold> <Selawik.ttf> <fonts/app> [Lato-Regular.ttf for Regular]"
     assert 0 <= role and role < len(ROLES), "unsupported UI weight"
     input: list[int] = fs.read_file(sys.argv[2])
     assert sha256_hex(input) == SOURCE_SHA256[role], "expected pinned Selawik 1.01 " + ROLES[role]
     source: TtfFont = dui_ttf_load(input)
     assert source.err == 0 and source.units_per_em == 2048
+    lato: TtfFont = source
+    if role == 0:
+        lato_input: list[int] = fs.read_file(sys.argv[4])
+        assert sha256_hex(lato_input) == "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251", "expected pinned Lato Regular"
+        lato = dui_ttf_load(lato_input)
+        assert lato.err == 0 and lato.units_per_em > 0
     app: str = sys.argv[3]
     base: TtfFont = dui_ttf_load(fs.read_file(app + "/TigrUI-" + ROLES[role] + ".ttf"))
     assert base.err == 0 and base.units_per_em == UNITS
@@ -638,8 +662,12 @@ def main() -> None:
         for row in by_size[px - 9]:
             metrics[row[0]] = row
         strokes: list[list[int]] = optical_weight[px - 9] if len(optical_weight) > 0 else []
-        emit_size(app, role, px, base, source, metrics, vietnamese[px - 9], strokes)
+        emit_size(app, role, px, base, source, lato, metrics, vietnamese[px - 9], strokes)
     fs.write_file(app + "/OFL-Selawik.txt", license_text)
+    if role == 0:
+        lato_license: list[int] = fs.read_file("data/OFL-Lato.txt")
+        assert len(lato_license) > 0
+        fs.write_file(app + "/OFL-Lato.txt", lato_license)
     print(ROLES[role] + " compatible sizes 9–20 px, shared calibration for " + str(len(rows)) + " glyphs")
 
 

@@ -1,14 +1,14 @@
 # Tigr Fonts
 
 Mã sinh font và các bộ font do Tigr tự vẽ dùng giấy phép [MIT](LICENSE).
-Các bản dẫn xuất từ Selawik, DINish, Cousine và Noto dùng SIL Open Font
+Các bản dẫn xuất từ Selawik, Lato, DINish, Cousine và Noto dùng SIL Open Font
 License 1.1, kèm thông báo của từng nguồn. Bản tương thích Lucide kèm
 [giấy phép ISC và MIT của Feather](data/LICENSE-lucide.txt).
 Font Windows được dùng làm đối chứng cài sẵn để đo. Gói ứng dụng chứa
 đường nét Tigr hoặc đường nét từ các nguồn có giấy phép nêu trên.
 
 The generator and original Tigr fonts use MIT. Derivatives of Selawik,
-DINish, Cousine and Noto use SIL OFL 1.1. The Lucide-compatible font
+Lato, DINish, Cousine and Noto use SIL OFL 1.1. The Lucide-compatible font
 includes the Lucide ISC and Feather MIT notices.
 
 | Gói / package | Nội dung / contents |
@@ -274,8 +274,15 @@ Ba độ đậm có bản tương thích riêng ở 9–20 px. Dùng ba tệp t�
 trọn bộ, hoặc chỉ truyền tệp của độ đậm cần dùng.
 
 ```powershell
-.\build.ps1 -SelawikRegular <selawk.ttf> -SelawikSemibold <selawksb.ttf> -SelawikBold <selawkb.ttf>
+.\build.ps1 -SelawikRegular <selawk.ttf> -SelawikSemibold <selawksb.ttf> -SelawikBold <selawkb.ttf> -LatoRegular <Lato-Regular.ttf>
 ```
+
+Lấy `Lato-Regular.ttf` từ [Google Fonts tại commit đã ghim](https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/lato/Lato-Regular.ttf).
+Bộ sinh kiểm SHA-256 của tệp này. Chỉ bản Regular 20 px dùng nét Lato cho
+`a`, `à`, `ạ` và `ả`; những chữ `á`, `ã`, `ă`, `â` giữ nét đã căn trước đó.
+Hai tệp font 20 px này mang giấy phép SIL OFL 1.1 và kèm
+[`OFL-Lato.txt`](data/OFL-Lato.txt) trong gói. Đây là một cải thiện có đo kiểm;
+các vai trò chữ chưa đạt mục tiêu giống 95–97%.
 
 Ứng dụng truyền `compatible_text=True` vào `tigr_ui_label_family` để ưu tiên
 `TigrUI-Compatible-<Weight>-<px>.ttf` theo cỡ pixel vật lý. Các glyph đã chọn

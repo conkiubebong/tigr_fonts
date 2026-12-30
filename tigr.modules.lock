@@ -10,3 +10,9 @@ name = "tigr_fs"
 version = "v0.2.7"
 url = "https://api.github.com/repos/conkiubebong/tigr_fs/releases/assets/955445829"
 sha256 = "6bac35ba2a382a25fe44fc279a1e732f0a40e42b50ce827ebf2c77dc6ea77e95"
+
+[[package]]
+name = "tigr_daomaiui"
+version = "v0.4.13"
+url = "https://api.github.com/repos/conkiubebong/tigr_daomaiui/releases/assets/972832943"
+sha256 = "ea1cca6d686a14eee9023f2540ed94b234fe613ccc1d4badcfe15cffc0d7714e"

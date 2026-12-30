@@ -6,6 +6,7 @@ param(
     [string]$SelawikBold,
     [string]$SelawikRegular,
     [string]$SelawikSemibold,
+    [string]$LatoRegular,
     [string]$DINishMedium,
     [string]$CousineRegular,
     [string]$NotoCache
@@ -53,7 +54,12 @@ $uiFaces = @(
 )
 foreach ($face in $uiFaces) {
     if ($face[1]) {
-        & $daomai run --native @paths --path tools tools\compatible_ui.tg -- $face[0] $face[1] fonts/app
+        if ($face[0] -eq 'Regular') {
+            if (-not $LatoRegular) { throw 'Regular compatible font needs the pinned Lato Regular source.' }
+            & $daomai run --native @paths --path tools tools\compatible_ui.tg -- $face[0] $face[1] fonts/app $LatoRegular
+        } else {
+            & $daomai run --native @paths --path tools tools\compatible_ui.tg -- $face[0] $face[1] fonts/app
+        }
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 }
