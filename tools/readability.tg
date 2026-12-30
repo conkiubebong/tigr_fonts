@@ -508,6 +508,7 @@ def icon_sets(output: str, app: str) -> None:
     topology_checks: int = 0
     lost_hole_names: list[str] = []
     lost_piece_names: list[str] = []
+    new_lost_piece_names: list[str] = []
     used_codes: list[int] = []
     used_names: list[str] = []
     used_pixels: list[list[int]] = []
@@ -593,6 +594,8 @@ def icon_sets(output: str, app: str) -> None:
                 lost_hole_names.append(name)
             if large_ink > 1 and small_ink == 1:
                 lost_piece_names.append(name)
+                if 0xF420 <= cp and cp < 0xF440:
+                    new_lost_piece_names.append(name)
             x: int = 20 + (i % 6) * 153
             baseline: int = top + 65 + (i // 6) * 57
             c.text(fitted[0], x, baseline, chr(cp), 9, INK)
@@ -604,12 +607,14 @@ def icon_sets(output: str, app: str) -> None:
     c.save(output + "/icon-sets.bmp")
     assert compact_checks == len(COMPACT_ICON_REGIONS) * 4
     assert topology_checks == count * len(fitted)
-    assert len(lost_hole_names) == 0, "9 px themed icons lost meaningful enclosed gaps"
+    assert len(lost_hole_names) == 0, "9 px themed icons lost meaningful enclosed gaps: " + ", ".join(lost_hole_names)
+    assert len(new_lost_piece_names) == 0, "9 px new themed icons merge distinct pieces: " + ", ".join(new_lost_piece_names)
     print(str(count) + " themed icons match standalone faces and have distinct raster silhouettes at every size from 9 to 20 px")
     print(str(compact_checks) + " compact raster checks preserve the intended pieces and gaps at half coverage")
     print(str(topology_checks) + " icon rasters have measured ink pieces and enclosed gaps at half coverage")
     print(str(len(lost_hole_names)) + " icons lose all enclosed gaps from 20 to 9 px: " + ", ".join(lost_hole_names))
     print(str(len(lost_piece_names)) + " icons merge all distinct pieces from 20 to 9 px (diagnostic, not a failure)")
+    print(str(len(new_lost_piece_names)) + " new icons merge pieces at 9 px: " + ", ".join(new_lost_piece_names))
 
 
 def fixture_cp(token: str) -> int:

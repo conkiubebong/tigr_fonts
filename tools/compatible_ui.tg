@@ -359,7 +359,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, lat
     font.typo_gap = base.typo_gap
     font.notice = "Copyright 2015 Microsoft Corporation (www.microsoft.com), with Reserved Font Name Selawik. Tigr contributions are from tigr_fonts."
     font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt)"
-    if role == 0 and px == 20:
+    if role == 0 and px in [19, 20]:
         font.notice = font.notice + " Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com), with Reserved Font Name Lato."
         font.licence = "SIL Open Font License, Version 1.1 (OFL-Selawik.txt, OFL-Lato.txt)"
     glyph_ids: dict[int, int] = {}
@@ -563,6 +563,10 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, lat
         adjusted: Outline = with_vietnamese_mark(font.glyphs[slot], row[2], -font.descent, font.ascent, mark)
         assert len(adjusted.xs) > 0, "invalid optical mark: " + chr(cp) + " at " + str(px) + " px"
         font.glyphs[slot] = adjusted
+    if role == 0 and px == 19:
+        donor_gid: int = dui_ttf_glyph_index(lato, 97)
+        donor: Outline = fit_outline(lato, donor_gid, [97, 2, 0, 0, 0, 0])
+        reuse_fitted_vietnamese_body(font, base, fitted, glyph_ids, 7843, 97, donor)
     if role == 0 and px == 20:
         a_gid: int = dui_ttf_glyph_index(base, 97)
         a_slot: int = glyph_ids[a_gid]

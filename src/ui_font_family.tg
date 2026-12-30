@@ -33,19 +33,20 @@ def _locale_subtags(locale: str) -> list[str]:
 
 
 def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) -> int:
-    """Register digits or console at the physical pixel size. Use the returned ID with dui_font_handle."""
+    """Register digits or console at the physical pixel size. Return 0 if a
+    present face cannot load; otherwise use the ID with dui_font_handle."""
     if role != "digits" and role != "console":
         return 0
     app: str = root + "/app"
     prefix: str = "TigrDigits" if role == "digits" else "TigrMono"
     if compatible:
         if 9 <= px <= 20:
-            fitted: int = dui_fonts_load_file(app + "/hint/" + prefix + "-Compatible-" + str(px) + ".ttf")
-            if fitted > 0:
-                return fitted
-        scalable: int = dui_fonts_load_file(app + "/" + prefix + "-Compatible.ttf")
-        if scalable > 0:
-            return scalable
+            fitted_path: str = app + "/hint/" + prefix + "-Compatible-" + str(px) + ".ttf"
+            if fs.exists(fitted_path):
+                return dui_fonts_load_file(fitted_path)
+        scalable_path: str = app + "/" + prefix + "-Compatible.ttf"
+        if fs.exists(scalable_path):
+            return dui_fonts_load_file(scalable_path)
     return dui_fonts_load_file(app + "/" + prefix + "-Regular.ttf")
 
 
@@ -61,7 +62,7 @@ def tigr_ui_optical_label_path(app: str, language: str, face: str, px: int) -> s
 
 def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatible_bold: bool = False, compatible_text: bool = False) -> int:
     """Register a label family at the physical pixel size, or return 0 if a
-    required face is missing. An empty language uses the default Latin family.
+    required face is missing or cannot load. An empty language uses the default Latin family.
     Pass the result and the same pixel size to dui_font_family_handle.
     With compatible_text, prefer the optional OFL size variants at 9–20 px.
     compatible_bold enables the same preference and the scalable OFL fallback for 700.
@@ -103,13 +104,21 @@ def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatibl
     fitted: int = 0
     use_bold: bool = compatible_bold and weight == 700
     if (compatible_text or use_bold) and 9 <= px and px <= 20:
-        fitted = dui_fonts_load_file(tigr_ui_optical_label_path(app, language, face, px))
+        optical_path: str = tigr_ui_optical_label_path(app, language, face, px)
+        if fs.exists(optical_path):
+            fitted = dui_fonts_load_file(optical_path)
+            if fitted == 0:
+                return 0
     if fitted == 0 and use_bold:
         fitted = dui_fonts_load_file(app + "/TigrUI-Compatible-Bold.ttf")
         if fitted == 0:
             return 0
     elif fitted == 0 and 9 <= px and px <= 32:
-        fitted = dui_fonts_load_file(app + "/hint/" + file + "-" + str(px) + ".ttf")
+        hinted_path: str = app + "/hint/" + file + "-" + str(px) + ".ttf"
+        if fs.exists(hinted_path):
+            fitted = dui_fonts_load_file(hinted_path)
+            if fitted == 0:
+                return 0
     name: str = "TigrUI/" + str(fitted) + "/" + str(scalable) + "/" + str(extra)
     family: int = dui_font_family(name)
     if dui_font_family_len(family) == 0:

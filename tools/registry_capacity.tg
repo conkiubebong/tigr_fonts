@@ -1,0 +1,45 @@
+"""Verify that fitted UI faces fail closed when DaoMaiUI's registry fills."""
+
+import sys
+from stroke import Outline
+from ttf import Font, build
+from daomaiui.text.font_registry import DUI_FONTS_MAX, dui_fonts_count, dui_fonts_load_bytes, dui_fonts_load_file
+from ui_font_family import tigr_ui_label_family, tigr_ui_role_font
+
+
+def tiny_face() -> list[int]:
+    """Build a small valid face for exhausting registry slots without large assets."""
+    face: Font = Font("Tigr Registry Fixture", 400, False)
+    face.add(0, 600, Outline())
+    face.add(32, 250, Outline())
+    box: Outline = Outline()
+    box.xs.extend([60, 540, 540, 60])
+    box.ys.extend([0, 0, 680, 680])
+    box.on.extend([1, 1, 1, 1])
+    box.ends.append(3)
+    face.add(65, 600, box)
+    return build(face)
+
+
+def main() -> None:
+    assert len(sys.argv) == 2, "usage: registry_capacity <fonts_dir>"
+    root: str = sys.argv[1]
+    regular: int = dui_fonts_load_file(root + "/app/TigrUI-Regular.ttf")
+    digits: int = dui_fonts_load_file(root + "/app/TigrDigits-Compatible.ttf")
+    console: int = dui_fonts_load_file(root + "/app/TigrMono-Compatible.ttf")
+    assert regular > 0 and digits > 0 and console > 0
+    fixture: list[int] = tiny_face()
+    while dui_fonts_count() < DUI_FONTS_MAX:
+        assert dui_fonts_load_bytes(fixture) > 0
+    assert dui_fonts_count() == DUI_FONTS_MAX
+    assert dui_fonts_load_bytes(fixture) == 0, "full registry accepts a new face"
+    assert tigr_ui_label_family(root, "en", 400, 14, False, True) == 0, "missing fitted label silently fell back"
+    assert tigr_ui_role_font(root, "digits", 14, True) == 0, "missing fitted digits silently fell back"
+    assert tigr_ui_role_font(root, "console", 14, True) == 0, "missing fitted console silently fell back"
+    assert tigr_ui_label_family(root, "en", 400, 33, False, True) > 0, "scalable label should stay usable"
+    assert tigr_ui_role_font(root, "digits", 8, True) == digits, "scalable digits should stay usable"
+    assert tigr_ui_role_font(root, "console", 8, True) == console, "scalable console should stay usable"
+    print("registry capacity: expected fitted faces fail closed at " + str(DUI_FONTS_MAX) + " faces")
+
+
+main()
