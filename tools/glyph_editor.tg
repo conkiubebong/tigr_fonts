@@ -1,0 +1,221 @@
+"""Inspect outline points, record checked edits, and preview four-phase raster differences."""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
+from daomaiui.text.glyph_cache_text import _dui_glyph_blit
+from daomaiui.text.glyph_hint import dui_hint_wanted
+from canvas import Canvas, load
+from glyph_edits import HEADER, rows, point_index
+from stroke import Outline
+
+
+def glyph_phase_pixels(face: DuiFace, cp: int, px: int, phase: int) -> list[int]:
+    """Rasterize a single glyph at the same four subpixel origins as score."""
+    gid: int = dui_ttf_glyph_index(face.font, cp)
+    assert gid > 0, "missing comparison glyph"
+    hinted: bool = dui_hint_wanted(face, cp, px * 64)
+    entry: int = _dui_glyph_get_64(face, gid, px * 64, phase, hinted)
+    raster: Canvas = Canvas(36, 40)
+    _dui_glyph_blit(face, entry, raster.pix, raster.w, 0, 0, raster.w, raster.h,
+                    6 + face.e_left[entry], 28 - face.e_top[entry],
+                    0xFF000000, False, hinted and face.light_face and px <= 12)
+    return [255 - (pixel & 255) for pixel in raster.pix]
+
+
+def compare_sheet(output: str, reference: DuiFace, candidate: DuiFace, cp: int, px: int) -> None:
+    """Write reference/candidate/diff BMPs for all four phases."""
+    for phase in range(4):
+        old: list[int] = glyph_phase_pixels(reference, cp, px, phase)
+        new: list[int] = glyph_phase_pixels(candidate, cp, px, phase)
+        sheet: Canvas = Canvas(456, 172)
+        for y in range(40):
+            for x in range(36):
+                at: int = y * 36 + x
+                a: int = old[at]
+                b: int = new[at]
+                shared: int = min(a, b)
+                ref_only: int = a - shared
+                app_only: int = b - shared
+                colors: list[int] = [
+                    0xFF000000 | ((255 - a) * 0x10101),
+                    0xFF000000 | ((255 - b) * 0x10101),
+                    0xFF000000 | ((255 - shared - ref_only) << 16) |
+                    ((255 - shared - ref_only - app_only) << 8) |
+                    (255 - shared - app_only),
+                ]
+                for column in range(3):
+                    for dy in range(4):
+                        for dx in range(4):
+                            sheet.pix[(y * 4 + dy) * sheet.w + column * 152 + x * 4 + dx] = colors[column]
+        sheet.save(output + "/glyph-phase-" + str(phase) + ".bmp")
+
+
+def shape_at(path: str, cp: int) -> tuple[TtfFont, int, Outline]:
+    """Read a generated face; point indices are local to each contour."""
+    font: TtfFont = dui_ttf_load(fs.read_file(path))
+    assert font.err == 0, "invalid TTF"
+    gid: int = dui_ttf_glyph_index(font, cp)
+    assert gid > 0, "missing code point"
+    raw: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(font, gid, raw), "cannot decode outline"
+    assert raw.components == 0, "composite glyph editing is unsupported"
+    shape: Outline = Outline()
+    shape.xs.extend(raw.xs)
+    shape.ys.extend(raw.ys)
+    shape.ends.extend(raw.ends)
+    shape.on.extend(raw.on)
+    return font, gid, shape
+
+
+def inspect(path: str, cp: int) -> None:
+    """Print each point with contour-local ordinal and current advance."""
+    font, gid, shape = shape_at(path, cp)
+    print("codepoint=" + str(cp) + " advance=" + str(dui_ttf_advance(font, gid)) + " contours=" + str(len(shape.ends)))
+    start: int = 0
+    for contour in range(len(shape.ends)):
+        for index in range(start, shape.ends[contour] + 1):
+            print(str(contour) + "\t" + str(index - start) + "\t" + str(shape.xs[index]) + "\t" + str(shape.ys[index]) + "\t" + str(shape.on[index]))
+        start = shape.ends[contour] + 1
+
+
+def segment(c: Canvas, x0: int, y0: int, x1: int, y1: int, color: int) -> None:
+    """Draw a control-polygon segment in the enlarged point view."""
+    dx: int = abs(x1 - x0)
+    dy: int = abs(y1 - y0)
+    sx: int = 1 if x0 < x1 else -1
+    sy: int = 1 if y0 < y1 else -1
+    error: int = dx - dy
+    while True:
+        if 0 <= x0 < c.w and 0 <= y0 < c.h:
+            c.pix[y0 * c.w + x0] = color
+        if x0 == x1 and y0 == y1:
+            break
+        doubled: int = error * 2
+        if doubled > -dy:
+            error -= dy
+            x0 += sx
+        if doubled < dx:
+            error += dx
+            y0 += sy
+
+
+def points(face_path: str, cp: int, output: str) -> None:
+    """Save an enlarged control-polygon view with point IDs and coordinates."""
+    font, gid, shape = shape_at(face_path, cp)
+    assert len(shape.xs) > 0 and len(shape.xs) <= 500, "point view needs 1–500 points"
+    columns: int = (len(shape.xs) + 59) // 60
+    c: Canvas = Canvas(1000 + columns * 320, 1100)
+    face = load(face_path)
+    c.text(face, 24, 30, "U+" + str(cp) + "  advance " + str(dui_ttf_advance(font, gid)), 18)
+    low_x: int = min(shape.xs)
+    high_x: int = max(shape.xs)
+    low_y: int = min(shape.ys)
+    high_y: int = max(shape.ys)
+    span_x: int = max(1, high_x - low_x)
+    span_y: int = max(1, high_y - low_y)
+    coords_x: list[int] = []
+    coords_y: list[int] = []
+    for i in range(len(shape.xs)):
+        coords_x.append(90 + (shape.xs[i] - low_x) * 850 // span_x)
+        coords_y.append(970 - (shape.ys[i] - low_y) * 850 // span_y)
+    start: int = 0
+    row: int = 0
+    for contour in range(len(shape.ends)):
+        end: int = shape.ends[contour]
+        for i in range(start, end + 1):
+            next_i: int = start if i == end else i + 1
+            segment(c, coords_x[i], coords_y[i], coords_x[next_i], coords_y[next_i], 0xFFB7BDC4)
+        for i in range(start, end + 1):
+            label: str = str(contour) + ":" + str(i - start)
+            color: int = 0xFF1262C4 if shape.on[i] == 1 else 0xFFD15A19
+            x: int = coords_x[i]
+            y: int = coords_y[i]
+            for yy in range(max(0, y - 3), min(c.h, y + 4)):
+                for xx in range(max(0, x - 3), min(c.w, x + 4)):
+                    c.pix[yy * c.w + xx] = color
+            c.text(face, min(955, x + 6), max(20, y - 5), label, 11, color)
+            c.text(face, 1010 + (row // 60) * 320, 65 + (row % 60) * 17,
+                   label + "  " + str(shape.xs[i]) + "," + str(shape.ys[i]) +
+                   (" on" if shape.on[i] == 1 else " off"), 11, color)
+            row += 1
+        start = end + 1
+    c.save(output)
+    print(str(len(shape.ends)) + " contours, " + str(len(shape.xs)) + " marked points saved to " + output)
+
+
+def set_point(path: str, face_path: str, role: str, px: int,
+              cp: int, contour: int, point: int, x: int, y: int) -> None:
+    """Append one non-no-op point edit with source and old-point guards."""
+    assert role in ["Regular", "Semibold", "Bold"] and 9 <= px <= 20
+    normalized: str = face_path.replace("\\", "/")
+    assert normalized.endswith("/hint/TigrUI-" + role + "-" + str(px) + ".ttf"), "set requires an original Tigr UI face"
+    font, gid, shape = shape_at(face_path, cp)
+    index: int = point_index(shape, contour, point)
+    old_x: int = shape.xs[index]
+    old_y: int = shape.ys[index]
+    assert -32768 <= x <= 32767 and -32768 <= y <= 32767, "point outside TrueType int16 range"
+    assert old_x != x or old_y != y, "no-op point edit"
+    existing: str = fs.read_text(path) if fs.exists(path) else HEADER + "\n"
+    if not fs.exists(path):
+        fs.write_text(path, existing)
+    prior: list[list[str]] = rows(path)
+    for row in prior:
+        assert not (row[0] == role and int(row[1]) == px and int(row[2]) == cp and
+                    int(row[4]) == contour and int(row[5]) == point), "duplicate point edit"
+    entry: str = "\t".join([role, str(px), str(cp), sha256_hex(fs.read_file(face_path)),
+        str(contour), str(point), str(old_x), str(old_y), str(shape.on[index]), str(x), str(y)])
+    fs.write_text(path, existing.strip() + "\n" + entry + "\n")
+    print("saved point edit; source face advance=" + str(dui_ttf_advance(font, gid)))
+
+
+def preview(output: str, reference_path: str, candidate_path: str, px: int, cp: int) -> None:
+    """Save four phase BMPs and report normalized ink overlap and advances."""
+    assert 9 <= px <= 20
+    reference = load(reference_path)
+    candidate = load(candidate_path)
+    reference_gid: int = dui_ttf_glyph_index(reference.font, cp)
+    candidate_gid: int = dui_ttf_glyph_index(candidate.font, cp)
+    assert reference_gid > 0 and candidate_gid > 0, "missing comparison glyph"
+    compare_sheet(output, reference, candidate, cp, px)
+    print("advances=" + str(dui_ttf_advance(reference.font, reference_gid)) + "/" +
+          str(dui_ttf_advance(candidate.font, candidate_gid)))
+    for phase in range(4):
+        old: list[int] = glyph_phase_pixels(reference, cp, px, phase)
+        new: list[int] = glyph_phase_pixels(candidate, cp, px, phase)
+        difference: int = 0
+        union: int = 0
+        for i in range(len(old)):
+            difference += abs(old[i] - new[i])
+            union += max(old[i], new[i])
+        assert union > 0
+        print("phase=" + str(phase) + " similarity=" + str(1.0 - float(difference) / float(union)))
+
+
+def main() -> None:
+    args: list[str] = sys.argv
+    assert len(args) >= 2, "usage: glyph_editor inspect|set|preview ..."
+    if args[1] == "inspect":
+        assert len(args) == 4, "inspect <face.ttf> <decimal-codepoint>"
+        inspect(args[2], int(args[3]))
+    elif args[1] == "points":
+        assert len(args) == 5, "points <face.ttf> <decimal-codepoint> <out.bmp>"
+        points(args[2], int(args[3]), args[4])
+    elif args[1] == "set":
+        assert len(args) == 11, "set <patch.tsv> <unpatched-face.ttf> <role> <px> <cp> <contour> <point> <new_x> <new_y>"
+        set_point(args[2], args[3], args[4], int(args[5]), int(args[6]),
+                  int(args[7]), int(args[8]), int(args[9]), int(args[10]))
+    elif args[1] == "preview":
+        assert len(args) == 7, "preview <out_dir> <reference.ttf> <candidate.ttf> <px> <cp>"
+        preview(args[2], args[3], args[4], int(args[5]), int(args[6]))
+    else:
+        assert False, "unknown glyph editor command"
+
+
+main()

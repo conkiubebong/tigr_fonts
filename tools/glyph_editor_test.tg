@@ -1,0 +1,64 @@
+"""Native parser and replay regression for Tigr glyph point edits."""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from stroke import Outline
+from ttf import Font, build
+from glyph_edits import HEADER, rows, replay, point_index
+
+
+def test_font() -> Font:
+    font: Font = Font("Tigr Edit Test", 400, False)
+    font.add(0, 1000, Outline())
+    shape: Outline = Outline()
+    shape.xs.extend([0, 10, 0])
+    shape.ys.extend([0, 0, 10])
+    shape.ends.append(2)
+    font.add(97, 500, shape)
+    return font
+
+
+def main() -> None:
+    assert len(sys.argv) == 3, "usage: glyph_editor_test mode scratch.tsv"
+    mode: str = sys.argv[1]
+    path: str = sys.argv[2]
+    font: Font = test_font()
+    if mode == "composite":
+        font.glyphs[1].ref.extend([0, 0, 0])
+        point_index(font.glyphs[1], 0, 0)
+        return
+    before: str = sha256_hex(build(font))
+    if mode == "empty":
+        fs.write_text(path, HEADER + "\n")
+        assert len(rows(path)) == 0 and replay(font, "Regular", 11, path) == 0
+        assert sha256_hex(build(font)) == before
+        print("empty patch preserves exact font bytes")
+        return
+    entry: str = "\t".join(["Regular", "11", "97", before, "0", "0", "0", "0", "1", "1", "0"])
+    if mode == "duplicate":
+        fs.write_text(path, HEADER + "\n" + entry + "\n" + entry + "\n")
+        rows(path)
+        return
+    if mode == "stale":
+        entry = "\t".join(["Regular", "11", "97", before, "0", "0", "9", "0", "1", "1", "0"])
+    if mode == "source":
+        entry = "\t".join(["Regular", "11", "97", "0" * 64, "0", "0", "0", "0", "1", "1", "0"])
+    if mode == "flag":
+        entry = "\t".join(["Regular", "11", "97", before, "0", "0", "0", "0", "0", "1", "0"])
+    if mode == "range":
+        entry = "\t".join(["Regular", "11", "97", before, "0", "0", "0", "0", "1", "32768", "0"])
+    if mode == "header":
+        fs.write_text(path, "bad header\n")
+        rows(path)
+        return
+    fs.write_text(path, HEADER + "\n" + entry + "\n")
+    applied: int = replay(font, "Regular", 11, path)
+    if mode == "good":
+        assert applied == 1 and font.glyphs[1].xs[0] == 1
+        assert font.advances[1] == 500 and len(font.glyphs[1].ends) == 1
+        assert sha256_hex(build(font)) != before
+        print("checked point replay changed only its coordinate")
+
+
+main()

@@ -1,0 +1,72 @@
+"""Replay checked point edits on original Tigr UI outlines."""
+
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from stroke import Outline
+from ttf import Font, build
+
+HEADER: str = "# tigr-glyph-edits-v1"
+
+
+def rows(path: str) -> list[list[str]]:
+    """Parse a stable TSV patch; reject malformed and duplicate point keys."""
+    lines: list[str] = fs.read_text(path).split("\n")
+    assert len(lines) > 0 and lines[0].strip() == HEADER, "invalid glyph edits header"
+    result: list[list[str]] = []
+    keys: list[str] = []
+    for line in lines[1:]:
+        if line.strip() == "":
+            continue
+        row: list[str] = line.split("\t")
+        assert len(row) == 11, "glyph edit needs 11 TSV fields"
+        assert row[0] in ["Regular", "Semibold", "Bold"], "invalid role"
+        assert 9 <= int(row[1]) <= 20 and 0 <= int(row[2]) <= 0x10FFFF, "invalid size/code point"
+        assert len(row[3]) == 64, "invalid source SHA-256"
+        for digit in row[3]:
+            assert digit in "0123456789abcdef", "source SHA-256 must be lowercase hex"
+        assert int(row[4]) >= 0 and int(row[5]) >= 0, "invalid contour/point"
+        assert int(row[8]) in [0, 1], "invalid on-curve flag"
+        for field in [6, 7, 9, 10]:
+            assert -32768 <= int(row[field]) <= 32767, "point outside TrueType int16 range"
+        assert int(row[6]) != int(row[9]) or int(row[7]) != int(row[10]), "no-op point edit"
+        key: str = row[0] + "\t" + row[1] + "\t" + row[2] + "\t" + row[4] + "\t" + row[5]
+        assert key not in keys, "duplicate glyph point edit"
+        keys.append(key)
+        result.append(row)
+    return result
+
+
+def point_index(shape: Outline, contour: int, point: int) -> int:
+    """Resolve a contour-local point without changing contour topology."""
+    assert len(shape.ref) == 0, "composite glyph point edits are unsupported"
+    assert 0 <= contour < len(shape.ends), "missing contour"
+    start: int = 0 if contour == 0 else shape.ends[contour - 1] + 1
+    index: int = start + point
+    assert 0 <= point and index <= shape.ends[contour], "missing contour point"
+    assert len(shape.xs) == len(shape.ys) and len(shape.on) in [0, len(shape.xs)], "invalid outline points"
+    return index
+
+
+def replay(font: Font, role: str, px: int, path: str) -> int:
+    """Apply only edits for this generated face, rejecting stale coordinates."""
+    edits: list[list[str]] = rows(path)
+    applied: int = 0
+    source_sha: str = ""
+    for row in edits:
+        if row[0] != role or int(row[1]) != px:
+            continue
+        if source_sha == "":
+            source_sha = sha256_hex(build(font))
+        assert row[3] == source_sha, "stale source font for glyph edit"
+        cp: int = int(row[2])
+        assert cp in font.cps, "glyph edit code point absent"
+        slot: int = font.cps.index(cp)
+        shape: Outline = font.glyphs[slot]
+        index: int = point_index(shape, int(row[4]), int(row[5]))
+        assert shape.xs[index] == int(row[6]) and shape.ys[index] == int(row[7]), "stale glyph point"
+        flag: int = 1 if len(shape.on) == 0 else shape.on[index]
+        assert flag == int(row[8]), "stale on-curve flag"
+        shape.xs[index] = int(row[9])
+        shape.ys[index] = int(row[10])
+        applied += 1
+    return applied

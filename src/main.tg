@@ -9,6 +9,7 @@ from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE
 from icons import ICONS, LUCIDE, BADGES
 from more import MORE_ICONS, SYMBOLS
 from ttf import Font, build
+from glyph_edits import replay as replay_glyph_edits
 from scripts import kana, punctuation
 from hangul import hangul
 from ui_pen import paint
@@ -697,6 +698,8 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
         fit_ui_variant(hinted, scalable, hint)
         add_label_spaces(hinted, space, digit)
         add_ui_kerning(hinted)
+        if px <= 20:
+            replay_glyph_edits(hinted, face, px, "data/glyph_edits.tsv")
         emit(hinted, "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
 
 

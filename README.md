@@ -45,6 +45,38 @@ trong `fonts/app/hint/`, gồm Regular, Semibold và Bold cho từng cỡ 9–32
 Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 `TigrUI-Semibold-15.ttf` cho chữ 12 px ở mức 125%. Ngoài dải này, dùng bản scalable.
 
+**Chỉnh contour Tigr bằng CLI.** `tools/glyph_editor.tg` làm việc với các face
+`TigrUI-<Regular|Semibold|Bold>-9..20.ttf` do `src/main.tg` tự vẽ. Dùng mã Unicode
+thập phân và tọa độ font unit (1000/em); `inspect` in contour, số điểm và cờ
+on/off-curve, `points` xuất BMP phóng lớn có mã điểm, `set` ghi patch TSV.
+Ví dụ với chữ `a` (U+0061 = 97) trong face Regular 11 px **chưa sửa**:
+
+```powershell
+$paths = @('--path','src','--path','tools','--path','modules')
+foreach ($m in Get-ChildItem modules -Directory) { $paths += @('--path',"modules/$($m.Name)") }
+$face = 'fonts/app/hint/TigrUI-Regular-11.ttf'
+daomai run --native --mem-stats @paths tools/glyph_editor.tg -- inspect $face 97
+daomai run --native --mem-stats @paths tools/glyph_editor.tg -- points $face 97 work/a11-points.bmp
+daomai run --native --mem-stats @paths tools/glyph_editor.tg -- set data/glyph_edits.tsv $face Regular 11 97 0 0 100 464
+```
+
+`set` đọc tọa độ cũ, cờ điểm và SHA-256 của face chưa sửa; thay `100 464` bằng
+tọa độ mong muốn trong khoảng int16. Mỗi điểm chỉ có một patch. Khi sinh lại
+font, `src/main.tg` áp patch sau bước căn nét và trước khi ghi TTF. Sai SHA,
+tọa độ cũ, cờ điểm hoặc contour làm build dừng; patch trống giữ byte TTF cũ.
+Để xem kết quả ở bốn pha và điểm khớp vùng mực, chạy:
+
+```powershell
+$reference = 'C:/Windows/Fonts/segoeui.ttf' # dùng font đối chứng được cấp phép trên máy
+daomai run --native --mem-stats @paths tools/glyph_editor.tg -- preview work/a11-preview $reference fonts/app/hint/TigrUI-Regular-11.ttf 11 97
+```
+
+Tạo thư mục `work/a11-preview` trước khi chạy. BMP có ba cột: đối chứng, bản
+Tigr và vùng mực khác nhau; lệnh in advance và điểm từng pha. Font Windows
+chỉ dùng để render/đo tại máy được cấp phép; công cụ không ghi outline đối
+chứng vào patch. Bản MVP dùng tọa độ và BMP; kéo điểm trực tiếp trên UI là bước
+tiếp theo. Chạy `tools/glyph_editor_test.tg` để kiểm parser và replay.
+
 Khi build từ mã nguồn, `fonts/app/hint/` cũng có `TigrApp-Icons-9.ttf` đến
 `TigrApp-Icons-20.ttf`. Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 `TigrApp-Icons-14.ttf` ở 14 px. Các bản này giữ mã ký tự và bề rộng của 987 icon.
