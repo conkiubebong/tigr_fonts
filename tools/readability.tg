@@ -229,7 +229,9 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
     sizes: list[int] = [10, 12, 14]
     line_height: int = 16
     if optical:
-        sizes = [dui_fonts_size_px(7, scale) for scale in [1000, 1250, 1500, 2000]]
+        # Include the 11 px face whose small Semibold bowls are calibrated separately.
+        sizes = [dui_fonts_size_px(7, 1000), 11, dui_fonts_size_px(7, 1250),
+                 dui_fonts_size_px(7, 1500), dui_fonts_size_px(7, 2000)]
         line_height = 22
     row_height: int = len(sizes) * len(samples[0]) * line_height + 8
     c: Canvas = Canvas(480 * len(weights), row_height * len(locales) + 8)
@@ -289,7 +291,7 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
     outside: int = tigr_ui_label_family(root, "", 400, 40)
     assert outside > 0 and dui_font_family_len(outside) == 1
     if optical:
-        print("rendered 3 labels in each of eight locales through three optical weights at DPI 100%, 125%, 150% and 200%")
+        print("rendered 3 labels in each of eight locales through three optical weights at DPI 100%, 125%, 150% and 200%, plus 11 px")
     else:
         print("rendered 3 labels in each of eight locales through registry fallback at 10, 12 and 14 px in both weights")
 
