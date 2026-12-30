@@ -45,7 +45,13 @@ jobs:
           $compiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           & "$compiler/daomai.exe" --version
-          foreach ($module in @('tigr_fs','tigr_win32','tigr_daomaiui')) {
+          # Explicit installation refreshes transitive packages that an
+          # earlier dependency install may retain at older versions.
+          foreach ($module in @(
+            'tigr_fs','tigr_win32','tigr_daomaiui','tigr_image','tigr_net',
+            'tigr_json','tigr_sha256','tigr_base64','tigr_checksums',
+            'tigr_bytesutil','tigr_deflate'
+          )) {
             & "$compiler/daomai.exe" install -y $module
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -131,6 +137,51 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: font-preview-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/font-preview
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-fonts
+          path: ${{ runner.temp }}/app-fonts
+      - uses: actions/download-artifact@v4
+        with:
+          name: font-modules
+          path: ${{ runner.temp }}/font-modules
+      - name: Install the matching Linux compiler and restore the font modules
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAOMAI_TAG: ${{ needs.build.outputs.compiler }}
+          MODULES_SHA256: ${{ needs.build.outputs.modules-sha256 }}
+        run: |
+          test "$(uname -m)" = x86_64
+          name="tigr-${DAOMAI_TAG}-linux-x64.tar.gz"
+          download="$(mktemp -d)"
+          gh release download "$DAOMAI_TAG" -R conkiubebong/Tigr -p "$name" -p SHA256SUMS --dir "$download"
+          (cd "$download" && awk -v file="$name" '$2 == file' SHA256SUMS | shasum -a 256 -c -)
+          tar -xzf "$download/$name" -C "$download"
+          compiler="$download/tigr-${DAOMAI_TAG}-linux-x64"
+          "$compiler/daomai" --version
+          echo "$compiler" >> "$GITHUB_PATH"
+          (cd "$RUNNER_TEMP/font-modules" && printf '%s  font-modules.tar.gz\n' "$MODULES_SHA256" | shasum -a 256 -c -)
+          tar -xzf "$RUNNER_TEMP/font-modules/font-modules.tar.gz"
+      - name: Verify package and render on Linux
+        shell: bash
+        env:
+          PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          bash tools/verify-app-package.sh "$RUNNER_TEMP/app-fonts/app-fonts.zip" "$PACKAGE_SHA256" "$RUNNER_TEMP/font-preview"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: font-preview-linux-x64
           path: ${{ runner.temp }}/font-preview
           if-no-files-found: error
           retention-days: 7
