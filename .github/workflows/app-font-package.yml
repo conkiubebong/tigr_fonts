@@ -45,15 +45,25 @@ jobs:
           $compiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           & "$compiler/daomai.exe" --version
-          # Explicit installation refreshes transitive packages that an
-          # earlier dependency install may retain at older versions.
+          # The registry can retain an older transitive version. Install each
+          # current release by its asset URL and check the resolved lockfile.
+          $versions = @{}
           foreach ($module in @(
             'tigr_fs','tigr_win32','tigr_daomaiui','tigr_image','tigr_net',
             'tigr_json','tigr_sha256','tigr_base64','tigr_checksums',
             'tigr_bytesutil','tigr_deflate'
           )) {
-            & "$compiler/daomai.exe" install -y $module
+            $moduleTag = gh release view -R "conkiubebong/$module" --json tagName --jq .tagName
+            if ($LASTEXITCODE -ne 0 -or $moduleTag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid release for $module" }
+            $versions[$module] = $moduleTag
+            $url = "https://github.com/conkiubebong/$module/releases/download/$moduleTag/$module-$moduleTag.zip"
+            & "$compiler/daomai.exe" install -y $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $lock = Get-Content -LiteralPath tigr.modules.lock -Raw
+          foreach ($module in $versions.Keys) {
+            $pattern = '(?m)^name = "' + [regex]::Escape($module) + '"\r?\nversion = "' + [regex]::Escape($versions[$module]) + '"$'
+            if ($lock -notmatch $pattern) { throw "Module $module is not at $($versions[$module])" }
           }
       - name: Build the app font package
         id: package
