@@ -66,7 +66,7 @@ Danh sách đầy đủ: `TigrApp-Icons.txt` trong release (mã thập phân và
 32 icon ảnh, âm thanh, video và công cụ phát triển được nối tiếp ở U+F1D1–U+F1F0.
 Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 
-### Mười sáu bộ icon theo chủ đề
+### Hai mươi bốn bộ icon theo chủ đề
 
 | Bộ | Phạm vi | Mã |
 |---|---|---|
@@ -86,9 +86,17 @@ Các mã icon đã công bố trước U+F2A0 vẫn giữ nguyên.
 | Storage | Snapshot, khử trùng lặp, mã hóa, bản sao, quota và xác minh dữ liệu | U+F2D0–U+F2DB |
 | Verification | Kiểm glyph, vùng mực, baseline, advance, khoảng trống, fallback và DPI | U+F2E0–U+F2EB |
 | Layout | Vùng an toàn, lưới, tự ngắt dòng, mật độ, điểm neo và phân bố phần tử | U+F2F0–U+F2FB |
+| OCR | Chỉnh nghiêng, khoanh dòng và từ, thứ tự đọc, trích xuất chữ và bảng | U+F300–U+F30B |
+| AI-Vision | Phân đoạn, đếm đối tượng, điểm đặc trưng, tư thế, độ sâu và phân loại | U+F310–U+F31B |
+| VFX | Rotoscope, matte, tràn màu, hạt phim, biến dạng ống kính và ghép lớp | U+F320–U+F32B |
+| Collaboration | Hiện diện, con trỏ chung, đồng biên tập, duyệt và bàn giao | U+F330–U+F33B |
+| Privacy | Che nội dung, bí danh, phạm vi đồng ý, quyền truy cập và lưu giữ | U+F340–U+F34B |
+| Charts | Khoảng tin cậy, biểu đồ hộp, thác nước, cột chồng và đường tham chiếu | U+F350–U+F35B |
+| Devices | Màn hình, bản lề, đế cắm, cảm biến, bút và thiết bị ngoại vi | U+F360–U+F36B |
+| Communication | Luồng tin nhắn, lịch gửi, biên nhận, dịch và chuyển cuộc gọi | U+F370–U+F37B |
 
 Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/sets/`.
-Cả 192 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
+Cả 288 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
 Ở 9–12 px, tám icon nhiều chi tiết có bản vẽ gọn hơn để giữ khoảng hở giữa
 các nét. Dùng tệp theo cỡ pixel thực trong `fonts/app/hint/` để nhận các bản này.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
