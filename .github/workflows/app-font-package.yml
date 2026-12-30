@@ -60,9 +60,9 @@ jobs:
             & "$compiler/daomai.exe" install -y $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          $lock = Get-Content -LiteralPath tigr.modules.lock -Raw
+          $lock = (Get-Content -LiteralPath tigr.modules.lock -Raw).Replace("`r`n", "`n").Replace("`r", "`n")
           foreach ($module in $versions.Keys) {
-            $pattern = '(?m)^name = "' + [regex]::Escape($module) + '"\r?\nversion = "' + [regex]::Escape($versions[$module]) + '"$'
+            $pattern = '(?m)^name = "' + [regex]::Escape($module) + '"\nversion = "' + [regex]::Escape($versions[$module]) + '"$'
             if ($lock -notmatch $pattern) { throw "Module $module is not at $($versions[$module])" }
           }
       - name: Build the app font package
