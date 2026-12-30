@@ -206,6 +206,20 @@ def fit_semibold_a15_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int
     font.glyphs[slot] = adjusted
 
 
+def fit_regular_a20_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Lighten Tigr's 20 px a and lower its inner bowl without detaching the body."""
+    gid: int = dui_ttf_glyph_index(base, 97)
+    assert gid > 0
+    slot: int = glyph_ids[gid]
+    original: Outline = font.glyphs[slot]
+    adjusted: Outline = fit_stroke_weight(original, 0, -20)
+    assert len(adjusted.ends) == 2
+    for i in range(adjusted.ends[0] + 1, len(adjusted.xs)):
+        adjusted.ys[i] += 20
+    assert adjusted.ends == original.ends and adjusted.on == original.on
+    font.glyphs[slot] = adjusted
+
+
 def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, metrics: dict[int, list[int]], mark_rows: list[list[int]], stroke_rows: list[list[int]]) -> None:
     name: str = ROLES[role]
     tail: str = name + "-" + str(px) + ".ttf"
@@ -425,6 +439,8 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         fit_semibold_horn11(font, base, glyph_ids)
     if role == 1 and px == 15:
         fit_semibold_a15_counter(font, base, glyph_ids)
+    if role == 0 and px == 20:
+        fit_regular_a20_counter(font, base, glyph_ids)
     family: str = font.family
     font.kern = remap_kerning(ui_compatible_kerning(base, role, px), glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))
