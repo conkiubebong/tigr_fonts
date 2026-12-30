@@ -212,25 +212,26 @@ def small_faces(output: str, before: str, after: str) -> None:
 
 def locale_faces(output: str, root: str, optical: bool) -> None:
     locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
-    samples: list[str] = [
-        "English · Settings, file 01: Il1 O0 rn m",
-        "Tiếng Việt · Đường dẫn, ứng dụng, Nguyễn",
-        "中文 · 设置与字体（简体），保存文件。",
-        "日本語 · 設定を保存：がっこう、パーティー、ﾊﾟ",
-        "한국어 · 글꼴 설정, 괜찮습니다.",
-        "ไทย · ตั้งค่า ปี่ ปุ๋ย น้ำ ญู ฐุ",
-        "Português · Configuração, ação, informações, pôr",
-        "Español · ¿Señor? ¡Sí! Pingüino, niño",
+    samples: list[list[str]] = [
+        ["English · Settings, file 01: Il1 O0 rn m", "Open 24 files; save a copy.", "Zoom 125% · crop at (8, 16)."],
+        ["Tiếng Việt · Đường dẫn, ứng dụng, Nguyễn", "Đã lưu 24 ảnh; mở thư mục.", "Thử: ấ ề ợ ữ, lúc 09:45."],
+        ["中文 · 设置与字体（简体），保存文件。", "已处理24张图片，保存成功。", "裁剪区域：宽128，高72。"],
+        ["日本語 · 設定を保存：がっこう、パーティー、ﾊﾟ", "画像を24枚保存しました。", "幅128、高さ72：確認。"],
+        ["한국어 · 글꼴 설정, 괜찮습니다.", "사진 24장을 저장했습니다.", "크기 128 x 72, 다시 확인."],
+        ["ไทย · ตั้งค่า ปี่ ปุ๋ย น้ำ ญู ฐุ", "บันทึกภาพ 24 ไฟล์แล้ว", "ตัดภาพ 128 x 72, ตรวจสอบ"],
+        ["Português · Configuração, ação, informações, pôr", "Salve 24 imagens; revisão 2.", "Cortar 128 x 72: ação rápida."],
+        ["Español · ¿Señor? ¡Sí! Pingüino, niño", "Guardé 24 imágenes; revisión 2.", "Recortar 128 x 72: ¿así está bien?"],
     ]
     zh: DuiFace = load(root + "/cjk/TigrCJK-SC.ttf")
     ja: DuiFace = load(root + "/cjk/TigrCJK-JP.ttf")
     weights: list[str] = ["Regular", "Semibold", "Bold"] if optical else ["Regular", "Bold"]
     classes: list[int] = [400, 600, 700] if optical else [400, 700]
     sizes: list[int] = [10, 12, 14]
-    row_height: int = 53
+    line_height: int = 16
     if optical:
         sizes = [dui_fonts_size_px(7, scale) for scale in [1000, 1250, 1500, 2000]]
-        row_height = 91
+        line_height = 22
+    row_height: int = len(sizes) * len(samples[0]) * line_height + 8
     c: Canvas = Canvas(480 * len(weights), row_height * len(locales) + 8)
     for column in range(len(weights)):
         weight: str = weights[column]
@@ -245,13 +246,14 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
                 faces.append(ja)
             elif i == 5:
                 faces.append(thai)
-            label: str = tigr_display_text(samples[i])
-            for ch in label:
-                found: bool = False
-                for face in faces:
-                    if dui_ttf_glyph_index(face.font, ord(ch)) > 0:
-                        found = True
-                assert found, "missing glyph " + ch + " in " + samples[i]
+            for sample in samples[i]:
+                label: str = tigr_display_text(sample)
+                for ch in label:
+                    found: bool = False
+                    for face in faces:
+                        if dui_ttf_glyph_index(face.font, ord(ch)) > 0:
+                            found = True
+                    assert found, "missing glyph " + ch + " in " + sample
             for j in range(len(sizes)):
                 px: int = sizes[j]
                 family: int = tigr_ui_label_family(root, locales[i], class_weight, px, False, optical)
@@ -271,9 +273,14 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
                     probe: str = "が" if i == 3 else "글"
                     assert dui_font_family_pick(family, ord(probe)) == normal, "scalable fallback missing for " + locales[i]
                 handle: int = dui_font_family_handle(family, px)
-                line_height: int = 22 if optical else 16
-                assert dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h,
-                            8 + column * 480, 3 + i * row_height + j * line_height, label, handle, INK) > 0
+                for k in range(len(samples[i])):
+                    label: str = tigr_display_text(samples[i][k])
+                    for ch in label:
+                        assert dui_font_family_pick(family, ord(ch)) > 0, "missing family glyph " + ch + " in " + label
+                    advance: int = dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h,
+                        8 + column * 480, 3 + i * row_height + (j * len(samples[i]) + k) * line_height,
+                        label, handle, INK)
+                    assert 0 < advance and advance <= 464, "locale preview exceeds column: " + label
     for column in range(1, len(weights)):
         c.vline(column * 480 - 1)
     prepare_output(output)
@@ -282,9 +289,9 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
     outside: int = tigr_ui_label_family(root, "", 400, 40)
     assert outside > 0 and dui_font_family_len(outside) == 1
     if optical:
-        print("rendered eight locales through three optical weights at DPI 100%, 125%, 150% and 200%")
+        print("rendered 3 labels in each of eight locales through three optical weights at DPI 100%, 125%, 150% and 200%")
     else:
-        print("rendered eight locales through registry fallback at 10, 12 and 14 px in both weights")
+        print("rendered 3 labels in each of eight locales through registry fallback at 10, 12 and 14 px in both weights")
 
 
 def draw(c: Canvas, x: int, y: int, s: str, face: int, px: int, color: int) -> int:

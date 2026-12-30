@@ -622,8 +622,9 @@ kerning của đối chứng, rồi theo cả hai. Khi dùng cùng một font ch
 trò, ảnh phát lại phải trùng từng pixel với ảnh vẽ thông thường. Các điểm phát
 lại giúp chọn phần cần chỉnh. Cổng nghiệm thu vẫn dùng điểm dòng thông thường.
 
-`locales` vẽ English, Tiếng Việt, 中文, 日本語, 한국어, ไทย, Português và Español
-ở 10, 12 và 14 px với Regular/Bold và font dự phòng tiếng Trung giản thể,
+`locales` vẽ ba câu thực tế cho mỗi ngôn ngữ English, Tiếng Việt, 中文, 日本語,
+한국어, ไทย, Português và Español ở 10, 12 và 14 px với Regular/Bold và font
+dự phòng tiếng Trung giản thể,
 tiếng Nhật và tiếng Thái. Mẫu tiếng Nhật kiểm tra thêm katakana halfwidth và
 dấu đục/bán đục dạng rời dành cho halfwidth.
 Thêm `optical` sau đường dẫn `fonts` để kiểm đúng font tương thích của cả ba
