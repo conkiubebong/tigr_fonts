@@ -22,9 +22,9 @@ SEMIBOLD_A11_FITS: list[list[int]] = [
     [227, 1000, 1050, -30, 0],
 ]
 
-# [code point, horizontal scale in thousandths, horizontal shift in font units].
+# [code point, horizontal scale/shift, vertical scale/shift in font units].
 # The 11 px ớ horn and acute stay separate in all four renderer phases.
-SEMIBOLD_HORN_11: list[int] = [7899, 950, -20]
+SEMIBOLD_HORN_11: list[int] = [7899, 950, -30, 1025, -20]
 
 # Weight index, physical size and code point, followed by offset and scale
 # for the breve (x/y, x/y), then for the tone. Scales are in thousandths.

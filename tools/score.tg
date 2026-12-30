@@ -1053,6 +1053,7 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                 center_x: int = (min(expected.xs) + max(expected.xs)) // 2
                 for i in range(len(expected.xs)):
                     expected.xs[i] = center_x + (expected.xs[i] - center_x) * SEMIBOLD_HORN_11[1] // 1000 + SEMIBOLD_HORN_11[2]
+                    expected.ys[i] = (expected.ys[i] * SEMIBOLD_HORN_11[3] + 500) // 1000 + SEMIBOLD_HORN_11[4]
             if cp in fits or cp in positions or cp in tips or cp in final_tones:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)

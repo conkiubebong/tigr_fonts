@@ -164,7 +164,7 @@ def fit_semibold_a11_body(font: Font, base: TtfFont, fitted: TtfFont,
 
 
 def fit_semibold_horn11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
-    """Center the Tigr ớ outline at 11 px without changing advance or topology."""
+    """Fit the 11 px ớ body and detached acute without changing advance or topology."""
     cp: int = SEMIBOLD_HORN_11[0]
     gid: int = dui_ttf_glyph_index(base, cp)
     assert gid > 0
@@ -174,10 +174,11 @@ def fit_semibold_horn11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) ->
     moved: Outline = Outline()
     moved.on.extend(original.on)
     moved.ends.extend(original.ends)
-    moved.ys.extend(original.ys)
     for x in original.xs:
         moved.xs.append(center_x + (x - center_x) * SEMIBOLD_HORN_11[1] // 1000 + SEMIBOLD_HORN_11[2])
-    assert moved.on == original.on and moved.ends == original.ends and moved.ys == original.ys
+    for y in original.ys:
+        moved.ys.append((y * SEMIBOLD_HORN_11[3] + 500) // 1000 + SEMIBOLD_HORN_11[4])
+    assert moved.on == original.on and moved.ends == original.ends
     font.glyphs[slot] = moved
 
 
