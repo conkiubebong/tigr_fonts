@@ -104,22 +104,34 @@ if ($CousineRegular) {
 }
 if (-not $AppOnly) { & "$PSScriptRoot\tools\preview.ps1" }
 
-# Han outlines are derived from the pinned Noto Sans CJK Sans2.004 sources (SIL OFL 1.1).
-$cjkRevision = '523d033d6cb47f4a80c58a35753646f5c3608a78'
+# Han outlines come from exact Apache-2.0 AOSP Droid Sans source blobs.
+$cjkRevision = 'dba35c09e3456af1a58a33e60ae04c32d106f6b3'
 $cjkChecksums = @{
-    SC = 'FAA6C9DF652116DDE789D351359F3D7E5D2285A2B2A1F04A2D7244DF706D5EA9'
-    JP = 'DFF723BA59D57D136764A04B9B2D03205544F7CD785A711442D6D2D085AC5073'
+    SC = '730B5A43DF486DDFCA711CDF54A87836CA0913E2930F7E52D646BEEB8EFC5DC8'
+    JP = '935867C21B8484C959170E62879460AE9363EAE91F9B35E4519D24080E2EAC30'
 }
-$cjkCache = Join-Path $NotoCache 'sans-2.004'
+function Get-VerifiedAospFont([string]$Path, [string]$Uri, [string]$Sha256) {
+    if ((Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-FileHash -LiteralPath $Path).Hash -eq $Sha256) { return }
+    $temporary = "$Path.$([Guid]::NewGuid().ToString('N')).download"
+    try {
+        $encoded = (Invoke-WebRequest -Uri $Uri).Content.Trim()
+        [IO.File]::WriteAllBytes($temporary, [Convert]::FromBase64String($encoded))
+        if ((Get-FileHash -LiteralPath $temporary).Hash -ne $Sha256) { throw "SHA-256 mismatch for $Uri" }
+        Move-Item -LiteralPath $temporary -Destination $Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
+    }
+}
+$cjkCache = Join-Path $NotoCache 'aosp-dba35c09'
 New-Item -ItemType Directory -Force $cjkCache, fonts\cjk | Out-Null
-& $daomai build tools\subset_cjk.tg @paths --path tools --target=windows -o work\subset_cjk.exe
+& $daomai build tools\subset_droid.tg @paths --path tools --target=windows -o work\subset_droid.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 foreach ($locale in 'SC', 'JP') {
-    $name = "NotoSans$locale-Regular.otf"
-    $otf = Join-Path $cjkCache $name
-    $uri = "https://raw.githubusercontent.com/notofonts/noto-cjk/$cjkRevision/Sans/SubsetOTF/$locale/$name"
-    Get-VerifiedNotoFont $otf $uri $cjkChecksums[$locale]
-    & .\work\subset_cjk.exe $otf "data\cjk-$($locale.ToLower()).txt" "fonts\cjk\TigrCJK-$locale.ttf" "Tigr CJK $locale"
+    $name = if ($locale -eq 'SC') { 'DroidSansFallback.ttf' } else { 'DroidSansJapanese.ttf' }
+    $ttf = Join-Path $cjkCache $name
+    $uri = "https://android.googlesource.com/platform/frameworks/base/+/$cjkRevision/data/fonts/$($name)?format=TEXT"
+    Get-VerifiedAospFont $ttf $uri $cjkChecksums[$locale]
+    & .\work\subset_droid.exe $ttf "data\cjk-$($locale.ToLower()).txt" "fonts\cjk\TigrCJK-$locale.ttf" $locale
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 

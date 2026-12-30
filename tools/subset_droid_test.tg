@@ -1,0 +1,83 @@
+"""Check the exact AOSP SC/JP CJK subset against its pinned source."""
+
+import sys
+import tigrfs_windows as fs
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+
+
+def be16(data: list[int], at: int) -> int:
+    return data[at] * 256 + data[at + 1]
+
+
+def be32(data: list[int], at: int) -> int:
+    return be16(data, at) * 65536 + be16(data, at + 2)
+
+
+def license_names(data: list[int]) -> None:
+    table: int = 0
+    for i in range(be16(data, 4)):
+        at: int = 12 + i * 16
+        if chr(data[at]) + chr(data[at + 1]) + chr(data[at + 2]) + chr(data[at + 3]) == "name":
+            table = be32(data, at + 8)
+    assert table > 0
+    found_notice: bool = False
+    found_license: bool = False
+    for i in range(be16(data, table + 2)):
+        rec: int = table + 6 + i * 12
+        name_id: int = be16(data, rec + 6)
+        start: int = table + be16(data, table + 4) + be16(data, rec + 10)
+        length: int = be16(data, rec + 8)
+        value: str = ""
+        for p in range(start, start + length, 2):
+            value += chr(be16(data, p))
+        if name_id == 0 and "Droid Sans" in value and "dba35c09" in value:
+            found_notice = True
+        if name_id == 13 and "Apache" in value and "Open Font License" not in value:
+            found_license = True
+        assert "SIL Open Font License" not in value, "OFL metadata in CJK"
+    assert found_notice and found_license, "AOSP provenance/license missing"
+
+
+def scaled(value: int, upem: int) -> int:
+    if value < 0:
+        return -((-value * 1000 + upem // 2) // upem)
+    return (value * 1000 + upem // 2) // upem
+
+
+def main() -> None:
+    assert len(sys.argv) == 5
+    source: TtfFont = dui_ttf_load(fs.read_file(sys.argv[1]))
+    subset_raw: list[int] = fs.read_file(sys.argv[2])
+    subset: TtfFont = dui_ttf_load(subset_raw)
+    assert source.err == 0 and subset.err == 0
+    license_names(subset_raw)
+    assert subset.units_per_em == 1000 and subset.ascent == 1079 and subset.descent == -251
+    wanted: dict[int, int] = {}
+    for ch in fs.read_text(sys.argv[3]):
+        if ord(ch) > 32:
+            wanted[ord(ch)] = 0
+    assert len(wanted) == (6764 if sys.argv[4] == "SC" else 6355)
+    shapes: int = 0
+    for cp in wanted:
+        source_gid: int = dui_ttf_glyph_index(source, cp)
+        subset_gid: int = dui_ttf_glyph_index(subset, cp)
+        assert source_gid > 0 and subset_gid > 0, "missing U+" + str(cp)
+        assert dui_ttf_advance(subset, subset_gid) == scaled(dui_ttf_advance(source, source_gid), source.units_per_em), "advance U+" + str(cp)
+        a: TtfOutline = TtfOutline()
+        b: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(source, source_gid, a) and dui_ttf_outline(subset, subset_gid, b)
+        assert len(a.xs) == len(b.xs) and len(a.ends) == len(b.ends), "topology U+" + str(cp)
+        for i in range(len(a.xs)):
+            assert b.xs[i] == scaled(a.xs[i], source.units_per_em), "x U+" + str(cp)
+            assert b.ys[i] == scaled(a.ys[i], source.units_per_em), "y U+" + str(cp)
+            assert b.on[i] == a.on[i], "on U+" + str(cp)
+        for i in range(len(a.ends)):
+            assert b.ends[i] == a.ends[i], "ends U+" + str(cp)
+        shapes += 1
+    print(sys.argv[4] + " coverage/advance/topology/contours=" + str(shapes) + "/" + str(len(wanted)))
+
+
+main()

@@ -250,10 +250,13 @@ Trung bình: chữ Regular ~74%, Bold ~74% so với Segoe UI / Semibold; icon ~7
   chỉ khối Thái, đổi tên, kèm các dạng dấu đặt sẵn ở U+F700-F71A; công cụ `tools/thai_font.tg`.
   Cần `tigr_daomaiui` v0.4.10 trở lên để dấu đặt đúng (renderer không có GPOS). App phải nhúng thêm hai file này
   và thêm làm font dự phòng sau TigrUI (Regular sau Regular, Bold sau Bold). The app must embed these two files too.
-- **Chữ Hán từ [Noto Sans CJK Sans2.004](https://github.com/notofonts/noto-cjk/releases/tag/Sans2.004)** (SIL OFL 1.1, `data/OFL-NotoSansCJK.txt`).
+- **Chữ Hán từ [AOSP Droid Sans](https://android.googlesource.com/platform/frameworks/base/+/dba35c09e3456af1a58a33e60ae04c32d106f6b3/data/fonts/)**
+  (Apache-2.0, [README nguồn](https://android.googlesource.com/platform/frameworks/base/+/dba35c09e3456af1a58a33e60ae04c32d106f6b3/data/fonts/README.txt), `data/NOTICE-AOSP-fonts.txt`).
+  SC dùng Droid Sans Fallback; JP dùng Droid Sans Japanese, đúng hình chữ theo vùng.
   `TigrCJK-SC.ttf` có 6.763 chữ Hán GB2312 cấp 1 và 2, cộng `語` để giữ tương thích.
-  `TigrCJK-JP.ttf` có 6.355 chữ Hán JIS X 0208 cấp 1 và 2. Mỗi tệp khoảng 2,2 MiB.
-  `build.ps1` ghim mã nguồn và kiểm SHA-256; `tools/subset_cjk.tg` chuyển đường cong sang TrueType và đổi tên.
+  `TigrCJK-JP.ttf` có 6.355 chữ Hán JIS X 0208 cấp 1 và 2.
+  `build.ps1` ghim commit và kiểm SHA-256 từng tệp nguồn; `tools/subset_droid.tg` lấy đường nét TrueType, giữ tỷ lệ và advance rồi đổi tên.
+  Các thành phần khác trong gói vẫn dùng OFL; đổi nguồn CJK không làm cả gói thành Apache-2.0.
 - Chọn TigrCJK-JP cho tiếng Nhật và TigrCJK-SC cho tiếng Trung giản thể. Phạm vi chữ Hán là hai bộ ký tự đã công bố.
   Mã `zh-Hant` và các locale vùng Đài Loan, Hồng Kông, Ma Cao không chỉ rõ `Hans`
   trả về `0`, kể cả khi có phần mở rộng locale.
@@ -749,9 +752,9 @@ daomai install -y tigr_daomaiui
 .\tools\build-app-package.ps1 -Archive work/app-fonts.zip
 ```
 
-Gói ứng dụng dùng lại tệp nguồn Noto trong `work/noto/`. Bản dựng kiểm tra SHA-256 của
-các tệp nguồn Trung, Nhật, Thái và Noto Sans Mono trước khi tạo font. Các URL tải trỏ tới commit
-cố định của upstream.
+Gói ứng dụng dùng lại tệp nguồn trong `work/noto/`: AOSP Droid Sans cho chữ Hán,
+Noto cho chữ Thái và mono. Bản dựng kiểm tra SHA-256 từng tệp trước khi tạo font;
+các URL tải trỏ tới commit cố định của upstream. Gói vẫn có thành phần OFL khác.
 
 Các glyph console được chọn từ [Noto Sans Mono](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosansmono) giữ độ rộng ô Tigr và mang theo giấy phép SIL OFL 1.1 trong gói.
 

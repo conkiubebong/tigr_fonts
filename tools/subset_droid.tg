@@ -1,0 +1,67 @@
+"""Subset the pinned Apache-2.0 AOSP Droid Sans CJK TrueType outlines.
+
+    subset_droid <DroidSansFallback|DroidSansJapanese.ttf> <chars.txt> <out.ttf> <SC|JP>
+"""
+
+import sys
+import tigrfs_windows as fs
+from sha2 import sha256_hex
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from stroke import Outline
+from ttf import Font, UNITS, build
+
+REVISION: str = "dba35c09e3456af1a58a33e60ae04c32d106f6b3"
+SC_SHA: str = "730b5a43df486ddfca711cdf54a87836ca0913e2930f7e52d646beeb8efc5dc8"
+JP_SHA: str = "935867c21b8484c959170e62879460ae9363eae91f9b35e4519d24080e2eac30"
+
+
+def rounded_scale(value: int, unit: int) -> int:
+    if value < 0:
+        return -((-value * UNITS + unit // 2) // unit)
+    return (value * UNITS + unit // 2) // unit
+
+
+def main() -> None:
+    assert len(sys.argv) == 5, "source, chars, output, SC|JP required"
+    locale: str = sys.argv[4]
+    assert locale == "SC" or locale == "JP"
+    raw: list[int] = fs.read_file(sys.argv[1])
+    expected: str = SC_SHA if locale == "SC" else JP_SHA
+    assert sha256_hex(raw) == expected, "AOSP source SHA-256 mismatch"
+    source: TtfFont = dui_ttf_load(raw)
+    assert source.err == 0 and source.units_per_em > 0
+    required: dict[int, int] = {}
+    for char in fs.read_text(sys.argv[2]):
+        if ord(char) > 32:
+            required[ord(char)] = 0
+    assert len(required) == (6764 if locale == "SC" else 6355), "character fixture changed"
+    cps: list[int] = [cp for cp in required]
+    cps.sort()
+    font: Font = Font("Tigr CJK " + locale, 400, False)
+    # Preserve the existing CJK package line box while mapping the source outlines
+    # and advances proportionally to the package's 1000 UPEM.
+    font.ascent = 1079
+    font.descent = 251
+    font.notice = "Droid Sans " + ("Fallback" if locale == "SC" else "Japanese") + ", copyright Google Corporation and Ascender. Subset and renamed by Tigr. AOSP revision " + REVISION + "."
+    font.licence = "Licensed under the Apache License, Version 2.0. http://www.apache.org/licenses/LICENSE-2.0"
+    font.add(0, rounded_scale(256, source.units_per_em), Outline())
+    for cp in cps:
+        gid: int = dui_ttf_glyph_index(source, cp)
+        assert gid > 0, "missing U+" + str(cp)
+        raw_outline: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(source, gid, raw_outline), "cannot decode U+" + str(cp)
+        outline: Outline = Outline()
+        outline.on.extend(raw_outline.on)
+        outline.ends.extend(raw_outline.ends)
+        for i in range(len(raw_outline.xs)):
+            outline.xs.append(rounded_scale(raw_outline.xs[i], source.units_per_em))
+            outline.ys.append(rounded_scale(raw_outline.ys[i], source.units_per_em))
+        font.add(cp, rounded_scale(dui_ttf_advance(source, gid), source.units_per_em), outline)
+    fs.write_file(sys.argv[3], build(font))
+    print(locale + " AOSP Apache-2.0 revision=" + REVISION + " characters=" + str(len(cps)))
+
+
+main()

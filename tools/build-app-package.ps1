@@ -72,11 +72,11 @@ try {
     }
     Copy-Item -LiteralPath LICENSE -Destination $package
     Copy-Item -LiteralPath data/OFL-NotoSansThai.txt -Destination (Join-Path $packFonts 'thai')
-    Copy-Item -LiteralPath data/OFL-NotoSansCJK.txt -Destination (Join-Path $packFonts 'cjk')
+    Copy-Item -LiteralPath data/NOTICE-AOSP-fonts.txt -Destination (Join-Path $packFonts 'cjk')
     # Checkout newline settings must not affect notices or package hashes.
     $utf8 = [Text.UTF8Encoding]::new($false)
     [string[]]$names = foreach ($file in (Get-ChildItem -LiteralPath $package -File -Recurse)) {
-        if ($file.Name -eq 'LICENSE' -or $file.Name -match '^(LICENSE|OFL)-.+\.txt$') {
+        if ($file.Name -eq 'LICENSE' -or $file.Name -match '^(LICENSE|OFL|NOTICE)-.+\.txt$') {
             $notice = [IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n").Replace("`r", "`n")
             [IO.File]::WriteAllText($file.FullName, $notice, $utf8)
         }
