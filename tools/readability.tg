@@ -801,6 +801,54 @@ def without_break_spaces(text: str) -> str:
     return "".join(chars)
 
 
+def verify_posix_locales(root: str) -> None:
+    """Render POSIX locale aliases with the same faces as BCP 47 tags."""
+    tags: list[str] = ["en-US", "vi-VN", "zh-CN", "ja-JP", "ko-KR", "th-TH", "pt-BR", "es-MX"]
+    aliases: list[str] = ["en_US.UTF-8", "vi_VN.UTF-8", "zh_CN.UTF-8", "ja_JP.UTF-8",
+                          "ko_KR.UTF-8", "th_TH.UTF-8", "pt_BR.UTF-8", "es_MX.UTF-8"]
+    samples: list[str] = ["Save", "ắ", "骨", "語", "한", "เริ่ม", "ã", "ñ"]
+    # These faces were already used by label_layout. Reuse them rather than
+    # exhausting DaoMaiUI's bounded font registry while testing aliases.
+    px: int = 16
+    for i in range(len(tags)):
+        standard: int = tigr_ui_label_family(root, tags[i], 400, px)
+        posix: int = tigr_ui_label_family(root, aliases[i], 400, px)
+        assert standard > 0 and posix == standard, "POSIX family differs: " + aliases[i]
+        a: int = dui_font_family_handle(standard, px)
+        b: int = dui_font_family_handle(posix, px)
+        assert dui_fonts_text_advance_64(samples[i], a) == dui_fonts_text_advance_64(samples[i], b)
+        before: Canvas = Canvas(128, px + 20)
+        after: Canvas = Canvas(128, px + 20)
+        dui_fonts_draw_text(before.pix, before.w, before.h, 0, 0, before.w, before.h,
+                            4, px + 4, samples[i], a, INK)
+        dui_fonts_draw_text(after.pix, after.w, after.h, 0, 0, after.w, after.h,
+                            4, px + 4, samples[i], b, INK)
+        assert before.pix == after.pix, "POSIX raster differs: " + aliases[i]
+    for locale in ["zh-TW", "zh_TW.UTF-8", "zh_Hant_CN.UTF-8", "zh_CN.UTF-8@hant"]:
+        assert tigr_ui_label_family(root, locale, 400, 12) == 0, "traditional Han locale routed to SC: " + locale
+    simplified: int = tigr_ui_label_family(root, "zh-CN", 400, 12)
+    assert simplified > 0 and tigr_ui_label_family(root, "zh_TW.UTF-8@hans", 400, 12) == simplified
+    print("verified 8 POSIX/BCP47 face, advance and raster matches across eight locales")
+
+
+def verify_posix_fallback(root: str) -> None:
+    """Check POSIX CJK/Thai fallback while registry slots are still available."""
+    tags: list[str] = ["zh-CN", "ja-JP", "th-TH"]
+    aliases: list[str] = ["zh_CN.UTF-8", "ja_JP.UTF-8", "th_TH.UTF-8"]
+    probes: list[str] = ["骨", "語", "เ"]
+    for i in range(len(tags)):
+        standard: int = tigr_ui_label_family(root, tags[i], 400, 12)
+        posix: int = tigr_ui_label_family(root, aliases[i], 400, 12)
+        assert standard > 0 and posix == standard, "POSIX family differs: " + aliases[i]
+        assert dui_font_family_len(posix) == 3, "POSIX fallback absent: " + aliases[i]
+        assert dui_font_family_pick(posix, ord(probes[i])) == dui_font_family_at(posix, 2)
+    for locale in ["zh-TW", "zh_TW.UTF-8", "zh_Hant_CN.UTF-8", "zh_CN.UTF-8@hant"]:
+        assert tigr_ui_label_family(root, locale, 400, 12) == 0, "traditional Han locale routed to SC: " + locale
+    simplified: int = tigr_ui_label_family(root, "zh-CN", 400, 12)
+    assert tigr_ui_label_family(root, "zh_TW.UTF-8@hans", 400, 12) == simplified
+    print("verified POSIX SC/JP/Thai fallback and Han script/region routing")
+
+
 def label_layout_cases(root: str) -> None:
     latin: int = label_handle(root, "en", 16)
     thai: int = label_handle(root, "th", 16)
@@ -952,6 +1000,7 @@ def checked_label_raster(text: str, font: int, px: int, width: int) -> Canvas:
     return sample
 
 def label_layout(output: str, root: str) -> None:
+    verify_posix_fallback(root)
     label_layout_cases(root)
     vietnamese_optical_layout(root)
     verify_thai_mark_layers(root)
@@ -1039,6 +1088,7 @@ def label_layout(output: str, root: str) -> None:
             dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 285, y + j * 17, candidate[j], font, INK)
     prepare_output(output)
     c.save(output + "/label-layout.bmp")
+    verify_posix_locales(root)
     print("verified " + str(checks) + " wrap/ellipsis cases with measured widths and padded render checks across eight languages")
     print("indivisible groups wider than their boxes: " + str(overflows))
 

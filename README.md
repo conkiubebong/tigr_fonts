@@ -230,6 +230,9 @@ Công cụ lọc đúng hai cấp chữ Hán và giữ thêm các ký tự đã 
 
 Thêm `src` vào đường dẫn import. Chọn mã ngôn ngữ `en`, `vi`, `zh`
 (giản thể), `ja`, `ko`, `th`, `pt` hoặc `es`. Truyền cỡ pixel thực sau DPI.
+Hàm nhận cả thẻ BCP 47 (`zh-CN`, `ja-JP`) và tên locale POSIX
+(`zh_CN.UTF-8`, `ja_JP.UTF-8`, `th_TH.UTF-8`). `zh-TW`, `zh_TW.UTF-8`
+và dạng `@hant` trả về `0` vì gói hiện chỉ có font Hán giản thể và Nhật.
 
 ```tigr
 from daomaiui.text.font_registry import dui_font_family_handle

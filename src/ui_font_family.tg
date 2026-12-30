@@ -21,6 +21,17 @@ def _uses_simplified_han(subtags: list[str]) -> bool:
     return simplified or not traditional_region
 
 
+def _locale_subtags(locale: str) -> list[str]:
+    """Accept BCP 47 and common POSIX locale spelling for font fallback."""
+    parts: list[str] = locale.lower().replace("_", "-").split("@")
+    tag: str = parts[0].split(".")[0]
+    if len(parts) > 1:
+        modifier: str = parts[1].split(".")[0]
+        if modifier == "hans" or modifier == "hant":
+            tag += "-" + modifier
+    return tag.split("-")
+
+
 def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) -> int:
     """Register digits or console at the physical pixel size. Use the returned ID with dui_font_handle."""
     if role != "digits" and role != "console":
@@ -65,9 +76,8 @@ def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatibl
     else:
         return 0
 
-    tag: str = locale.lower()
-    subtags: list[str] = tag.split("-")
-    language: str = subtags[0] if tag != "" else "en"
+    subtags: list[str] = _locale_subtags(locale)
+    language: str = subtags[0] if locale != "" else "en"
     if language == "zh" and not _uses_simplified_han(subtags):
         return 0
     app: str = root + "/app"
