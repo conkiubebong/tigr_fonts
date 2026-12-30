@@ -686,6 +686,7 @@ APP_ICON_SET_ART: list[list[str]] = [
 
 # The denser symbols use wider gaps or fewer details in their 9–12 px faces.
 APP_ICON_SMALL_ART: dict[int, str] = {
+    0xF261: "r:5,5,14,14,1;12,2 12,3;12,21 12,22;2,12 3,12;21,12 22,12",
     0xF215: "3,5 9,5;3,12 9,12;3,19 9,19;15,7 15,17;21,7 21,17",
     0xF220: "r:4,4,16,16,1.4;12,2 12,4;12,20 12,22;2,12 4,12;20,12 22,12;9,13 11,13 13,10 15,13",
     0xF234: "c:6,7,3.5;c:18,7,3.5;c:12,18,3.5",

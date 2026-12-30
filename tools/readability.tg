@@ -400,6 +400,8 @@ COMPACT_ICON_REGIONS: dict[int, list[int]] = {
     0xF215: [5, 0], 0xF220: [2, 1], 0xF234: [3, 3], 0xF269: [2, 1],
     0xF271: [2, 2], 0xF272: [2, 2], 0xF274: [1, 4], 0xF276: [4, 1],
     0xF294: [1, 1], 0xF29A: [2, 0],
+    # Focus ring keeps one enclosed center gap at every small size.
+    0xF261: [1, 1, 3, 1, 3, 1, 1, 1],
 }
 
 
@@ -519,8 +521,9 @@ def icon_sets(output: str, app: str) -> None:
                     large_holes = holes
                 if px <= 12 and cp in COMPACT_ICON_REGIONS:
                     expected: list[int] = COMPACT_ICON_REGIONS[cp]
-                    assert pieces == expected[0], "icon pieces join or break: " + detail
-                    assert holes == expected[1], "icon gap changed: " + detail
+                    offset: int = (px - 9) * 2 if len(expected) == 8 else 0
+                    assert pieces == expected[offset], "icon pieces join or break: " + detail
+                    assert holes == expected[offset + 1], "icon gap changed: " + detail
                     compact_checks += 1
             if large_holes > 0 and small_holes == 0:
                 lost_hole_names.append(name)
