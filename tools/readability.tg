@@ -495,6 +495,8 @@ def icon_regions(coverage: list[int], side: int, ink: bool) -> int:
 
 def icon_sets(output: str, app: str) -> None:
     """Render and verify every themed glyph, including all pixel-fitted sizes."""
+    assert len(APP_ICON_SET_NAMES) == len(APP_ICON_SET_STARTS)
+    assert len(APP_ICON_SET_NAMES) == len(APP_ICON_SET_ART)
     combined: DuiFace = load(app + "/TigrApp-Icons.ttf")
     fitted: list[DuiFace] = []
     silhouettes: list[list[list[int]]] = []
@@ -520,6 +522,7 @@ def icon_sets(output: str, app: str) -> None:
         assert face.font.ascent == combined.font.ascent and face.font.descent == combined.font.descent
         names: list[str] = fs.read_text(stem + ".txt").strip().split("\n")
         rows: list[str] = APP_ICON_SET_ART[group]
+        assert len(rows) == 12 and (APP_ICON_SET_STARTS[group] & 15) == 0
         assert len(names) == len(rows)
         assert face.font.num_glyphs == len(rows) + 2
         top: int = group * 160
@@ -594,8 +597,8 @@ def icon_sets(output: str, app: str) -> None:
                 lost_hole_names.append(name)
             if large_ink > 1 and small_ink == 1:
                 lost_piece_names.append(name)
-                if 0xF420 <= cp and cp < 0xF440:
-                    new_lost_piece_names.append(name)
+                if cp >= 0xF420:
+                    new_lost_piece_names.append(name + " (20 px=" + str(large_ink) + ", 9 px=" + str(small_ink) + ")")
             x: int = 20 + (i % 6) * 153
             baseline: int = top + 65 + (i // 6) * 57
             c.text(fitted[0], x, baseline, chr(cp), 9, INK)
