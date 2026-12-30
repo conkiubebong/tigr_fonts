@@ -545,7 +545,9 @@ Chạy `score.exe verify-console-bodies <fonts_trước> <fonts_sau> <Consolas.t
 để kiểm từng glyph đổi, dấu, advance và raster ở bốn vị trí dưới pixel.
 Trên gói DaoMai 0.2.70, tập `independent optical` của console tăng từ
 88,7%/77,0% lên 89,2%/80,9% (trung bình/dòng thấp nhất); tập
-`console-vietnamese-holdout optical` tăng từ 79,6%/70,1% lên 83,3%/75,3%.
+`console-vietnamese-holdout optical` tăng từ 79,6%/70,1% lên 83,3%/76,3%.
+Glyph `ừ` ở 13 px được căn lại trong ô đơn cách mà vẫn giữ contour thân và dấu;
+`verify-console-cells` kiểm vùng mực ở bốn pha dưới pixel và advance không đổi.
 Các số này vẫn dưới mục tiêu 95% cho chữ nhỏ.
 `score.exe verify-percent fonts` kiểm hai vòng và advance của dấu phần
 trăm. Dùng chế độ `percent optical` của `numeric-console` để đo các dòng
