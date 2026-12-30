@@ -109,6 +109,9 @@ Mỗi bộ có 12 icon, tệp TTF và danh sách mã riêng trong `fonts/app/set
 Cả 408 icon cũng có trong `TigrApp-Icons.ttf`, bản tương thích Lucide và các bản khớp pixel 9–20 px.
 Ở 9–12 px, mười icon nhiều chi tiết có bản vẽ gọn hơn để giữ khoảng hở giữa
 các nét. Dùng tệp theo cỡ pixel thực trong `fonts/app/hint/` để nhận các bản này.
+Riêng tại 9 px, 11 icon khác có nét vẽ mở rộng vùng rỗng bên trong. Lệnh
+`readability.exe icon-sets` kiểm từng vùng rỗng này ở ngưỡng phủ nửa pixel;
+số icon có vùng rỗng ở 20 px nhưng mất ở 9 px giảm từ 19 xuống 8.
 Nạp bộ riêng bằng `dui_icon_font_load(path)`, rồi vẽ mã trong danh sách bằng
 `dui_icon_glyph`. Lệnh `readability.exe icon-sets <out_dir> fonts/app`
 kiểm bản riêng, bản tổng và dựng bảng mẫu ở 9, 12, 20 px.

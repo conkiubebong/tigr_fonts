@@ -406,6 +406,12 @@ COMPACT_ICON_REGIONS: dict[int, list[int]] = {
     0xF34B: [2, 1, 1, 2, 3, 2, 2, 2],
 }
 
+# These original symbols retain a hollow feature even on the 9 px grid.
+SMALL_ICON_GAPS: list[int] = [
+    0xF24B, 0xF291, 0xF292, 0xF293, 0xF2C0, 0xF2C8,
+    0xF328, 0xF32B, 0xF356, 0xF377, 0xF3A0,
+]
+
 
 def icon_regions(coverage: list[int], side: int, ink: bool) -> int:
     """Count eight-connected ink or four-connected negative space at half coverage."""
@@ -514,6 +520,8 @@ def icon_sets(output: str, app: str) -> None:
                 pieces: int = icon_regions(alpha, raster.w, True)
                 holes: int = icon_regions(alpha, raster.w, False) - 1
                 assert pieces > 0 and holes >= 0, "invalid icon raster topology: " + detail
+                if px == 9 and cp in SMALL_ICON_GAPS:
+                    assert holes > 0, "small icon lost its enclosed gap: " + detail
                 topology_checks += 1
                 if px == 9:
                     small_ink = pieces
