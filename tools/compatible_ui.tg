@@ -299,7 +299,7 @@ def fit_regular_a20_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]
     adjusted: Outline = fit_stroke_weight(original, 0, -20)
     assert len(adjusted.ends) == 2
     for i in range(adjusted.ends[0] + 1, len(adjusted.xs)):
-        adjusted.ys[i] += 20
+        adjusted.ys[i] += 10
     assert adjusted.ends == original.ends and adjusted.on == original.on
     font.glyphs[slot] = adjusted
 

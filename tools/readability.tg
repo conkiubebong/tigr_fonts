@@ -441,6 +441,9 @@ def icon_sets(output: str, app: str) -> None:
     title: DuiFace = load(app + "/TigrUI-Semibold.ttf")
     count: int = 0
     compact_checks: int = 0
+    topology_checks: int = 0
+    lost_hole_names: list[str] = []
+    lost_piece_names: list[str] = []
     used_codes: list[int] = []
     used_names: list[str] = []
     used_pixels: list[list[int]] = []
@@ -476,6 +479,10 @@ def icon_sets(output: str, app: str) -> None:
             for previous in range(len(used_pixels)):
                 assert standalone_pixels.pix != used_pixels[previous], "same artwork: " + name + " and " + used_names[previous]
             used_pixels.append(standalone_pixels.pix)
+            small_ink: int = 0
+            small_holes: int = 0
+            large_ink: int = 0
+            large_holes: int = 0
             for px in range(9, 21):
                 sized: DuiFace = fitted[px - 9]
                 sized_id: int = dui_ttf_glyph_index(sized.font, cp)
@@ -500,11 +507,25 @@ def icon_sets(output: str, app: str) -> None:
                 for previous in range(len(at_size)):
                     assert levels != at_size[previous], "same small silhouette: " + detail + " and " + used_names[previous]
                 at_size.append(levels)
+                pieces: int = icon_regions(alpha, raster.w, True)
+                holes: int = icon_regions(alpha, raster.w, False) - 1
+                assert pieces > 0 and holes >= 0, "invalid icon raster topology: " + detail
+                topology_checks += 1
+                if px == 9:
+                    small_ink = pieces
+                    small_holes = holes
+                if px == 20:
+                    large_ink = pieces
+                    large_holes = holes
                 if px <= 12 and cp in COMPACT_ICON_REGIONS:
                     expected: list[int] = COMPACT_ICON_REGIONS[cp]
-                    assert icon_regions(alpha, raster.w, True) == expected[0], "icon pieces join or break: " + detail
-                    assert icon_regions(alpha, raster.w, False) - 1 == expected[1], "icon gap changed: " + detail
+                    assert pieces == expected[0], "icon pieces join or break: " + detail
+                    assert holes == expected[1], "icon gap changed: " + detail
                     compact_checks += 1
+            if large_holes > 0 and small_holes == 0:
+                lost_hole_names.append(name)
+            if large_ink > 1 and small_ink == 1:
+                lost_piece_names.append(name)
             x: int = 20 + (i % 6) * 153
             baseline: int = top + 65 + (i // 6) * 57
             c.text(fitted[0], x, baseline, chr(cp), 9, INK)
@@ -515,8 +536,12 @@ def icon_sets(output: str, app: str) -> None:
     prepare_output(output)
     c.save(output + "/icon-sets.bmp")
     assert compact_checks == len(COMPACT_ICON_REGIONS) * 4
+    assert topology_checks == count * len(fitted)
     print(str(count) + " themed icons match standalone faces and have distinct raster silhouettes at every size from 9 to 20 px")
     print(str(compact_checks) + " compact raster checks preserve the intended pieces and gaps at half coverage")
+    print(str(topology_checks) + " icon rasters have measured ink pieces and enclosed gaps at half coverage")
+    print(str(len(lost_hole_names)) + " icons lose all enclosed gaps from 20 to 9 px: " + ", ".join(lost_hole_names))
+    print(str(len(lost_piece_names)) + " icons merge all distinct pieces from 20 to 9 px (diagnostic, not a failure)")
 
 
 def fixture_cp(token: str) -> int:
