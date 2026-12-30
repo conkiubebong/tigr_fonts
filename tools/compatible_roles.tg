@@ -372,7 +372,7 @@ def fit_console_accents(font: Font, source: TtfFont, original: TtfFont, px: int)
         plain: TtfOutline = TtfOutline()
         assert glyph > 0 and body > 0 and original_glyph > 0 and original_body > 0
         assert dui_ttf_outline(original, original_glyph, raw) and dui_ttf_outline(original, original_body, plain)
-        count: int = console_body_prefix(raw, plain)
+        count: int = console_body_prefix(raw, plain, original.units_per_em)
         assert count > 0, "unrecognized console Latin body: " + chr(cp)
         shape: Outline = font.glyphs[glyph]
         if (row[3] & bit) != 0:
@@ -398,8 +398,8 @@ def fit_console_horns(font: Font, source: TtfFont, original: TtfFont, px: int) -
         assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), raw)
         assert dui_ttf_outline(original, dui_ttf_glyph_index(original, plain), raw_horn)
         assert dui_ttf_outline(original, dui_ttf_glyph_index(original, parent), raw_body)
-        cut: int = console_body_prefix(raw, raw_body)
-        horn: int = len(raw_horn.xs) if cp == plain else console_body_prefix(raw, raw_horn)
+        cut: int = console_body_prefix(raw, raw_body, original.units_per_em)
+        horn: int = len(raw_horn.xs) if cp == plain else console_body_prefix(raw, raw_horn, original.units_per_em)
         assert 0 < cut and cut < horn, "unrecognized horned console body: " + chr(cp)
         font.glyphs[glyph] = fit_horned_body(font.glyphs[glyph], font.glyphs[body], cut, horn, row[3], row[4])
 
@@ -454,7 +454,7 @@ def reuse_console_bodies(font: Font, source: TtfFont, original: TtfFont, px: int
             gid: int = dui_ttf_glyph_index(source, cp)
             raw: TtfOutline = TtfOutline()
             assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), raw)
-            body_count: int = console_body_prefix(raw, raw_base)
+            body_count: int = console_body_prefix(raw, raw_base, original.units_per_em)
             if body_count <= 0 or body_count >= len(font.glyphs[gid].xs) or not (body_count - 1 in font.glyphs[gid].ends):
                 continue
             fitted: Outline = with_native_console_body(font.glyphs[gid], font.glyphs[base_gid], body_count)

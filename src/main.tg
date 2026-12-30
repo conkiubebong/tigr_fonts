@@ -412,8 +412,17 @@ def make_mono(family: str, st: Style, weight_class: int) -> Font:
     while i < len(f.glyphs):
         if f.cps[i] < 57344:
             centre_in_cell(f.glyphs[i], cell)
-        f.advances[i] = cell
+        shape: Outline = f.glyphs[i]
+        assert len(shape.ref) == 0, "mono face must have independent contours"
+        for point in range(len(shape.xs)):
+            shape.xs[point] = (shape.xs[point] * 2048 + 500) // 1000
+            shape.ys[point] = (shape.ys[point] * 2048 + 500) // 1000
+        f.advances[i] = 1126
         i += 1
+    f.units_per_em = 2048
+    f.ascent = (f.ascent * 2048 + 500) // 1000
+    f.descent = (f.descent * 2048 + 500) // 1000
+    f.fixed_pitch = True
     return f
 
 

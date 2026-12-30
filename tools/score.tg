@@ -1881,7 +1881,7 @@ def verify_console_accents(original: TtfFont, scalable: TtfFont, face: DuiFace, 
         assert dui_ttf_outline(scalable, dui_ttf_glyph_index(scalable, cp), a)
         assert dui_ttf_outline(face.font, dui_ttf_glyph_index(face.font, cp), b)
         assert dui_ttf_outline(face.font, dui_ttf_glyph_index(face.font, parent), donor)
-        prefix: int = console_body_prefix(raw, plain)
+        prefix: int = console_body_prefix(raw, plain, original.units_per_em)
         assert prefix > 0 and len(a.xs) > prefix
         tail: int = len(b.xs) - (len(a.xs) - prefix)
         assert tail == len(donor.xs) and tail > 0 and (tail - 1) in b.ends
@@ -1968,8 +1968,8 @@ def verify_console_horn_rasters(original: TtfFont, scalable: TtfFont, face: DuiF
         gid: int = dui_ttf_glyph_index(face.font, cp)
         assert gid > 0 and dui_ttf_outline(face.font, gid, b)
         assert min(b.xs) >= 0 and max(b.xs) <= dui_ttf_advance(face.font, gid)
-        body: int = console_body_prefix(raw, raw_body)
-        horn: int = len(raw_horn.xs) if cp == plain else console_body_prefix(raw, raw_horn)
+        body: int = console_body_prefix(raw, raw_body, original.units_per_em)
+        horn: int = len(raw_horn.xs) if cp == plain else console_body_prefix(raw, raw_horn, original.units_per_em)
         assert 0 < body and body < horn and horn <= len(a.xs)
         offset: int = len(b.xs) - len(a.xs)
         for start in [body, horn]:
@@ -2395,7 +2395,7 @@ def verify_console_bodies(before: str, after: str, reference_path: str) -> None:
             assert dui_ttf_outline(original, dui_ttf_glyph_index(original, cp), source)
             assert dui_ttf_outline(original, dui_ttf_glyph_index(original, bases[gid]), plain)
             assert dui_ttf_outline(new.font, dui_ttf_glyph_index(new.font, bases[gid]), base)
-            prefix: int = console_body_prefix(source, plain)
+            prefix: int = console_body_prefix(source, plain, original.units_per_em)
             assert prefix > 0 and (prefix - 1) in a.ends
             tail: int = len(base.xs)
             offset: int = tail - prefix
@@ -2596,6 +2596,9 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
     console: DuiFace = load(system + "/consola.ttf")
     old_digits: DuiFace = load(app + "/TigrDigits-Regular.ttf")
     old_console: DuiFace = load(app + "/TigrMono-Regular.ttf")
+    original_mono_data: list[int] = fs.read_bytes(app + "/TigrMono-Regular.ttf")
+    assert old_console.font.units_per_em == 2048, "original Tigr mono em size changed"
+    assert be32(original_mono_data, tables_of(original_mono_data)["post"] + 12) == 1, "original Tigr mono is not fixed-pitch"
     new_digits: DuiFace = load(app + "/TigrDigits-Compatible.ttf")
     new_console: DuiFace = load(app + "/TigrMono-Compatible.ttf")
     check_role_map(old_digits.font, new_digits.font, digits.font, False)
@@ -2725,6 +2728,7 @@ def numeric_console(system: str, app: str, mode: str, optical: bool) -> None:
             face: DuiFace = pixels_console[px - 9] if optical else new_console
             assert prefix_drift(console, face, text, px) == 0, "console drift at " + str(px) + "px"
             old_drift = max(old_drift, prefix_drift(console, old_console, text, px))
+        assert old_drift == 0, "original Tigr mono drifts over " + str(columns) + " columns"
         print(str(columns) + " columns: maximum drift " + str(old_drift) + "/64 px original, 0/64 px compatible")
 
 

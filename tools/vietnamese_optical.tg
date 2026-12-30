@@ -143,8 +143,9 @@ def with_vietnamese_body(glyph: Outline, count: int, donor: Outline) -> Outline:
     return out
 
 
-def console_body_prefix(shape: TtfOutline, plain: TtfOutline) -> int:
+def console_body_prefix(shape: TtfOutline, plain: TtfOutline, units_per_em: int = 1000) -> int:
     """Match a Latin body after the original console font centers each glyph independently."""
+    assert units_per_em > 0
     count: int = len(plain.xs)
     if count == 0 or count >= len(shape.xs) or not (count - 1 in shape.ends):
         return 0
@@ -160,9 +161,10 @@ def console_body_prefix(shape: TtfOutline, plain: TtfOutline) -> int:
     new_width: int = max(body_x) - new_left
     if width <= 0 or new_width <= 0:
         return 0
+    tolerance: int = max(2, (2 * units_per_em + 999) // 1000)
     for i in range(count):
         projected: int = new_left + ((plain.xs[i] - left) * new_width + width // 2) // width
-        if abs(projected - body_x[i]) > 2:
+        if abs(projected - body_x[i]) > tolerance:
             return 0
     return count
 
