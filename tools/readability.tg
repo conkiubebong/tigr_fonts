@@ -903,38 +903,55 @@ def label_layout(output: str, root: str) -> None:
         "Ajustar o tamanho da janela",
         "¿Quieres guardar la aplicación?",
     ]
+    external_texts: list[str] = [
+        "Export 1" + chr(0x202F) + "234 files — confirm?",
+        "Đường dẫn mới: The" + chr(0x0302) + "m tệp vào bộ nhớ.",
+        "请检查路径：图像／视频（简体）已保存。",
+        "「画像・動画」を開く。かな、カナ、漢字。",
+        "한글 설정 — 파일을 다시 저장합니다.",
+        "บันทึกภาพใหม่ ปี่ ปุ๋ย น้ำ และเริ่มต้นอีกครั้ง",
+        "Configurac" + chr(0x0327) + "a" + chr(0x0303) + "o: 1" + chr(0x202F) + "234 imagens.",
+        "¿Man" + chr(0x0303) + "ana guardamos 1" + chr(0x202F) + "234 imágenes?",
+    ]
     checks: int = 0
     overflows: int = 0
     for i in range(len(locales)):
         truncations: int = 0
         for px in [9, 12, 16, 20]:
-            font: int = label_handle(root, locales[i], px)
-            for width in [48, 73, 126]:
-                lines: list[str] = tigr_wrap_label(texts[i], font, width)
-                shortened: str = tigr_ellipsize_label(texts[i], font, width)
-                assert len(lines) > 0 and tigr_label_width(shortened, font) <= width
-                assert without_break_spaces("".join(lines)) == without_break_spaces(tigr_display_text(texts[i]))
-                for line in lines:
-                    measured: int = tigr_label_width(line, font)
-                    if measured > width:
-                        assert len(tigr_wrap_label(line, font, 1)) == 1, "unexpected overflow " + locales[i] + " " + line
-                        overflows += 1
-                    if locales[i] == "ja" or locales[i] == "zh":
-                        assert not (line[0] in "、。，。）」、ー" or line[len(line) - 1] in "「（"), "unexpected punctuation boundary " + line
-                    checked_label_raster(line, font, px, width)
-                displayed: Canvas = checked_label_raster(shortened, font, px, width)
-                if shortened != tigr_display_text(texts[i]):
-                    truncations += 1
-                    assert shortened.endswith("..."), "missing ellipsis in " + locales[i]
-                    prefix: str = shortened[:len(shortened) - 3]
-                    bare: Canvas = Canvas(displayed.w, displayed.h)
-                    dui_fonts_draw_text(bare.pix, bare.w, bare.h, 0, 0, bare.w, bare.h, 10, px // 2, prefix, font, INK)
-                    extra: bool = False
-                    for at in range(len(bare.pix)):
-                        if (displayed.pix[at] & 255) < (bare.pix[at] & 255):
-                            extra = True
-                    assert extra, "ellipsis adds no visible ink in " + locales[i]
-                checks += 1
+            family: int = tigr_ui_label_family(root, locales[i], 400, px)
+            assert family > 0
+            font: int = dui_font_family_handle(family, px)
+            for text in [texts[i], external_texts[i]]:
+                normalized: str = tigr_display_text(text)
+                for ch in normalized:
+                    if ord(ch) not in [32, 0xA0, 0x202F, 0x2007, 0x200B, 0x2060, 0xFEFF]:
+                        assert dui_font_family_pick(family, ord(ch)) > 0, "missing glyph in " + locales[i] + ": " + ch
+                for width in [48, 73, 126]:
+                    lines: list[str] = tigr_wrap_label(text, font, width)
+                    shortened: str = tigr_ellipsize_label(text, font, width)
+                    assert len(lines) > 0 and tigr_label_width(shortened, font) <= width
+                    assert without_break_spaces("".join(lines)) == without_break_spaces(normalized)
+                    for line in lines:
+                        measured: int = tigr_label_width(line, font)
+                        if measured > width:
+                            assert len(tigr_wrap_label(line, font, 1)) == 1, "unexpected overflow " + locales[i] + " " + line
+                            overflows += 1
+                        if locales[i] == "ja" or locales[i] == "zh":
+                            assert not (line[0] in "、。，。）」、ー" or line[len(line) - 1] in "「（"), "unexpected punctuation boundary " + line
+                        checked_label_raster(line, font, px, width)
+                    displayed: Canvas = checked_label_raster(shortened, font, px, width)
+                    if shortened != normalized:
+                        truncations += 1
+                        assert shortened.endswith("..."), "missing ellipsis in " + locales[i]
+                        prefix: str = shortened[:len(shortened) - 3]
+                        bare: Canvas = Canvas(displayed.w, displayed.h)
+                        dui_fonts_draw_text(bare.pix, bare.w, bare.h, 0, 0, bare.w, bare.h, 10, px // 2, prefix, font, INK)
+                        extra: bool = False
+                        for at in range(len(bare.pix)):
+                            if (displayed.pix[at] & 255) < (bare.pix[at] & 255):
+                                extra = True
+                        assert extra, "ellipsis adds no visible ink in " + locales[i]
+                    checks += 1
         assert truncations > 0, "missing truncated labels for " + locales[i]
 
     c: Canvas = Canvas(825, 680)
