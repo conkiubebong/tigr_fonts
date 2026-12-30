@@ -214,7 +214,7 @@ def locale_faces(output: str, root: str, optical: bool) -> None:
     locales: list[str] = ["en", "vi", "zh", "ja", "ko", "th", "pt", "es"]
     samples: list[list[str]] = [
         ["English · Settings, file 01: Il1 O0 rn m", "Open 24 files; save a copy.", "Zoom 125% · crop at (8, 16)."],
-        ["Tiếng Việt · Đường dẫn, ứng dụng, Nguyễn", "Đã lưu 24 ảnh; mở thư mục.", "Thử: ấ ề ợ ữ, lúc 09:45."],
+        ["Tiếng Việt · Đường dẫn, ứng dụng, Nguyễn", "Đã lưu 24 ảnh; mở thư mục.", "Thử: ấ ề ợ ớ ử ừ ự, 09:45."],
         ["中文 · 设置与字体（简体），保存文件。", "已处理24张图片，保存成功。", "裁剪区域：宽128，高72。"],
         ["日本語 · 設定を保存：がっこう、パーティー、ﾊﾟ", "画像を24枚保存しました。", "幅128、高さ72：確認。"],
         ["한국어 · 글꼴 설정, 괜찮습니다.", "사진 24장을 저장했습니다.", "크기 128 x 72, 다시 확인."],

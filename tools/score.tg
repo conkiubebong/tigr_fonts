@@ -1061,7 +1061,46 @@ def verify_horned_forms(source: TtfFont, face: DuiFace, tones: dict[int, list[in
                         contour += 1
                     expected.xs[i] += SEMIBOLD_HORN_11_CONTOURS[contour * 2]
                     expected.ys[i] += SEMIBOLD_HORN_11_CONTOURS[contour * 2 + 1]
-            if cp in fits or cp in positions or cp in tips or cp in final_tones:
+            bowl11: bool = role == 1 and px == 11 and (cp == 417 or cp == 7899)
+            if bowl11 and cp != plain:
+                inner_end: int = expected.ends[0] + 1
+                outer_end: int = expected.ends[1] + 1
+                left: int = expected.xs[0]
+                right: int = expected.xs[inner_end]
+                for i in range(1, inner_end):
+                    left = min(left, expected.xs[i])
+                for i in range(inner_end + 1, outer_end):
+                    right = max(right, expected.xs[i])
+                for i in range(outer_end):
+                    reach: int = min(75, max(0, left + 75 - expected.xs[i])) if i < inner_end else min(75, max(0, expected.xs[i] - right + 75))
+                    rise: int = min(120, max(0, 180 - abs(expected.ys[i] - 250)))
+                    expected.xs[i] += (42 * reach * rise + 4500) // 9000
+            u11: bool = role == 1 and px == 11 and cp in [7917, 7915, 7921]
+            if u11:
+                neutral_u: TtfOutline = TtfOutline()
+                neutral_gid: int = dui_ttf_glyph_index(candidate, 432)
+                assert neutral_gid > 0 and dui_ttf_outline(candidate, neutral_gid, neutral_u)
+                assert len(neutral_u.ends) == 3 and len(expected.ends) == 4
+                assert expected.ends[0] == neutral_u.ends[0] and expected.ends[1] == neutral_u.ends[1] and expected.ends[2] == neutral_u.ends[2]
+                for i in range(len(neutral_u.xs)):
+                    assert expected.on[i] == neutral_u.on[i]
+                    expected.xs[i] = neutral_u.xs[i]
+                    expected.ys[i] = neutral_u.ys[i]
+                for i in range(len(neutral_u.xs), len(expected.xs)):
+                    if cp == 7917:
+                        expected.xs[i] = 316 + ((expected.xs[i] - 286) * 560 + 500) // 1000
+                        expected.ys[i] = 691 + ((expected.ys[i] - 786) * 850 + 500) // 1000
+                    elif cp == 7915:
+                        expected.xs[i] += 80
+                        expected.ys[i] -= 120
+                    elif expected.ys[i] > -146:
+                        expected.ys[i] -= (30 * min(67, expected.ys[i] + 146) + 33) // 67
+                for phase in range(4):
+                    pixels: list[int] = phase_coverage(face, ch, px, phase, False)
+                    assert phase_regions(pixels, True, 32) == 2, "Semibold 11 tone is not detached: " + ch
+                    assert phase_regions(pixels, True, 64) == 2 and phase_regions(pixels, True) == 4, "Semibold 11 horn coverage differs: " + ch
+                    assert phase_regions(pixels, False, 64) == 1 and phase_regions(pixels, False) == 1, "Semibold 11 horned counter closed: " + ch
+            elif bowl11 or cp in fits or cp in positions or cp in tips or cp in final_tones:
                 for phase in range(4):
                     pixels: list[int] = phase_coverage(face, ch, px, phase, False)
                     assert phase_regions(pixels, True) == (1 if cp == plain else 2), "horn or tone separated incorrectly: " + ch
@@ -1130,6 +1169,8 @@ def verify_optical_ui(root: str) -> None:
                 final_horns.append(cp)
             for cp in ui_horn_tone_fits(role, px):
                 final_horns.append(cp)
+            if role == 1 and px == 11:
+                final_horns.extend([7917, 7915, 7921])
             for cp in final_horns:
                 # The horn verifier checks the complete outline after the final fit.
                 changed[cp] = 1

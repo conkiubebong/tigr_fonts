@@ -224,6 +224,55 @@ def fit_semibold_bowls11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -
         glyph.xs[i] += (40 * reach * height + 2750) // 5500
 
 
+def fit_semibold_horn_bowls11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Open the left counter and restore the right wall of ơ/ớ without moving horns or tones."""
+    for cp in [417, 7899]:
+        gid: int = dui_ttf_glyph_index(base, cp)
+        assert gid > 0
+        shape: Outline = font.glyphs[glyph_ids[gid]]
+        inner_end: int = shape.ends[0] + 1
+        outer_end: int = shape.ends[1] + 1
+        left: int = shape.xs[0]
+        right: int = shape.xs[inner_end]
+        for i in range(1, inner_end):
+            left = min(left, shape.xs[i])
+        for i in range(inner_end + 1, outer_end):
+            right = max(right, shape.xs[i])
+        for i in range(inner_end):
+            reach: int = min(75, max(0, left + 75 - shape.xs[i]))
+            rise: int = min(120, max(0, 180 - abs(shape.ys[i] - 250)))
+            shape.xs[i] += (42 * reach * rise + 4500) // 9000
+        for i in range(inner_end, outer_end):
+            reach: int = min(75, max(0, shape.xs[i] - right + 75))
+            rise: int = min(120, max(0, 180 - abs(shape.ys[i] - 250)))
+            shape.xs[i] += (42 * reach * rise + 4500) // 9000
+
+
+def fit_semibold_u_tones11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Use the fitted ư body in ử/ừ/ự, then keep their three detached tones distinct."""
+    source_gid: int = dui_ttf_glyph_index(base, 432)
+    assert source_gid > 0
+    neutral: Outline = font.glyphs[glyph_ids[source_gid]]
+    point_count: int = neutral.ends[2] + 1
+    for cp in [7917, 7915, 7921]:
+        gid: int = dui_ttf_glyph_index(base, cp)
+        assert gid > 0
+        shape: Outline = font.glyphs[glyph_ids[gid]]
+        assert neutral.ends[0] == shape.ends[0] and neutral.ends[1] == shape.ends[1] and neutral.ends[2] == shape.ends[2]
+        for i in range(point_count):
+            shape.xs[i] = neutral.xs[i]
+            shape.ys[i] = neutral.ys[i]
+        for i in range(shape.ends[2] + 1, len(shape.xs)):
+            if cp == 7917:
+                shape.xs[i] = 316 + ((shape.xs[i] - 286) * 560 + 500) // 1000
+                shape.ys[i] = 691 + ((shape.ys[i] - 786) * 850 + 500) // 1000
+            elif cp == 7915:
+                shape.xs[i] += 80
+                shape.ys[i] -= 120
+            elif shape.ys[i] > -146:
+                shape.ys[i] -= (30 * min(67, shape.ys[i] + 146) + 33) // 67
+
+
 def fit_semibold_a15_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
     """Thin Tigr's 15 px a and open its upper pocket without detaching the bowl."""
     gid: int = dui_ttf_glyph_index(base, 97)
@@ -474,6 +523,8 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         fit_semibold_horn11(font, base, glyph_ids)
         fit_semibold_right_stems11(font, base, glyph_ids)
         fit_semibold_bowls11(font, base, glyph_ids)
+        fit_semibold_horn_bowls11(font, base, glyph_ids)
+        fit_semibold_u_tones11(font, base, glyph_ids)
     if role == 1 and px == 15:
         fit_semibold_a15_counter(font, base, glyph_ids)
     if role == 0 and px == 20:
