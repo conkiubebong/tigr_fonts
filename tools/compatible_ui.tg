@@ -591,6 +591,12 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
         font.glyphs[horn15_slot] = horn15
     if role == 1 and px == 11:
         fit_semibold_i_hook11(font, base, glyph_ids)
+    if role == 0 and px == 15:
+        # Reduce the small a's ink without changing its advance or counter.
+        a_gid: int = dui_ttf_glyph_index(base, 97)
+        a_slot: int = glyph_ids[a_gid]
+        assert font.cps[a_slot] == 97
+        font.glyphs[a_slot] = fit_stroke_weight(font.glyphs[a_slot], 0, -10)
     family: str = font.family
     font.kern = remap_kerning(ui_compatible_kerning(base, role, px), glyph_ids)
     fs.write_file(app + "/hint/TigrUI-Compatible-" + tail, build(font))

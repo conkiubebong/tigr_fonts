@@ -65,7 +65,9 @@ def fit(st: Style, c: str, skel: str) -> None:
     if not st.fitted:
         return
     ink_x: list[float] = ink_of(skel, st)
-    if not c.isalnum():                          # punctuation keeps the air its drawing declares
+    # Only ASCII punctuation uses its declared width. Non-ASCII symbols use
+    # their ink span so font metrics do not depend on Unicode predicate data.
+    if ord(c) < 128 and not c.isalnum():
         ink_x = [0.0, float(width_of(skel))]
     fit_ink(st, c, ink_x)
     st.fit_mid = st.fit_left + (ink_x[0] + ink_x[1]) * 0.5 * st.fit_sx

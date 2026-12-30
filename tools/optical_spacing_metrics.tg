@@ -2318,7 +2318,9 @@ def _ui_apply_latin_placement(values: dict[int, int], base: TtfFont, role: int, 
             target: int = spacing[code_pair] if code_pair in spacing else 0
             rch: str = chr(rcp)
             word: bool = lch.isalpha() and rch in lowercase
-            boundary: bool = (lcp == 32 and rch.isalpha()) or (rcp == 32 and lch.isalpha())
+            # Keep published spacing before inverted Spanish punctuation even
+            # when the compiler's Unicode letter tables are updated.
+            boundary: bool = (lcp == 32 and (rch.isalpha() or rcp == 161 or rcp == 191)) or (rcp == 32 and lch.isalpha())
             if word or boundary or lcp == 161 or lcp == 191 or target != 0 or rounded != 0:
                 target += correction
             fitted: int = (target * 1000 + size // 2) // size
