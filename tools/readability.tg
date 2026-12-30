@@ -399,7 +399,7 @@ def icon_compatibility(output: str, lucide: str, app: str) -> None:
 COMPACT_ICON_REGIONS: dict[int, list[int]] = {
     0xF215: [5, 0], 0xF220: [2, 1], 0xF234: [3, 3], 0xF269: [2, 1],
     0xF271: [2, 2], 0xF272: [2, 2], 0xF274: [1, 4], 0xF276: [4, 1],
-    0xF294: [1, 1], 0xF29A: [2, 0],
+    0xF294: [1, 1], 0xF29A: [2, 1, 2, 0, 2, 0, 2, 0],
     # Focus ring keeps one enclosed center gap at every small size.
     0xF261: [1, 1, 3, 1, 3, 1, 1, 1],
     # One endpoint stays hollow at 9 px, both at 10–12 px.
@@ -410,6 +410,8 @@ COMPACT_ICON_REGIONS: dict[int, list[int]] = {
 SMALL_ICON_GAPS: list[int] = [
     0xF24B, 0xF291, 0xF292, 0xF293, 0xF2C0, 0xF2C8,
     0xF328, 0xF32B, 0xF356, 0xF377, 0xF3A0,
+    0xF29A, 0xF2C1, 0xF306, 0xF31B, 0xF376, 0xF389,
+    0xF397, 0xF3B2,
 ]
 
 
@@ -550,6 +552,7 @@ def icon_sets(output: str, app: str) -> None:
     c.save(output + "/icon-sets.bmp")
     assert compact_checks == len(COMPACT_ICON_REGIONS) * 4
     assert topology_checks == count * len(fitted)
+    assert len(lost_hole_names) == 0, "9 px themed icons lost meaningful enclosed gaps"
     print(str(count) + " themed icons match standalone faces and have distinct raster silhouettes at every size from 9 to 20 px")
     print(str(compact_checks) + " compact raster checks preserve the intended pieces and gaps at half coverage")
     print(str(topology_checks) + " icon rasters have measured ink pieces and enclosed gaps at half coverage")
