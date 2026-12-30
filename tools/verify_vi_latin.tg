@@ -9,9 +9,9 @@ import tigrfs_windows as fs
 from canvas import Canvas, load
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_font import TtfFont, TtfOutline
-from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern
 from daomaiui.text.true_type_outline import dui_ttf_outline
-from daomaiui.text.true_type_load import _dui_ttf_u8
+from daomaiui.text.true_type_load import _dui_ttf_u8, _dui_ttf_u32, _dui_ttf_i16
 from daomaiui.text.font_registry import dui_font_family_at, dui_font_family_len, dui_font_family_pick
 from display_text import tigr_display_text
 from ui_font_family import tigr_ui_label_family
@@ -58,6 +58,26 @@ def outline(face: DuiFace, gid: int) -> TtfOutline:
 def same_table(a: TtfFont, b: TtfFont, a_off: int, b_off: int, count: int) -> None:
     for i in range(count):
         assert _dui_ttf_u8(a, a_off + i) == _dui_ttf_u8(b, b_off + i)
+
+
+def check_semibold_kern(a: TtfFont, b: TtfFont) -> None:
+    """Allow only the two measured Original Semibold pair adjustments."""
+    po: int = dui_ttf_glyph_index(a, ord("P")) * 65536 + dui_ttf_glyph_index(a, ord("o"))
+    tr: int = dui_ttf_glyph_index(a, ord("T")) * 65536 + dui_ttf_glyph_index(a, ord("r"))
+    assert b.kern_count == a.kern_count + 1
+    assert dui_ttf_kern(a, po // 65536, po % 65536) == 0
+    assert dui_ttf_kern(b, po // 65536, po % 65536) == -35
+    assert dui_ttf_kern(a, tr // 65536, tr % 65536) != -80
+    assert dui_ttf_kern(b, tr // 65536, tr % 65536) == -80
+    for i in range(a.kern_count):
+        key: int = _dui_ttf_u32(a, a.kern_pairs + 6 * i)
+        if key != tr:
+            assert key != po
+            assert dui_ttf_kern(b, key // 65536, key % 65536) == _dui_ttf_i16(a, a.kern_pairs + 6 * i + 4)
+    for i in range(b.kern_count):
+        key: int = _dui_ttf_u32(b, b.kern_pairs + 6 * i)
+        if key != po and key != tr:
+            assert dui_ttf_kern(a, key // 65536, key % 65536) == _dui_ttf_i16(b, b.kern_pairs + 6 * i + 4)
 
 def raster(face: DuiFace, ch: str, px: int, phase: int) -> Canvas:
     c: Canvas = Canvas(92, px * 5 + 24)
@@ -125,10 +145,14 @@ def check_face(before_root: str, after_root: str, role: int, px: int,
     b: TtfFont = new.font
     assert a.err == 0 and b.err == 0 and a.num_glyphs == b.num_glyphs
     assert a.units_per_em == b.units_per_em and a.ascent == b.ascent and a.descent == b.descent
-    assert a.len_cmap == b.len_cmap and a.len_kern == b.len_kern
+    assert a.len_cmap == b.len_cmap
     assert a.len_hmtx == b.len_hmtx and a.num_hmetrics == b.num_hmetrics
     same_table(a, b, a.off_cmap, b.off_cmap, a.len_cmap)
-    same_table(a, b, a.off_kern, b.off_kern, a.len_kern)
+    if role == 1:
+        check_semibold_kern(a, b)
+    else:
+        assert a.len_kern == b.len_kern
+        same_table(a, b, a.off_kern, b.off_kern, a.len_kern)
     latin: dict[int, list[int]] = {}
     for row in rows:
         if row[0] == role and row[1] == px:
@@ -171,6 +195,9 @@ def check_face(before_root: str, after_root: str, role: int, px: int,
 def main() -> None:
     before_root: str = sys.argv[1]
     after_root: str = sys.argv[2]
+    scalable_old: TtfFont = load(before_root + "/app/TigrUI-Semibold.ttf").font
+    scalable_new: TtfFont = load(after_root + "/app/TigrUI-Semibold.ttf").font
+    check_semibold_kern(scalable_old, scalable_new)
     rows: list[list[int]] = read_rows(sys.argv[3])
     total_latin: int = 0
     for role in range(3):

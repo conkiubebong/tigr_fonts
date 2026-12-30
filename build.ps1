@@ -40,6 +40,7 @@ try {
         # Retain a reproducible verifier fixture outside the distributable ZIP.
         $calibration = (New-Item -ItemType Directory -Force 'work/vi-compatible-calibration/app/hint').FullName
         foreach ($role in @('Regular','Semibold','Bold')) {
+            Copy-Item -LiteralPath "fonts/app/TigrUI-$role.ttf" -Destination (Split-Path $calibration) -Force
             foreach ($px in 9..20) {
                 Copy-Item -LiteralPath "fonts/app/hint/TigrUI-$role-$px.ttf" -Destination $calibration -Force
             }

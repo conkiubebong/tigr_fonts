@@ -47,10 +47,14 @@ Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 
 Ở các cỡ 9, 11, 14 và 19 px, face Original có thêm 49 vị trí phụ âm Latin
 trong `data/latin-optical.tsv` và dấu của 20 chữ Việt thường do Tigr tự vẽ.
-Thân chữ Việt, cmap, advance và kerning được giữ nguyên. Khi build với font
-Selawik để tạo face Compatible, `build.ps1` lưu 36 face Original chưa chỉnh ở
+Original Semibold còn chỉnh khoảng cách `Po` và `Tr` trên bản scalable và các
+bản 9–32 px; các outline, cmap và advance không đổi. Trên tập holdout vai trò
+Semibold, điểm dòng Original tăng từ 65,8% lên 72,8%. Khi build với font
+Selawik để tạo face Compatible, `build.ps1` lưu ba face scalable và 36 face
+Original chưa chỉnh ở
 `work/vi-compatible-calibration`, tạo face Compatible từ bộ này, rồi sinh lại
-face Original cuối. Thư mục hiệu chuẩn chỉ dùng để kiểm thử, không nằm trong ZIP.
+face Original cuối. Vì vậy khoảng cách của Compatible giữ nguyên. Thư mục
+hiệu chuẩn chỉ dùng để kiểm thử, không nằm trong ZIP.
 Sau khi giải nén ZIP vào `work/unpacked`, kiểm hai phần bằng:
 
 ```powershell

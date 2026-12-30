@@ -692,6 +692,19 @@ def add_label_spaces(font: Font, space: int, digit: int) -> None:
     font.add(0x2060, 0, Outline())
 
 
+def tune_semibold_spacing(font: Font) -> None:
+    """Correct the measured Po and Tr spacing of Original Semibold."""
+    if font.weight_class != 600:
+        return
+    lefts: list[str] = ["P", "T"]
+    rights: list[str] = ["o", "r"]
+    values: list[int] = [-35, -80]
+    for i in range(len(lefts)):
+        left: int = font.cps.index(ord(lefts[i]))
+        right: int = font.cps.index(ord(rights[i]))
+        font.kern[left * 65536 + right] = values[i]
+
+
 # Original Tigr mark adjustments for the most common singly accented
 # Vietnamese lowercase letters. Their Latin bodies retain their outlines.
 VI_MARK_CHARS: str = "áàảãạéèẻẽẹóòỏõọúùủũụ"
@@ -736,6 +749,8 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
     digit: int = scalable.advances[scalable.cps.index(48)]
     add_label_spaces(scalable, space, digit)
     add_ui_kerning(scalable)
+    if not calibration:
+        tune_semibold_spacing(scalable)
     emit(scalable, "fonts\\app\\TigrUI-" + face + ".ttf")
     for px in range(9, 33):
         hint: Style = Style(hint_weight, 93, 0, CAP_ROUND)
@@ -744,6 +759,8 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
         fit_ui_variant(hinted, scalable, hint)
         add_label_spaces(hinted, space, digit)
         add_ui_kerning(hinted)
+        if not calibration:
+            tune_semibold_spacing(hinted)
         if px <= 20:
             replay_glyph_edits(hinted, face, px, "data/glyph_edits.tsv")
             if not calibration:

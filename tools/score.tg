@@ -1172,7 +1172,10 @@ def verify_optical_ui(root: str, calibration_root: str = "") -> None:
     for role in range(len(weights)):
         name: str = weights[role]
         original_path: str = app + "/TigrUI-" + name + ".ttf"
-        base: TtfFont = load(original_path).font
+        # Compatible faces use the unadjusted calibration pass. Original
+        # spacing can be refined independently in the final pass.
+        base_path: str = original_path if calibration_root == "" else calibration_app + "/TigrUI-" + name + ".ttf"
+        base: TtfFont = load(base_path).font
         fitted_marks: list[list[list[int]]] = VIETNAMESE_REGULAR if role == 0 else (VIETNAMESE_SEMIBOLD if role == 1 else VIETNAMESE_BOLD)
         for px in range(9, 21):
             path: str = app + "/hint/TigrUI-Compatible-" + name + "-" + str(px) + ".ttf"
