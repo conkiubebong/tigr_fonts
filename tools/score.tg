@@ -984,8 +984,17 @@ def verify_vietnamese_body(original: TtfFont, candidate: TtfFont, row: list[int]
     before_y: list[int] = before.ys[:expected_count]
     after_x: list[int] = actual.xs[:body_count]
     after_y: list[int] = actual.ys[:body_count]
-    assert min(before_x) == min(after_x) and max(before_x) == max(after_x), "Vietnamese body width changed: " + chr(cp)
-    assert min(before_y) == min(after_y) and max(before_y) == max(after_y), "Vietnamese body height changed: " + chr(cp)
+    if role == 1 and px == 14 and cp == 7843 and px * 65536 + cp in SEMIBOLD_PLAIN_A_TARGETS:
+        # This one optical face deliberately reuses the finished plain Tigr a.
+        donor: TtfOutline = TtfOutline()
+        base_id: int = dui_ttf_glyph_index(candidate, 97)
+        assert base_id > 0 and dui_ttf_outline(candidate, base_id, donor)
+        assert body_count == len(donor.xs) and after_x == donor.xs and after_y == donor.ys
+        assert actual.on[:body_count] == donor.on and actual.ends[:len(donor.ends)] == donor.ends
+        assert dui_ttf_advance(candidate, gid) == dui_ttf_advance(original, dui_ttf_glyph_index(original, cp))
+    else:
+        assert min(before_x) == min(after_x) and max(before_x) == max(after_x), "Vietnamese body width changed: " + chr(cp)
+        assert min(before_y) == min(after_y) and max(before_y) == max(after_y), "Vietnamese body height changed: " + chr(cp)
     if len(row) == 5 and row[2] == 1:
         donor: TtfOutline = TtfOutline()
         base_id: int = dui_ttf_glyph_index(candidate, row[1])
@@ -1319,7 +1328,7 @@ def verify_plain_vi_bodies(root: str) -> None:
         source: TtfFont = load(app + "/hint/TigrUI-Semibold-" + str(px) + ".ttf").font
         donor: TtfOutline = TtfOutline()
         assert dui_ttf_outline(standard.font, dui_ttf_glyph_index(standard.font, 97), donor)
-        for cp in [224, 225, 227]:
+        for cp in [224, 225, 227, 7843]:
             if px * 65536 + cp not in SEMIBOLD_PLAIN_A_TARGETS:
                 continue
             old: TtfOutline = TtfOutline()

@@ -578,7 +578,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, lat
         for accent_cp in [224, 7841, 7843]:
             reuse_fitted_vietnamese_body(font, base, fitted, glyph_ids, accent_cp, 97, font.glyphs[a_slot])
     if role == 1 and px in SEMIBOLD_PLAIN_A_PX:
-        for cp in [224, 225, 227]:
+        for cp in [224, 225, 227, 7843]:
             if px * 65536 + cp in SEMIBOLD_PLAIN_A_TARGETS:
                 reuse_plain_vietnamese_body(font, base, fitted, glyph_ids, cp, 97)
     if role == 1 and px == 11:
