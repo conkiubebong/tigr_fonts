@@ -775,7 +775,7 @@ LF. Artifact `app-fonts` trên GitHub Actions đi kèm `app-fonts.zip.sha256`.
 daomai install -y tigr_fs
 daomai install -y tigr_win32
 daomai install -y tigr_daomaiui
-.\tools\build-app-package.ps1 -Archive work/app-fonts.zip
+.\tools\build-app-package.ps1 -Archive work/app-fonts.zip -CalibrationOut work/ci-calibration
 ```
 
 Gói ứng dụng dùng lại tệp nguồn trong `work/noto/`: AOSP Droid Sans cho chữ Hán,
@@ -785,11 +785,11 @@ các URL tải trỏ tới commit cố định của upstream. Gói vẫn có th
 Các glyph console được chọn từ [Noto Sans Mono](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosansmono) giữ độ rộng ô Tigr và mang theo giấy phép SIL OFL 1.1 trong gói.
 
 Trên Linux hoặc macOS, chuẩn bị `tigr_fs` và `tigr_daomaiui` trong `modules/`
-rồi chạy từ thư mục mã nguồn. Với DaoMai 0.2.64, dùng Windows hoặc Linux x64
+rồi chạy từ thư mục mã nguồn. Với DaoMai 0.2.71, dùng Windows hoặc Linux x64
 để cài module trước khi chép sang macOS. Dùng SHA-256 nhận từ nơi phát hành gói.
 
 ```bash
-bash tools/verify-app-package.sh /path/to/app-fonts.zip "$package_sha256" work/font-preview
+bash tools/verify-app-package.sh /path/to/app-fonts.zip "$package_sha256" work/font-preview work/ci-calibration
 ```
 
 Bài kiểm xác minh checksum gói và các tệp bên trong, rồi dùng DaoMaiUI để

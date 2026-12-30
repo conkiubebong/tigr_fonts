@@ -69,12 +69,12 @@ jobs:
         id: package
         shell: pwsh
         run: |
-          ./tools/build-app-package.ps1 -Archive "$env:RUNNER_TEMP/app-fonts.zip" -CalibrationOut "$env:RUNNER_TEMP/font-calibration"
+          ./tools/build-app-package.ps1 -Archive "$env:RUNNER_TEMP/app-fonts.zip" -CalibrationOut 'work/ci-calibration'
           $hash = (Get-FileHash -LiteralPath "$env:RUNNER_TEMP/app-fonts.zip").Hash.ToLowerInvariant()
           [IO.File]::WriteAllText("$env:RUNNER_TEMP/app-fonts.zip.sha256", "$hash  app-fonts.zip" + [char]10, [Text.Encoding]::ASCII)
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           $snapshot = "$env:RUNNER_TEMP/font-modules.tar.gz"
-          tar -czf "$snapshot" modules tigr.modules.lock
+          tar -czf "$snapshot" modules tigr.modules.lock work/ci-calibration
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $hash = (Get-FileHash -LiteralPath $snapshot).Hash.ToLowerInvariant()
           "modules-sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
@@ -134,7 +134,7 @@ jobs:
             $paths += @('--path', $module.FullName)
           }
           $fonts = "$env:RUNNER_TEMP/font-cache-stress/fonts"
-          $calibration = "$env:RUNNER_TEMP/font-calibration"
+          $calibration = 'work/ci-calibration'
           $optical = & daomai run --native --mem-stats --features font-existing-output @paths tools/score.tg -- verify-optical-ui $fonts $calibration 2>&1
           $optical | Write-Host
           if ($LASTEXITCODE -ne 0 -or ($optical -join "`n") -notmatch 'mem: .*live=0 ') {
@@ -211,7 +211,7 @@ jobs:
         env:
           PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          bash tools/verify-app-package.sh "$RUNNER_TEMP/app-fonts/app-fonts.zip" "$PACKAGE_SHA256" "$RUNNER_TEMP/font-preview"
+          bash tools/verify-app-package.sh "$RUNNER_TEMP/app-fonts/app-fonts.zip" "$PACKAGE_SHA256" "$RUNNER_TEMP/font-preview" work/ci-calibration
       - uses: actions/upload-artifact@v4
         with:
           name: font-preview-macos-${{ matrix.arch }}
@@ -256,7 +256,7 @@ jobs:
         env:
           PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          bash tools/verify-app-package.sh "$RUNNER_TEMP/app-fonts/app-fonts.zip" "$PACKAGE_SHA256" "$RUNNER_TEMP/font-preview"
+          bash tools/verify-app-package.sh "$RUNNER_TEMP/app-fonts/app-fonts.zip" "$PACKAGE_SHA256" "$RUNNER_TEMP/font-preview" work/ci-calibration
       - uses: actions/upload-artifact@v4
         with:
           name: font-preview-linux-x64

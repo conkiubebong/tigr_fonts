@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 3 || ! $2 =~ ^[0-9a-fA-F]{64}$ ]]; then
-    echo "Usage: bash tools/verify-app-package.sh <archive.zip> <sha256> <preview-dir>" >&2
+if [[ ( $# -ne 3 && $# -ne 4 ) || ! $2 =~ ^[0-9a-fA-F]{64}$ ]]; then
+    echo "Usage: bash tools/verify-app-package.sh <archive.zip> <sha256> <preview-dir> [calibration-dir]" >&2
     exit 2
 fi
 
@@ -10,6 +10,11 @@ archive="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
 expected="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
 mkdir -p "$3"
 preview="$(cd "$3" && pwd -P)"
+calibration=""
+if [[ $# -eq 4 ]]; then
+    [[ -f "$4/app/hint/TigrUI-Regular-9.ttf" ]] || { echo "Calibration faces missing" >&2; exit 2; }
+    calibration="$(cd "$4" && pwd -P)"
+fi
 compiler="${DAOMAI:-daomai}"
 workspace="$(mktemp -d)"
 trap 'rm -rf -- "$workspace"' EXIT
@@ -39,7 +44,11 @@ else
     }
 fi
 
-score verify-optical-ui "$fonts"
+if [[ -n "$calibration" ]]; then
+    score verify-optical-ui "$fonts" "$calibration"
+else
+    score verify-optical-ui "$fonts"
+fi
 score verify-compatible-bold "$fonts"
 score verify-role-pixels "$fonts"
 score verify-percent "$fonts"
