@@ -205,6 +205,25 @@ def fit_semibold_right_stems11(font: Font, base: TtfFont, glyph_ids: dict[int, i
         assert min(glyph.xs) == left and max(glyph.xs) < right
 
 
+def fit_semibold_bowls11(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
+    """Restore the outside b/p bowls and the inner g bowl at 11 px without changing advances."""
+    for cp in [98, 112]:
+        gid: int = dui_ttf_glyph_index(base, cp)
+        assert gid > 0
+        glyph: Outline = font.glyphs[glyph_ids[gid]]
+        for i in range(len(glyph.xs)):
+            reach: int = min(70, max(0, glyph.xs[i] - 443))
+            height: int = min(140, max(0, 230 - abs(glyph.ys[i] - 261)))
+            glyph.xs[i] += (42 * reach * height + 4900) // 9800
+    gid: int = dui_ttf_glyph_index(base, 103)
+    assert gid > 0
+    glyph: Outline = font.glyphs[glyph_ids[gid]]
+    for i in range(glyph.ends[0] + 1):
+        reach: int = min(50, max(0, 174 - glyph.xs[i]))
+        height: int = min(110, max(0, 160 - abs(glyph.ys[i] - 251)))
+        glyph.xs[i] += (40 * reach * height + 2750) // 5500
+
+
 def fit_semibold_a15_counter(font: Font, base: TtfFont, glyph_ids: dict[int, int]) -> None:
     """Thin Tigr's 15 px a and open its upper pocket without detaching the bowl."""
     gid: int = dui_ttf_glyph_index(base, 97)
@@ -454,6 +473,7 @@ def emit_size(app: str, role: int, px: int, base: TtfFont, selawik: TtfFont, met
             fit_semibold_a11_body(font, base, fitted, glyph_ids, row)
         fit_semibold_horn11(font, base, glyph_ids)
         fit_semibold_right_stems11(font, base, glyph_ids)
+        fit_semibold_bowls11(font, base, glyph_ids)
     if role == 1 and px == 15:
         fit_semibold_a15_counter(font, base, glyph_ids)
     if role == 0 and px == 20:
