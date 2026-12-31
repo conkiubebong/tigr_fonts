@@ -142,7 +142,7 @@ jobs:
           }
           $original = & daomai run --native --mem-stats --features font-existing-output @paths tools/verify_vi_latin.tg -- $calibration $fonts data/latin-optical.tsv 2>&1
           $original | Write-Host
-          if ($LASTEXITCODE -ne 0 -or ($original -join "`n") -notmatch 'gate faces=12 Latin=49 Vietnamese=240' -or
+          if ($LASTEXITCODE -ne 0 -or ($original -join "`n") -notmatch 'gate faces=12 Latin TSV=49 \(45 replayed, 4 superseded at Semibold 11\) Vietnamese=240' -or
               ($original -join "`n") -notmatch 'mem: .*live=0 ') {
             throw 'Packaged original contour verification failed'
           }
