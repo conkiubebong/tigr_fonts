@@ -5,6 +5,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 does not load the ZIP types by itself.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $Archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Archive)
 if ($CalibrationOut) {
     $CalibrationOut = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CalibrationOut)
