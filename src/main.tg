@@ -465,6 +465,14 @@ def fit_original_mono_width(font: Font) -> None:
             shape.xs[point] = 563 + ((shape.xs[point] - 563) * factor + 500) // 1000
 
 
+def fit_original_mono_i_foot(font: Font) -> None:
+    """Give U+0069 a visible foot while preserving its fixed 1126-unit cell."""
+    gid: int = font.cps.index(105)
+    shape: Outline = font.glyphs[gid]
+    pen: Style = Style(0, 100, 0, CAP_BUTT)
+    shape.add([183.0, 943.0, 943.0, 183.0], [-28.0, -28.0, 102.0, 102.0], pen)
+
+
 DIGIT_CHARS: str = "0123456789.,:+-%"
 DIGIT_ADVANCE: list[int] = [552, 333, 517, 529, 569, 544, 513, 503, 563, 513, 227, 227, 227, 528, 479, 687]
 DIGIT_DY: list[int] = [0, 50, 25, 25, -25, 50, 0, -25, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -484,7 +492,7 @@ DIGIT_PATHS: list[str] = [
     "0|125,35 70,-115",
     "0|110,450|110,30",
     "0|90,330 420,330|255,505 255,155",
-    "0|75,330 405,330",
+    "0|75,260 405,260",
     "0|90,30 530,680|@130,560,88,100,0,360|@500,125,88,100,0,360",
 ]
 
@@ -537,7 +545,7 @@ def make_digits_original(optical14: bool = False) -> Font:
                 digits_rounded_box(outline, cx - 140, cy - 150, cx + 140, cy + 150, 60, False)
                 digits_rounded_box(outline, cx - 60, cy - 70, cx + 60, cy + 70, 20, True)
         else:
-            weight: int = 92 if ch == "%" else 106
+            weight: int = 92 if ch == "%" else 78 if ch == "-" else 106
             draw(outline, DIGIT_PATHS[i], 0, 0, 0, Style(weight, 100, 0, CAP_ROUND))
         digits_centre(outline, DIGIT_ADVANCE[i])
         shift_y: int = -10 if ch == "%" else DIGIT_DY[i]
@@ -881,6 +889,8 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
         hint: Style = Style(hint_weight, 93, 0, CAP_ROUND)
         hint.px = px
         source: Font = scalable
+        if face == "Semibold" and px == 11 and not calibration:
+            hint.ui_xheight = 520
         if face == "Semibold" and px == 12 and not calibration:
             special_style: Style = Style(base_weight, 100, 0, CAP_ROUND)
             special_style.fitted = True
@@ -899,7 +909,7 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
             tune_semibold_spacing(hinted)
         if px <= 20:
             replay_glyph_edits(hinted, face, px, "data/glyph_edits.tsv")
-            if not calibration and not (face == "Semibold" and px == 12):
+            if not calibration and not (face == "Semibold" and px in [11, 12]):
                 replay_latin_optical(hinted, face, px, "data/latin-optical.tsv")
         if px in [9, 11, 14, 19] and not calibration:
             assert fit_original_vi_marks(hinted) == 20
@@ -949,6 +959,7 @@ def main() -> None:
     if not calibration:
         fit_original_mono(mono_face)
         fit_original_mono_width(mono_face)
+        fit_original_mono_i_foot(mono_face)
     emit(mono_face, "fonts\\app\\TigrMono-Regular.ttf")
     emit(make_digits_calibration() if calibration else make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
     if not calibration:

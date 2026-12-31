@@ -6,6 +6,7 @@ Run: daomai run --native --mem-stats --path src --path modules/tigr_daomaiui
 """
 import sys
 import tigrfs_windows as fs
+from sha2 import sha256_hex
 from canvas import Canvas, load
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_font import TtfFont, TtfOutline
@@ -91,7 +92,7 @@ def raster(face: DuiFace, ch: str, px: int, phase: int) -> Canvas:
     assert ink > 0, "empty glyph"
     return c
 
-def check_vi(old: DuiFace, new: DuiFace, px: int) -> int:
+def check_vi(old: DuiFace, new: DuiFace, px: int, unchanged_body: bool = True) -> int:
     minimum: int = 32767
     for i in range(len(VI)):
         cp: int = ord(VI[i])
@@ -104,7 +105,10 @@ def check_vi(old: DuiFace, new: DuiFace, px: int) -> int:
         n: int = parts.body_count
         assert n > 0 and n < len(a.xs)
         assert a.ends == b.ends and a.on == b.on
-        assert a.xs[:n] == b.xs[:n] and a.ys[:n] == b.ys[:n], "Vietnamese body/counter changed"
+        if unchanged_body:
+            assert a.xs[:n] == b.xs[:n] and a.ys[:n] == b.ys[:n], "Vietnamese body/counter changed"
+        else:
+            assert a.xs[:n] == b.xs[:n], "Semibold 11 px changed horizontal Vietnamese body"
         assert a.xs != b.xs or a.ys != b.ys, "Vietnamese mark unchanged"
         assert dui_ttf_advance(old.font, old_gid) == dui_ttf_advance(new.font, new_gid)
         clearance: int = min(b.ys[n:]) - max(b.ys[:n])
@@ -153,6 +157,39 @@ def check_face(before_root: str, after_root: str, role: int, px: int,
     else:
         assert a.len_kern == b.len_kern
         same_table(a, b, a.off_kern, b.off_kern, a.len_kern)
+    if role == 1 and px == 11:
+        # The 500 -> 520 design-x-height mapping intentionally refits every
+        # outline, so the ordinary glyph-only differential is inapplicable.
+        # Pin the measured original-Tigr face, then retain independent
+        # cmap/advance/kern, mark, NFC/NFD, clipping and fallback checks.
+        assert sha256_hex(fs.read_file(after_root + path)) == "ba637175db4439a19fba52da49f7c0feb9bd7e04d6872fd70d19f6be166b3d32"
+        vi_gids: list[int] = [dui_ttf_glyph_index(a, ord(ch)) for ch in VI]
+        assert len(vi_gids) == 20 and 0 not in vi_gids
+        x_exceptions: int = 0
+        for gid in range(a.num_glyphs):
+            assert dui_ttf_advance(a, gid) == dui_ttf_advance(b, gid)
+            old_shape: TtfOutline = TtfOutline()
+            new_shape: TtfOutline = TtfOutline()
+            aa: bool = dui_ttf_outline(a, gid, old_shape)
+            bb: bool = dui_ttf_outline(b, gid, new_shape)
+            assert aa == bb, "Semibold 11 px outline coverage drift " + str(gid)
+            if aa:
+                assert old_shape.ends == new_shape.ends and old_shape.on == new_shape.on, "Semibold 11 px topology drift " + str(gid)
+            if aa and old_shape.xs != new_shape.xs:
+                assert gid in vi_gids, "Semibold 11 px non-Vietnamese X drift " + str(gid)
+                x_exceptions += 1
+        assert x_exceptions == 20
+        print("Semibold 11 px all 598 glyphs keep topology; horizontal contour changes limited to 20 Vietnamese marks")
+        clearance: int = check_vi(old, new, px, False)
+        family: int = tigr_ui_label_family(after_root, "vi-VN", WEIGHTS[role], px, False, False)
+        assert family > 0 and dui_font_family_len(family) == 2
+        fitted: int = dui_font_family_at(family, 0)
+        scalable: int = dui_font_family_at(family, 1)
+        for ch in VI:
+            assert dui_font_family_pick(family, ord(ch)) == fitted
+        assert dui_font_family_pick(family, ord("あ")) == scalable
+        print("face Semibold 11px hint-only refit=597 cmap/598 advances, kern, VI=20 clearance=" + str(clearance) + " NFC-NFD/fallback/raster=pass; four legacy Latin offsets superseded")
+        return
     latin: dict[int, list[int]] = {}
     for row in rows:
         if row[0] == role and row[1] == px:
@@ -207,6 +244,11 @@ def main() -> None:
                 if row[0] == role and row[1] == px:
                     total_latin += 1
     assert total_latin == len(rows), "unused Latin row"
-    print("gate faces=12 Latin=" + str(total_latin) + " Vietnamese=240; all other glyphs identical")
+    skipped: int = 0
+    for row in rows:
+        if row[0] == 1 and row[1] == 11:
+            skipped += 1
+    assert skipped == 4
+    print("gate faces=12 Latin TSV=" + str(total_latin) + " (" + str(total_latin - skipped) + " replayed, " + str(skipped) + " superseded at Semibold 11) Vietnamese=240; other 11 faces preserve unlisted glyphs")
 
 main()

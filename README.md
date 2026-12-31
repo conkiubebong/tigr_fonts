@@ -49,10 +49,11 @@ Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 trong `data/latin-optical.tsv` và dấu của 20 chữ Việt thường do Tigr tự vẽ.
 Original Semibold còn chỉnh khoảng cách `Po` và `Tr` trên bản scalable và các
 bản 9–32 px; các outline, cmap và advance không đổi. Trên tập holdout vai trò
-Semibold, điểm dòng Original tăng từ 65,8% lên 73,2%. Riêng Semibold 12 px
+Semibold, điểm dòng Original tăng từ 65,8% lên 73,4%. Riêng Semibold 12 px
 dùng x-height 520 thay vì 500 đơn vị; ở cỡ này, điểm independent tăng
-6,3–10,4 điểm phần trăm theo bốn ngôn ngữ Latin đã đo. Các cỡ khác giữ
-nguyên hình nét. Khi build với font
+6,3–10,4 điểm phần trăm theo bốn ngôn ngữ Latin đã đo. Semibold 11 px
+cũng dùng x-height 520 trong bản khớp pixel và giữ x-height của bản scalable;
+hai cỡ 11 và 12 px không dùng lại vị trí Latin cũ. Khi build với font
 Selawik để tạo face Compatible, `build.ps1` lưu ba face scalable và 36 face
 Original chưa chỉnh ở
 `work/vi-compatible-calibration`, tạo face Compatible từ bộ này, rồi sinh lại
@@ -269,8 +270,8 @@ và MIT của Feather. Bộ `TigrApp-Icons.ttf` vẫn dùng toàn bộ hình do 
 
 `tools/score.tg` vẽ font đối chứng và Tigr bằng cùng renderer DaoMaiUI; điểm vùng mực
 = 1 − Σ|a−b| / Σmax(a,b). Trên tập holdout 9–20 px của face **Original**,
-điểm dòng trung bình hiện là Regular 69,8%, Semibold 73,2%, Bold 70,6%,
-chữ số 58,4% và console 57,9%. Đây là điểm gần hình đối chứng, không phải
+điểm dòng trung bình hiện là Regular 69,8%, Semibold 73,4%, Bold 70,6%,
+chữ số 59,4% và console 58,6%. Đây là điểm gần hình đối chứng, không phải
 điểm đọc được, và còn xa cổng 95%. Bộ icon **Compatible** dùng Lucide đã ghim
 đạt 100% ở phép so cùng font, gồm 1.539 mã; icon do Tigr tự thiết kế được
 kiểm độ rõ riêng. Dùng DaoMaiUI v0.4.15 để tái lập các phép đo này.
@@ -567,8 +568,8 @@ Với số Original tự vẽ theo MIT, truyền `compatible=False`: bản
 ngưỡng phủ 32/64/128. Tính `px = dui_fonts_size_px(pt, scale_permille)` trước,
 rồi dùng **cùng** `px` cho `tigr_ui_role_font` và `dui_font_handle`; 7 pt tại
 100/125/150/200% DPI tương ứng 9/12/14/19 px. Bản Compatible vẫn là mặc định.
-Trên cùng tập 9–20 px, Original mới đạt 57,5% độc lập, 55,7% holdout và
-58,5% fresh; các số này còn thấp hơn bản Compatible nên chưa phải mục tiêu cuối.
+Trên cùng tập 9–20 px, Original đạt 58,4% độc lập, 56,1% holdout và
+59,2% fresh; các số này còn thấp hơn bản Compatible nên chưa phải mục tiêu cuối.
 Ở 12 px và 15–20 px, bản console dùng `g` hai tầng do Tigr vẽ.
 Ở các cỡ được chọn qua phép đo, console dùng nét Tigr cho vai của `r`,
 móc và thanh ngang của `f`, cùng đường cong của `s` và `S`.
@@ -592,8 +593,8 @@ chữ mang dấu móc.
 Bản `TigrMono-Regular.ttf` tự vẽ được căn lại chiều cao và phân biệt nét của
 `1`, `l`, `I`. Một số nét ASCII được thu nhẹ trong ô đơn cách 1126 đơn vị;
 `n` được căn riêng để giữ điểm tiếng Việt 11 px. Trên tập console holdout
-9–20 px, độ giống dòng tăng từ 46,2% lên 54,8%; tập độc lập tăng từ 48,7%
-lên 57,1%, tập fresh đạt 58,6%. Các điểm này vẫn dưới mục tiêu
+9–20 px, độ giống dòng tăng từ 46,2% lên 55,4%; tập độc lập tăng từ 48,7%
+lên 57,6%, tập fresh đạt 59,9%. Các điểm này vẫn dưới mục tiêu
 95%, nên bản Compatible tiếp tục là lựa chọn khi cần độ giống cao hơn.
 Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
 glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
@@ -798,6 +799,14 @@ Manifest khớp 298/298 tệp; so với gói `012f87b`, chỉ ba face được t
 thêm một face chữ số 14 px. Kiểm `verify-optical-ui`, `verify-role-pixels`,
 `verify-ui-metrics`, dấu Việt, tám locale ở bốn mức DPI và stress 32 vòng đều
 đạt `live=0`. Đây là kết quả build cục bộ; điểm chữ Original vẫn dưới 95%.
+
+Gói tiếp theo chỉnh nét dấu trừ của Digits, chân chữ `i` của Mono và
+Semibold 11 px có SHA-256
+`804123A60B637D5606C922610138E8AADC39EC069801AD095FCADC6ACF6A3C82`.
+Trên tập holdout 9–20 px, Digits Original tăng 58,4% lên 59,4%, Mono
+Original 57,9% lên 58,6%; Regular và Bold giữ nguyên. Cả 60 ô vai trò × cỡ
+đều không giảm. Bản Compatible giữ nguyên số đo và chỉ bốn face trong gói
+thay đổi so với gói trước. Xem log và phép đo tại `work/evidence/combined-v3`.
 
 ### Tạo và kiểm gói font ứng dụng
 
