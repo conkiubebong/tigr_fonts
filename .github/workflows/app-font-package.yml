@@ -108,7 +108,7 @@ jobs:
           $preview = Join-Path $unpacked 'preview'
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/app-fonts.zip" -DestinationPath $unpacked
           $manifest = Get-Content -LiteralPath (Join-Path $unpacked 'SHA256SUMS')
-          if ($manifest.Count -ne 297) { throw 'Unexpected app font manifest size' }
+          if ($manifest.Count -ne 298) { throw 'Unexpected app font manifest size' }
           foreach ($line in $manifest) {
             if ($line -notmatch '^([0-9a-f]{64})  (.+)$') { throw 'Malformed app font manifest' }
             $actual = (Get-FileHash -LiteralPath (Join-Path $unpacked $Matches[2]) -Algorithm SHA256).Hash.ToLowerInvariant()
