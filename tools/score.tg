@@ -426,6 +426,7 @@ def verify_kerning(font: TtfFont, native_examples: bool = True) -> list[int]:
 def verify_ui_metrics(app: str) -> None:
     count: int = 0
     checked_pairs: int = 0
+    jamo_fallback: int = 0
     for weight in ["Regular", "Semibold", "Bold"]:
         base: DuiFace = load(app + "/TigrUI-" + weight + ".ttf")
         base_pairs: list[int] = verify_kerning(base.font)
@@ -440,16 +441,25 @@ def verify_ui_metrics(app: str) -> None:
             for cp in range(32, 8192):
                 g: int = dui_ttf_glyph_index(fitted.font, cp)
                 original: int = dui_ttf_glyph_index(base.font, cp)
+                if 0x1100 <= cp <= 0x11FF:
+                    # Compact pixel faces leave standalone Jamo to the scalable
+                    # face selected by the application font family.
+                    assert g == 0, "hinted Jamo bypasses scalable fallback"
+                    if original > 0:
+                        jamo_fallback += 1
+                    continue
                 assert (g > 0) == (original > 0), "cmap differs: " + weight + " " + str(px) + "px " + str(cp)
                 if g == 0:
                     continue
                 assert dui_ttf_advance(fitted.font, g) == dui_ttf_advance(base.font, original), "advance differs: " + weight + " " + str(px) + "px " + str(cp)
                 count += 1
     assert count > 0
+    assert jamo_fallback > 0, "scalable Jamo fallback was not checked"
     assert load(app + "/TigrMono-Regular.ttf").font.kern_count == 0
     assert load(app + "/TigrDigits-Regular.ttf").font.kern_count == 0
     print("matched UI advances " + str(count) + " across 72 faces")
     print("matched UI kerning " + str(checked_pairs) + " across 72 faces")
+    print("standalone Jamo fallback slots " + str(jamo_fallback) + " across 72 faces")
 
 
 def box(face: DuiFace, ch: str) -> str:

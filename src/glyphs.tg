@@ -301,7 +301,7 @@ def draw_mark(out: Outline, kind: int, dx: int, dy: int, st: Style, pen: Style) 
 def rise(y: float, st: Style) -> float:
     """Design height to font units on a fitted face: baseline on 0, the ink of x and H at fit.tg's heights."""
     half: float = float(st.weight) * 0.5
-    low: float = float(XHEIGHT) - half
+    low: float = float(st.ui_xheight) - half
     high: float = (st.tall if st.tall > 0.0 else float(CAPHEIGHT)) - half
     if y < 0.0:
         return y + half

@@ -1213,6 +1213,32 @@ def console_preview(output: str, root: str) -> None:
     sheet.save(output + "/console-optical.bmp")
     print(str(count) + " console labels rendered with fixed cells at 8–21 physical pixels")
 
+
+def digits_original_preview(output: str, root: str) -> None:
+    """Check the Original numeric face chosen after DPI conversion and render it."""
+    scalable: int = dui_fonts_load_file(root + "/app/TigrDigits-Regular.ttf")
+    optical: int = dui_fonts_load_file(root + "/app/hint/TigrDigits-Original-14.ttf")
+    compatible: int = dui_fonts_load_file(root + "/app/hint/TigrDigits-Compatible-14.ttf")
+    console: int = dui_fonts_load_file(root + "/app/TigrMono-Regular.ttf")
+    assert scalable > 0 and optical > 0 and compatible > 0 and console > 0
+    assert tigr_ui_role_font(root, "digits", 8, False) == scalable
+    assert tigr_ui_role_font(root, "digits", 21, False) == scalable
+    assert tigr_ui_role_font(root, "digits", 14, True) == compatible
+    assert tigr_ui_role_font(root, "console", 14, False) == console
+    sheet: Canvas = Canvas(440, 220)
+    scales: list[int] = [1000, 1250, 1500, 2000]
+    expected: list[int] = [9, 12, 14, 19]
+    for i in range(len(scales)):
+        px: int = dui_fonts_size_px(7, scales[i])
+        assert px == expected[i]
+        selected: int = tigr_ui_role_font(root, "digits", px, False)
+        assert selected == (optical if px == 14 else scalable)
+        width: int = draw(sheet, 8, 35 + i * 47, "-1,205.77% 09:48", selected, px, INK)
+        assert width > 0
+    prepare_output(output)
+    sheet.save(output + "/digits-original-dpi.bmp")
+    print("Original digits select 9/12/14/19 px at 100/125/150/200% DPI; Compatible and console unchanged")
+
 def jamo_coverage(root: str) -> None:
     """Require real Tigr outlines for standalone modern Korean Jamo in the app family."""
     lead_compat: str = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
@@ -1284,11 +1310,16 @@ def main() -> None:
     if out == "console-preview":
         console_preview(args[2], args[3])
         return
+    if out == "digits-original-preview":
+        digits_original_preview(args[2], args[3])
+        return
     if out == "locales":
         assert 4 <= len(args) and len(args) <= 6
         assert len(args) <= 4 or args[4] == "optical"
         assert len(args) <= 5 or args[5] == "stress"
         locale_faces(args[2], args[3], len(args) > 4, len(args) > 5)
+        if len(args) > 4:
+            digits_original_preview(args[2], args[3])
         return
     if out == "icon-compat":
         icon_compatibility(args[2], args[3], args[4])

@@ -1,0 +1,85 @@
+"""Verify the generated MIT Original numeric faces.
+
+    daomai run --native --mem-stats --path src --path tools --path modules/tigr_daomaiui tools/digits_original.tg -- fonts/app
+"""
+
+import sys
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.glyph_cache_entries import _dui_glyph_get_64
+from daomaiui.text.glyph_cache_text import _dui_glyph_blit
+from daomaiui.text.glyph_hint import dui_hint_wanted
+from daomaiui.text.true_type_font import TtfOutline
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+
+
+def phase_coverage(face: DuiFace, ch: str, px: int, phase: int) -> list[int]:
+    """Rasterize one glyph on the same fixed canvas used by glyph-profile."""
+    cp: int = ord(ch)
+    gid: int = dui_ttf_glyph_index(face.font, cp)
+    assert gid > 0
+    hint: bool = dui_hint_wanted(face, cp, px * 64)
+    entry: int = _dui_glyph_get_64(face, gid, px * 64, phase, hint)
+    c: Canvas = Canvas(36, 40)
+    _dui_glyph_blit(face, entry, c.pix, c.w, 0, 0, c.w, c.h,
+                    6 + face.e_left[entry], 28 - face.e_top[entry],
+                    0xFF000000, False, hint and face.light_face and px <= 12)
+    return [255 - (pixel & 255) for pixel in c.pix]
+
+
+def regions(coverage: list[int], ink: bool, cutoff: int) -> int:
+    """Count four-connected ink or eight-connected white regions."""
+    width: int = 36
+    remaining: list[bool] = [(pixel >= cutoff) == ink for pixel in coverage]
+    count: int = 0
+    for start in range(len(remaining)):
+        if not remaining[start]:
+            continue
+        count += 1
+        queue: list[int] = [start]
+        remaining[start] = False
+        head: int = 0
+        while head < len(queue):
+            at: int = queue[head]
+            col: int = at % width
+            head += 1
+            for dy in [-1, 0, 1]:
+                for dx in [-1, 0, 1]:
+                    if (dx == 0 and dy == 0) or (ink and dx != 0 and dy != 0) or col + dx < 0 or col + dx >= width:
+                        continue
+                    neighbor: int = at + dy * width + dx
+                    if 0 <= neighbor and neighbor < len(remaining) and remaining[neighbor]:
+                        remaining[neighbor] = False
+                        queue.append(neighbor)
+    return count
+
+
+def main() -> None:
+    app: str = sys.argv[1]
+    scalable: DuiFace = load(app + "/TigrDigits-Regular.ttf")
+    optical: DuiFace = load(app + "/hint/TigrDigits-Original-14.ttf")
+    assert scalable.font.err == 0 and optical.font.err == 0
+    assert scalable.font.units_per_em == optical.font.units_per_em == 1000
+    assert scalable.font.ascent == optical.font.ascent and scalable.font.descent == optical.font.descent
+    checked: int = 0
+    for ch in "0123456789.,:+-%":
+        cp: int = ord(ch)
+        a: int = dui_ttf_glyph_index(scalable.font, cp)
+        b: int = dui_ttf_glyph_index(optical.font, cp)
+        assert a > 0 and b > 0 and dui_ttf_advance(scalable.font, a) == dui_ttf_advance(optical.font, b)
+        old: TtfOutline = TtfOutline()
+        new: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(scalable.font, a, old) and dui_ttf_outline(optical.font, b, new)
+        if ch != "%":
+            assert old.xs == new.xs and old.ys == new.ys and old.ends == new.ends and old.on == new.on
+        checked += 1
+    for phase in range(4):
+        ink: list[int] = phase_coverage(optical, "%", 14, phase)
+        for cutoff in [32, 64, 128]:
+            assert regions(ink, False, cutoff) - 1 == 2, "percent counters close at phase " + str(phase)
+    print(str(checked) + " Original glyphs retain cmap and advance; non-percent contours byte-equal")
+    print("14 px percent: two counters at four phases and cutoffs 32/64/128")
+
+
+main()

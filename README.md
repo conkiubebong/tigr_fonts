@@ -49,13 +49,18 @@ Chọn file theo cỡ pixel thực sau khi áp dụng DPI, ví dụ
 trong `data/latin-optical.tsv` và dấu của 20 chữ Việt thường do Tigr tự vẽ.
 Original Semibold còn chỉnh khoảng cách `Po` và `Tr` trên bản scalable và các
 bản 9–32 px; các outline, cmap và advance không đổi. Trên tập holdout vai trò
-Semibold, điểm dòng Original tăng từ 65,8% lên 72,8%. Khi build với font
+Semibold, điểm dòng Original tăng từ 65,8% lên 73,2%. Riêng Semibold 12 px
+dùng x-height 520 thay vì 500 đơn vị; ở cỡ này, điểm independent tăng
+6,3–10,4 điểm phần trăm theo bốn ngôn ngữ Latin đã đo. Các cỡ khác giữ
+nguyên hình nét. Khi build với font
 Selawik để tạo face Compatible, `build.ps1` lưu ba face scalable và 36 face
 Original chưa chỉnh ở
 `work/vi-compatible-calibration`, tạo face Compatible từ bộ này, rồi sinh lại
 face Original cuối. Vì vậy khoảng cách của Compatible giữ nguyên. Thư mục
 hiệu chuẩn còn giữ bản Mono Original trước khi căn lại chiều cao, để kiểm
 contour của Mono Compatible. Thư mục này chỉ dùng để kiểm thử, không nằm trong ZIP.
+Chữ số Compatible cũng dùng mặt Original cũ trong bước hiệu chuẩn; bản MIT mới
+chỉ được ghi ở lượt cuối. Nhờ đó các face Compatible giữ nguyên byte.
 Sau khi giải nén ZIP vào `work/unpacked`, kiểm hai phần bằng:
 
 ```powershell
@@ -63,6 +68,8 @@ $paths = @('--path','src','--path','tools','--path','modules')
 foreach ($m in Get-ChildItem modules -Directory) { $paths += @('--path',"modules/$($m.Name)") }
 daomai run --native --mem-stats @paths tools/score.tg -- verify-optical-ui work/unpacked/fonts work/vi-compatible-calibration
 daomai run --native --mem-stats @paths tools/score.tg -- verify-role-pixels work/unpacked/fonts work/vi-compatible-calibration
+daomai run --native --mem-stats @paths tools/score.tg -- verify-ui-metrics work/unpacked/fonts/app
+daomai run --native --mem-stats @paths tools/digits_original.tg -- work/unpacked/fonts/app
 daomai run --native --mem-stats @paths tools/verify_vi_latin.tg -- work/vi-compatible-calibration work/unpacked/fonts data/latin-optical.tsv
 ```
 
@@ -262,11 +269,11 @@ và MIT của Feather. Bộ `TigrApp-Icons.ttf` vẫn dùng toàn bộ hình do 
 
 `tools/score.tg` vẽ font đối chứng và Tigr bằng cùng renderer DaoMaiUI; điểm vùng mực
 = 1 − Σ|a−b| / Σmax(a,b). Trên tập holdout 9–20 px của face **Original**,
-điểm dòng trung bình hiện là Regular 69,8%, Semibold 65,8%, Bold 70,6%,
-chữ số 46,4% và console 46,5%. Đây là điểm gần hình đối chứng, không phải
+điểm dòng trung bình hiện là Regular 69,8%, Semibold 73,2%, Bold 70,6%,
+chữ số 58,4% và console 57,9%. Đây là điểm gần hình đối chứng, không phải
 điểm đọc được, và còn xa cổng 95%. Bộ icon **Compatible** dùng Lucide đã ghim
 đạt 100% ở phép so cùng font, gồm 1.539 mã; icon do Tigr tự thiết kế được
-kiểm độ rõ riêng. Dùng DaoMaiUI v0.4.14 để tái lập các phép đo này.
+kiểm độ rõ riêng. Dùng DaoMaiUI v0.4.15 để tái lập các phép đo này.
 
 ![Tiếng Việt](preview/vietnamese.png)
 ![Ngôn ngữ](preview/languages.png)
@@ -554,6 +561,14 @@ cùng một bề rộng cho từng ký tự và có gạch chéo bên trong số
 Mỗi vai trò có thêm bản khớp pixel 9–20 px trong `fonts/app/hint`. Truyền
 cỡ pixel sau DPI vào `tigr_ui_role_font` và dùng cùng cỡ để tạo handle.
 Hàm chọn lần lượt bản khớp pixel, bản tương thích scalable rồi bản Regular.
+Với số Original tự vẽ theo MIT, truyền `compatible=False`: bản
+`TigrDigits-Regular.ttf` dùng ở mọi cỡ, riêng 14 px chọn
+`hint/TigrDigits-Original-14.ttf` có hai lòng dấu `%` còn mở ở bốn pha và
+ngưỡng phủ 32/64/128. Tính `px = dui_fonts_size_px(pt, scale_permille)` trước,
+rồi dùng **cùng** `px` cho `tigr_ui_role_font` và `dui_font_handle`; 7 pt tại
+100/125/150/200% DPI tương ứng 9/12/14/19 px. Bản Compatible vẫn là mặc định.
+Trên cùng tập 9–20 px, Original mới đạt 57,5% độc lập, 55,7% holdout và
+58,5% fresh; các số này còn thấp hơn bản Compatible nên chưa phải mục tiêu cuối.
 Ở 12 px và 15–20 px, bản console dùng `g` hai tầng do Tigr vẽ.
 Ở các cỡ được chọn qua phép đo, console dùng nét Tigr cho vai của `r`,
 móc và thanh ngang của `f`, cùng đường cong của `s` và `S`.
@@ -575,8 +590,10 @@ ngang. Chế độ `console-horn-holdout optical` đo riêng các dòng log có 
 chữ mang dấu móc.
 
 Bản `TigrMono-Regular.ttf` tự vẽ được căn lại chiều cao và phân biệt nét của
-`1`, `l`, `I`. Trên tập console holdout 9–20 px, độ giống dòng tăng từ 46,2%
-lên 54,4%; tập độc lập tăng từ 48,7% lên 56,5%. Cả hai vẫn dưới mục tiêu
+`1`, `l`, `I`. Một số nét ASCII được thu nhẹ trong ô đơn cách 1126 đơn vị;
+`n` được căn riêng để giữ điểm tiếng Việt 11 px. Trên tập console holdout
+9–20 px, độ giống dòng tăng từ 46,2% lên 54,8%; tập độc lập tăng từ 48,7%
+lên 57,1%, tập fresh đạt 58,6%. Các điểm này vẫn dưới mục tiêu
 95%, nên bản Compatible tiếp tục là lựa chọn khi cần độ giống cao hơn.
 Các bản khớp pixel căn độ dày nét, vị trí thanh ngang và lòng chữ trong khung
 glyph. Một số glyph được căn thêm vị trí vùng mực trong ô sau khi đo qua bốn
@@ -774,6 +791,13 @@ Việt 87,6%/81,7%, Bold tiếng Việt 11 px 87,7%/83,2%. Các điểm chữ c�
 mục tiêu 95% và cần tiếp tục sửa nét. Bộ 408 icon Tigr riêng giữ hình khác nhau
 ở 9–20 px; 137 icon có nhiều mảnh ở 20 px nhập thành một tại 9 px, đang được
 rà soát độ rõ theo từng hình.
+
+Gói Windows kết hợp chữ số Original, Mono Original và Semibold 12 px có
+SHA-256 `EA2D8B6F6FEFE473EB68AFBD4886ED2CF9B00ED87BE700081AEA75DE6449F4E4`.
+Manifest khớp 298/298 tệp; so với gói `012f87b`, chỉ ba face được thay và
+thêm một face chữ số 14 px. Kiểm `verify-optical-ui`, `verify-role-pixels`,
+`verify-ui-metrics`, dấu Việt, tám locale ở bốn mức DPI và stress 32 vòng đều
+đạt `live=0`. Đây là kết quả build cục bộ; điểm chữ Original vẫn dưới 95%.
 
 ### Tạo và kiểm gói font ứng dụng
 

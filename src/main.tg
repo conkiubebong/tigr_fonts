@@ -7,7 +7,7 @@ from fit import ADVANCE, ADVANCE_SEMIBOLD, SPACE, SPACE_SEMIBOLD, LSB, RSB, LSB_
 from fit import ADVANCE_BOLD, LSB_BOLD, RSB_BOLD, SPACE_BOLD
 from fit import KERN_ACCENTS, KERN_RULES, MIDDLE_DOT_ADVANCE, BARRED_D_EXTRA, HORN_EXTRA
 from stroke import Style, Outline, CAP_BUTT, CAP_ROUND, CAP_SQUARE, CAP_CHAMFER
-from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent, stacked
+from glyphs import nearest, stem_px, gap_px, CHARS, SKEL, MARK_ACUTE, MARK_GRAVE, MARK_HOOK, MARK_TILDE, MARK_DOT, MARK_CIRC, MARK_BREVE, MARK_HORN, draw, width_of, to_int, accent, stacked, sin_fine
 from icons import ICONS, LUCIDE, BADGES
 from more import MORE_ICONS, SYMBOLS
 from ttf import Font, build
@@ -452,21 +452,121 @@ def fit_original_mono(font: Font) -> None:
             shape.add([365.0, 765.0, 765.0, 365.0], [-28.0, -28.0, 102.0, 102.0], pen)
 
 
+def fit_original_mono_width(font: Font) -> None:
+    """Fit selected self-drawn console glyphs inside the fixed 1126-unit cell."""
+    selected: list[int] = [83, 68, 45, 80, 60, 105, 123, 33, 110, 66, 82, 77]
+    for gid in range(len(font.glyphs)):
+        cp: int = font.cps[gid]
+        if cp not in selected:
+            continue
+        factor: int = 970 if cp == 110 else 975
+        shape: Outline = font.glyphs[gid]
+        for point in range(len(shape.xs)):
+            shape.xs[point] = 563 + ((shape.xs[point] - 563) * factor + 500) // 1000
+
+
+DIGIT_CHARS: str = "0123456789.,:+-%"
+DIGIT_ADVANCE: list[int] = [552, 333, 517, 529, 569, 544, 513, 503, 563, 513, 227, 227, 227, 528, 479, 687]
+DIGIT_DY: list[int] = [0, 50, 25, 25, -25, 50, 0, -25, 0, 0, 0, 0, 0, 0, 0, 0]
+# Original Tigr paths. Installed fonts are used only as read-only raster references.
+DIGIT_PATHS: list[str] = [
+    "0|440,525 @250,525,190,135,0,180 60,175 @250,175,190,135,180,360 440,525",
+    "0|145,535 250,680 250,0",
+    "0|85,505 @240,505,155,165,180,-35 95,0 405,0",
+    "0|100,590 @250,525,150,155,160,-95 195,350|195,350 @255,175,165,165,115,-160",
+    "0|355,690 355,0|55,235 430,235|55,235 355,690",
+    "0|420,685 85,685 85,370|85,370 @250,185,165,205,135,-150",
+    "0|405,625 255,685 90,385 90,205|@250,205,160,180,0,360",
+    "0|75,685 435,685 170,0",
+    "0|@250,520,145,155,0,360|@250,175,165,165,0,360",
+    "0|@250,500,160,175,0,360|410,495 395,200 215,0 90,70",
+    "0|110,30",
+    "0|125,35 70,-115",
+    "0|110,450|110,30",
+    "0|90,330 420,330|255,505 255,155",
+    "0|75,330 405,330",
+    "0|90,30 530,680|@130,560,88,100,0,360|@500,125,88,100,0,360",
+]
+
+
+def digits_centre(out: Outline, width: int) -> None:
+    """Centre the authored ink without changing its proportion."""
+    if len(out.xs) == 0:
+        return
+    shift: int = (width - min(out.xs) - max(out.xs)) // 2
+    for i in range(len(out.xs)):
+        out.xs[i] += shift
+
+
+def digits_rounded_box(out: Outline, x0: int, y0: int, x1: int, y1: int, radius: int, hole: bool) -> None:
+    """Build the two original rounded counters used by the 14 px percent."""
+    assert radius > 0 and radius < (x1 - x0) // 2 and radius < (y1 - y0) // 2
+    xx: list[float] = []
+    yy: list[float] = []
+    for corner in range(4):
+        cx: int = x1 - radius if corner == 0 or corner == 1 else x0 + radius
+        cy: int = y0 + radius if corner == 0 or corner == 3 else y1 - radius
+        start: int = -90 + 90 * corner
+        for offset in [0, 30, 60, 90]:
+            deg: int = start + offset
+            xx.append(float(cx) + float(radius) * sin_fine(deg + 90))
+            yy.append(float(cy) + float(radius) * sin_fine(deg))
+    out.add(xx, yy, Style(1, 100, 0, CAP_ROUND), hole)
+
+
+def make_digits_original(optical14: bool = False) -> Font:
+    """Return the MIT Original numeric face; the optional face holds both
+    percent counters open at 14 px without changing any advance or line metric.
+    """
+    assert len(DIGIT_CHARS) == len(DIGIT_ADVANCE) and len(DIGIT_CHARS) == len(DIGIT_PATHS)
+    f: Font = Font("Tigr Digits", 400, False)
+    f.ascent = 1079
+    f.descent = 251
+    f.notice = "Copyright 2026 Tigr contributors. Numeric outlines authored in Tigr."
+    f.licence = "MIT License. https://opensource.org/licenses/MIT"
+    f.add(0, 552, Outline())
+    f.add(32, 269, Outline())
+    for i in range(len(DIGIT_CHARS)):
+        ch: str = DIGIT_CHARS[i]
+        outline: Outline = Outline()
+        if ch == "%" and optical14:
+            draw(outline, "0|90,30 530,680", 0, 0, 0, Style(92, 100, 0, CAP_ROUND))
+            for centre in [0, 1]:
+                cx: int = 130 if centre == 0 else 500
+                cy: int = 560 if centre == 0 else 125
+                digits_rounded_box(outline, cx - 140, cy - 150, cx + 140, cy + 150, 60, False)
+                digits_rounded_box(outline, cx - 60, cy - 70, cx + 60, cy + 70, 20, True)
+        else:
+            weight: int = 92 if ch == "%" else 106
+            draw(outline, DIGIT_PATHS[i], 0, 0, 0, Style(weight, 100, 0, CAP_ROUND))
+        digits_centre(outline, DIGIT_ADVANCE[i])
+        shift_y: int = -10 if ch == "%" else DIGIT_DY[i]
+        if shift_y != 0:
+            for point in range(len(outline.ys)):
+                outline.ys[point] += shift_y
+        assert len(outline.xs) > 0
+        f.add(ord(ch), DIGIT_ADVANCE[i], outline)
+    return f
+
+
 def make_digits() -> Font:
-    """Original Tigr outlines with proportional advances of default Bahnschrift."""
-    chars: str = "0123456789.,:+-%"
-    advances: list[int] = [552, 333, 517, 529, 569, 544, 513, 503, 563, 513, 227, 227, 227, 528, 479, 687]
+    """Return the scalable MIT Original numeric face for existing callers."""
+    return make_digits_original()
+
+
+def make_digits_calibration() -> Font:
+    """Preserve the prior numeric outlines while fitting the Compatible faces."""
     f: Font = Font("Tigr Digits", 400, False)
     f.ascent = 1079
     f.descent = 251
     f.add(0, 552, Outline())
     f.add(32, 269, Outline())
     st: Style = Style(79, 100, 0, CAP_ROUND)
-    for i in range(len(chars)):
+    for i in range(len(DIGIT_CHARS)):
         o: Outline = Outline()
-        draw(o, skel_of(chars[i]), 0, 0, bearing(st), st)
-        centre_in_cell(o, advances[i])
-        f.add(ord(chars[i]), advances[i], o)
+        draw(o, skel_of(DIGIT_CHARS[i]), 0, 0, bearing(st), st)
+        centre_in_cell(o, DIGIT_ADVANCE[i])
+        f.add(ord(DIGIT_CHARS[i]), DIGIT_ADVANCE[i], o)
     return f
 
 
@@ -643,7 +743,7 @@ def emit(f: Font, path: str) -> None:
     fs.write_file(path, build(f))
 
 
-def ui_hint_outline(source: Outline, x_height: int, cap_height: int) -> Outline:
+def ui_hint_outline(source: Outline, x_height: int, cap_height: int, design_xheight: int) -> Outline:
     """Fit the vertical writing bands while retaining the scalable bearings and contours."""
     out: Outline = Outline()
     out.xs.extend(source.xs)
@@ -653,10 +753,10 @@ def ui_hint_outline(source: Outline, x_height: int, cap_height: int) -> Outline:
         v: int = y
         if y > CAPHEIGHT:
             v = y + cap_height - CAPHEIGHT
-        elif y > XHEIGHT:
-            v = x_height + ((y - XHEIGHT) * (cap_height - x_height) + (CAPHEIGHT - XHEIGHT) // 2) // (CAPHEIGHT - XHEIGHT)
+        elif y > design_xheight:
+            v = x_height + ((y - design_xheight) * (cap_height - x_height) + (CAPHEIGHT - design_xheight) // 2) // (CAPHEIGHT - design_xheight)
         elif y >= 0:
-            v = (y * x_height + XHEIGHT // 2) // XHEIGHT
+            v = (y * x_height + design_xheight // 2) // design_xheight
         out.ys.append(v)
     return out
 
@@ -664,7 +764,8 @@ def ui_hint_outline(source: Outline, x_height: int, cap_height: int) -> Outline:
 def fit_ui_variant(target: Font, scalable: Font, st: Style) -> None:
     target.ascent = scalable.ascent
     target.descent = scalable.descent
-    x_rows: int = nearest(float(XHEIGHT * st.px) / 1000.0)
+    design_xheight: int = st.ui_xheight
+    x_rows: int = nearest(float(design_xheight * st.px) / 1000.0)
     cap_rows: int = max(x_rows + 1, nearest(float(CAPHEIGHT * st.px) / 1000.0))
     x_height: int = units_of(x_rows, st)
     cap_height: int = units_of(cap_rows, st)
@@ -676,7 +777,7 @@ def fit_ui_variant(target: Font, scalable: Font, st: Style) -> None:
         source: Outline = scalable.glyphs[j]
         if len(source.ref) != 0:
             continue
-        target.glyphs[i] = ui_hint_outline(source, x_height, cap_height)
+        target.glyphs[i] = ui_hint_outline(source, x_height, cap_height, design_xheight)
         target.advances[i] = scalable.advances[j]
 
 
@@ -779,15 +880,26 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
     for px in range(9, 33):
         hint: Style = Style(hint_weight, 93, 0, CAP_ROUND)
         hint.px = px
+        source: Font = scalable
+        if face == "Semibold" and px == 12 and not calibration:
+            special_style: Style = Style(base_weight, 100, 0, CAP_ROUND)
+            special_style.fitted = True
+            special_style.ui_weight = weight_class
+            special_style.ui_xheight = 520
+            source = make(family, special_style, weight_class)
+            add_label_spaces(source, space, digit)
+            add_ui_kerning(source)
+            tune_semibold_spacing(source)
+            hint.ui_xheight = 520
         hinted: Font = make("Tigr UI " + face + " " + str(px), hint, weight_class)
-        fit_ui_variant(hinted, scalable, hint)
+        fit_ui_variant(hinted, source, hint)
         add_label_spaces(hinted, space, digit)
         add_ui_kerning(hinted)
         if not calibration:
             tune_semibold_spacing(hinted)
         if px <= 20:
             replay_glyph_edits(hinted, face, px, "data/glyph_edits.tsv")
-            if not calibration:
+            if not calibration and not (face == "Semibold" and px == 12):
                 replay_latin_optical(hinted, face, px, "data/latin-optical.tsv")
         if px in [9, 11, 14, 19] and not calibration:
             assert fit_original_vi_marks(hinted) == 20
@@ -836,8 +948,11 @@ def main() -> None:
     mono_face: Font = make_mono("Tigr Mono", mono, 400)
     if not calibration:
         fit_original_mono(mono_face)
+        fit_original_mono_width(mono_face)
     emit(mono_face, "fonts\\app\\TigrMono-Regular.ttf")
-    emit(make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
+    emit(make_digits_calibration() if calibration else make_digits(), "fonts\\app\\TigrDigits-Regular.ttf")
+    if not calibration:
+        emit(make_digits_original(True), "fonts\\app\\hint\\TigrDigits-Original-14.ttf")
     print("hinted faces: 72")
     if fs.exists("work\\quick"):
         return

@@ -47,6 +47,10 @@ def tigr_ui_role_font(root: str, role: str, px: int, compatible: bool = True) ->
         scalable_path: str = app + "/" + prefix + "-Compatible.ttf"
         if fs.exists(scalable_path):
             return dui_fonts_load_file(scalable_path)
+    elif role == "digits" and px == 14:
+        original_path: str = app + "/hint/TigrDigits-Original-14.ttf"
+        if fs.exists(original_path):
+            return dui_fonts_load_file(original_path)
     return dui_fonts_load_file(app + "/" + prefix + "-Regular.ttf")
 
 

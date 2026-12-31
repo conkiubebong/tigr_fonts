@@ -12,6 +12,7 @@ class Style:
     px: int            # 0 = smooth design; else hinted for this size in pixels
     fitted: bool       # interface face: spacing and heights of fit.tg
     ui_weight: int     # interface spacing profile (OS/2 weight class)
+    ui_xheight: int    # interface x-height in font units, default 500
     fit_sx: float      # horizontal scale of the letter being drawn
     fit_left: float    # where its drawing starts
     fit_adv: int       # its advance width
@@ -27,6 +28,7 @@ class Style:
         self.px = 0
         self.fitted = False
         self.ui_weight = 400
+        self.ui_xheight = 500
         self.fit_sx = 1.0
         self.fit_left = 0.0
         self.fit_adv = 0
