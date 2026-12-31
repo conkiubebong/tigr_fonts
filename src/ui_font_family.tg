@@ -64,12 +64,15 @@ def tigr_ui_optical_label_path(app: str, language: str, face: str, px: int) -> s
     return stem + ".ttf"
 
 
-def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatible_bold: bool = False, compatible_text: bool = False) -> int:
+def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatible_bold: bool = False, compatible_text: bool = False, sharp: bool = False) -> int:
     """Register a label family at the physical pixel size, or return 0 if a
     required face is missing or cannot load. An empty language uses the default Latin family.
     Pass the result and the same pixel size to dui_font_family_handle.
     With compatible_text, prefer the optional OFL size variants at 9–20 px.
     compatible_bold enables the same preference and the scalable OFL fallback for 700.
+    With sharp, the grid-fitted faces of the sharp package come first, for
+    regular interface text, Thai and Han. A weight or size it lacks keeps the
+    faces above.
     """
     face: str = ""
     if weight == 400:
@@ -105,9 +108,25 @@ def tigr_ui_label_family(root: str, locale: str, weight: int, px: int, compatibl
         if extra == 0:
             return 0
 
+    if sharp and extra > 0 and (language != "th" or weight != 700):
+        script: str = "Thai-Regular"
+        if language != "th":
+            script = "CJK-SC" if language == "zh" else "CJK-JP"
+        sharp_script: str = root + "/sharp/TigrSharp" + script + "-" + str(px) + ".ttf"
+        if fs.exists(sharp_script):
+            extra = dui_fonts_load_file(sharp_script)
+            if extra == 0:
+                return 0
+
     fitted: int = 0
     use_bold: bool = compatible_bold and weight == 700
-    if (compatible_text or use_bold) and 9 <= px and px <= 20:
+    if sharp:
+        sharp_path: str = root + "/sharp/TigrSharp-" + face + "-" + str(px) + ".ttf"
+        if fs.exists(sharp_path):
+            fitted = dui_fonts_load_file(sharp_path)
+            if fitted == 0:
+                return 0
+    if fitted == 0 and (compatible_text or use_bold) and 9 <= px and px <= 20:
         optical_path: str = tigr_ui_optical_label_path(app, language, face, px)
         if fs.exists(optical_path):
             fitted = dui_fonts_load_file(optical_path)

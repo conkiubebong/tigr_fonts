@@ -1,0 +1,165 @@
+"""Make pixel-sharp faces, one per physical size, from any TrueType font the
+project may redistribute.
+
+    sharpen <source.ttf> <out_dir> <file_stem> <family> <weight> <notice> <licence> <px>...
+
+Writes <out_dir>/<file_stem>-<px>.ttf with 64 units per pixel. Advances and Latin
+kerning round as DaoMaiUI rounds the scalable source, so measured widths stay
+the same. Keep the source licence: pass its notice and licence text."""
+
+import sys
+import tigrfs_windows as fs
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from sharp_fit import Fit, ONE, fit_outline, round_px
+from stroke import Outline
+from ttf import Font, build
+
+
+def scaled(v: int, px: int, upem: int, step: int) -> int:
+    """v font units at px pixels per em, in 1/step px, rounded half up."""
+    return (v * px * step + upem // 2) // upem
+
+
+def outline_of(source: TtfFont, cp: int) -> TtfOutline:
+    out: TtfOutline = TtfOutline()
+    gid: int = dui_ttf_glyph_index(source, cp)
+    if gid > 0:
+        assert dui_ttf_outline(source, gid, out), "cannot decode U+" + str(cp)
+    return out
+
+
+def top_of(source: TtfFont, ch: str) -> int:
+    ys: list[int] = outline_of(source, ord(ch)).ys
+    return max(ys) if len(ys) > 0 else 0
+
+
+def left_stem_of(source: TtfFont) -> int:
+    """Width of the left stem of H in font units, 0 when the face has none: the
+    width of the first ink crossed at a quarter of the cap height."""
+    out: TtfOutline = outline_of(source, ord("H"))
+    if len(out.xs) == 0:
+        return 0
+    cap: int = max(out.ys)
+    row: int = cap // 4
+    crossings: list[int] = []
+    first: int = 0
+    for end in out.ends:
+        for i in range(first, end + 1):
+            j: int = first if i == end else i + 1
+            a: int = out.ys[i]
+            b: int = out.ys[j]
+            if (a <= row and b > row) or (b <= row and a > row):
+                crossings.append(out.xs[i] + (out.xs[j] - out.xs[i]) * (row - a) // (b - a))
+        first = end + 1
+    crossings.sort()
+    return crossings[1] - crossings[0] if len(crossings) >= 2 else 0
+
+
+def standard_stem(width: int, px: int, weight: int) -> int:
+    """The stem of H at this size, in 1/256 px. A semibold too small for two
+    pixels takes one and a half, so it still differs from the regular."""
+    whole: int = max(ONE, ((width + ONE * 2 // 5) >> 8) << 8)
+    if weight >= 700 and px >= 10:
+        return max(whole, ONE * 2)
+    if weight >= 600:
+        if px >= 13:
+            return max(whole, ONE * 2)
+        return ONE + ONE // 2
+    return whole
+
+
+def fit_of(source: TtfFont, px: int, weight: int) -> Fit:
+    upem: int = source.units_per_em
+    fit: Fit = Fit(px * ONE)
+    x_top: int = top_of(source, "x")
+    cap_top: int = top_of(source, "H")
+    if x_top > 0 and cap_top > x_top:
+        xh: int = scaled(x_top, px, upem, ONE)
+        cap: int = scaled(cap_top, px, upem, ONE)
+        fitted_x: int = max(ONE * 4, ((xh + ONE * 13 // 20) >> 8) << 8)
+        fitted_cap: int = max(fitted_x + ONE, round_px(cap))
+        fit.blue_src = [0, xh, cap]
+        fit.blue_dst = [0, fitted_x, fitted_cap]
+    elif top_of(source, "0") > 0:
+        figure: int = scaled(top_of(source, "0"), px, upem, ONE)
+        fit.blue_src = [0, figure]
+        fit.blue_dst = [0, round_px(figure)]
+    width: int = left_stem_of(source)
+    if width > 0:
+        fit.source_stem = scaled(width, px, upem, ONE)
+        fit.stem = standard_stem(fit.source_stem, px, weight)
+        fit.bar = ONE * 2 if weight >= 700 and px >= 16 else max(ONE, round_px(fit.source_stem * 9 // 10))
+    return fit
+
+
+def face(source: TtfFont, cps: list[int], px: int, family: str, weight: int) -> Font:
+    upem: int = source.units_per_em
+    font: Font = Font(family + " " + str(px), weight, False)
+    font.units_per_em = px * 64
+    font.ascent = scaled(source.ascent, px, upem, 64)
+    font.descent = scaled(-source.descent, px, upem, 64)
+    font.add(0, scaled(dui_ttf_advance(source, 0), px, upem, 64), Outline())
+    fit: Fit = fit_of(source, px, weight)
+    cell: int = dui_ttf_advance(source, dui_ttf_glyph_index(source, ord("i")))
+    font.fixed_pitch = cell > 0 and cell == dui_ttf_advance(source, dui_ttf_glyph_index(source, ord("W")))
+    for cp in cps:
+        gid: int = dui_ttf_glyph_index(source, cp)
+        raw: TtfOutline = outline_of(source, cp)
+        xs: list[int] = [scaled(v, px, upem, ONE) for v in raw.xs]
+        ys: list[int] = [scaled(v, px, upem, ONE) for v in raw.ys]
+        fit_outline(fit, xs, ys, raw.on, raw.ends)
+        out: Outline = Outline()
+        out.xs.extend([(v + 2) >> 2 for v in xs])
+        out.ys.extend([(v + 2) >> 2 for v in ys])
+        out.on.extend(raw.on)
+        out.ends.extend(raw.ends)
+        font.add(cp, scaled(dui_ttf_advance(source, gid), px, upem, 64), out)
+    return font
+
+
+def add_kerning(font: Font, source: TtfFont, px: int) -> None:
+    """Carry the source pairs between Latin, Greek and Cyrillic letters and punctuation."""
+    slots: list[int] = []
+    gids: list[int] = []
+    for i in range(1, len(font.cps)):
+        cp: int = font.cps[i]
+        if cp < 0x530 or (cp >= 0x1E00 and cp <= 0x206F):
+            slots.append(i)
+            gids.append(dui_ttf_glyph_index(source, cp))
+    upem: int = source.units_per_em
+    count: int = 0
+    for a in range(len(slots)):
+        for b in range(len(slots)):
+            value: int = dui_ttf_kern(source, gids[a], gids[b])
+            if value != 0 and count < 10900:            # one format 0 subtable
+                font.kern[slots[a] * 65536 + slots[b]] = scaled(value, px, upem, 64)
+                count += 1
+
+
+def main() -> None:
+    assert len(sys.argv) >= 9, "sharpen <source.ttf> <out_dir> <stem> <family> <weight> <notice> <licence> <px>..."
+    source: TtfFont = dui_ttf_load(fs.read_file(sys.argv[1]))
+    assert source.err == 0 and source.units_per_em > 0, "cannot read the source font"
+    cps: list[int] = []
+    for cp in range(32, 65535):
+        if dui_ttf_glyph_index(source, cp) > 0:
+            cps.append(cp)
+    assert len(cps) > 0, "the source maps no character"
+    weight: int = int(sys.argv[5])
+    fs.create_dir_all(sys.argv[2])
+    for text in sys.argv[8:]:
+        px: int = int(text)
+        assert px >= 8 and px <= 32, "size out of range"
+        font: Font = face(source, cps, px, sys.argv[4], weight)
+        if source.kern_count > 0:
+            add_kerning(font, source, px)
+        font.notice = sys.argv[6]
+        font.licence = sys.argv[7]
+        fs.write_file(sys.argv[2] + "/" + sys.argv[3] + "-" + str(px) + ".ttf", build(font))
+    print(sys.argv[3] + ": " + str(len(cps)) + " characters, " + str(len(sys.argv) - 8) + " sizes")
+
+
+main()

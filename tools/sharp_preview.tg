@@ -1,0 +1,67 @@
+"""Compare faces at small sizes through DaoMaiUI's own text path.
+
+    sharp_preview <out.bmp> <zoom> <px,px,...> <samples.txt> <name=path>...
+
+A {px} in a path picks the face of that size. Prints for each face the share of
+ink in solid pixels (coverage 224 of 255 or more) and in faint ones (under 96):
+a sharper face has more of the first and less of the second."""
+
+import sys
+import tigrfs_windows as fs
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+
+
+def enlarge(c: Canvas, k: int) -> Canvas:
+    big: Canvas = Canvas(c.w * k, c.h * k)
+    for y in range(big.h):
+        for x in range(big.w):
+            big.pix[y * big.w + x] = c.pix[(y // k) * c.w + x // k]
+    return big
+
+
+def main() -> None:
+    assert len(sys.argv) >= 6, "sharp_preview <out.bmp> <zoom> <sizes> <samples.txt> <name=path>..."
+    zoom: int = int(sys.argv[2])
+    sizes: list[int] = [int(v) for v in sys.argv[3].split(",")]
+    lines: list[str] = [s for s in fs.read_text(sys.argv[4]).replace("\r", "").split("\n") if s != ""]
+    faces: list[str] = sys.argv[5:]
+    width: int = 0
+    for line in lines:
+        width = max(width, len(line) * max(sizes) * 3 // 4 + 20)
+    height: int = 4
+    for px in sizes:
+        height += len(faces) * len(lines) * (px * 3 // 2) + 8
+    sheet: Canvas = Canvas(width, height)
+    solid: list[int] = [0] * len(faces)
+    faint: list[int] = [0] * len(faces)
+    total: list[int] = [0] * len(faces)
+    y: int = 4
+    for px in sizes:
+        for f in range(len(faces)):
+            at: int = faces[f].find("=")
+            face: DuiFace = load(faces[f][at + 1:len(faces[f])].replace("{px}", str(px)))
+            for line in lines:
+                alone: Canvas = Canvas(width, px * 2)
+                alone.text(face, 6, px * 3 // 2, line, px)
+                for pixel in alone.pix:
+                    ink: int = 255 - (pixel & 255)
+                    total[f] += ink
+                    if ink >= 224:
+                        solid[f] += ink
+                    elif ink < 96:
+                        faint[f] += ink
+                sheet.text(face, 6, y + px, line, px)
+                y += px * 3 // 2
+        sheet.line(y + 3)
+        y += 8
+    if zoom > 1:
+        enlarge(sheet, zoom).save(sys.argv[1])
+    else:
+        sheet.save(sys.argv[1])
+    for f in range(len(faces)):
+        name: str = faces[f][0:faces[f].find("=")]
+        print(name + " solid=" + str(solid[f] * 1000 // max(1, total[f])) + " faint=" + str(faint[f] * 1000 // max(1, total[f])) + " (per mille of ink)")
+
+
+main()

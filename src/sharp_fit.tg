@@ -1,0 +1,340 @@
+"""Grid-fit one outline to a single pixel size, so that its straight stems and
+bars cover whole pixels in a grey-scale renderer.
+
+Coordinates are 1/256 px, y up, pen at x = 0. A stem is a pair of facing flat
+edges (or curve extrema) less than a sixth of an em apart. The edge detection
+follows the MIT licensed grid fitter of tigr_daomaiui; unlike it, widths become
+whole pixels, counters keep at least one pixel, and marks are fitted apart from
+the letter they sit on."""
+
+from stroke import Outline
+
+ONE: int = 256
+
+
+class Fit:
+    """Heights and standard stem widths of one face at one size, in 1/256 px."""
+    em: int
+    blue_src: list[int]      # baseline, x height, cap height of the source; empty for none
+    blue_dst: list[int]
+    source_stem: int         # width of the standard stem before fitting, 0 if unknown
+    stem: int                # and after fitting
+    bar: int                 # fitted height of the standard horizontal stroke
+
+    def __init__(self, em: int) -> None:
+        self.em = em
+        self.blue_src = []
+        self.blue_dst = []
+        self.source_stem = 0
+        self.stem = ONE
+        self.bar = ONE
+
+
+def round_px(v: int) -> int:
+    return ((v + ONE // 2) >> 8) << 8
+
+
+class Edges:
+    """Flat runs of an outline facing along one axis; `side` is 1 above ink, -1 below."""
+    pos: list[int]
+    side: list[int]
+    lo: list[int]
+    hi: list[int]
+
+    def __init__(self) -> None:
+        self.pos = []
+        self.side = []
+        self.lo = []
+        self.hi = []
+
+    def add(self, pos: int, side: int, a: int, b: int) -> None:
+        self.pos.append(pos)
+        self.side.append(side)
+        self.lo.append(min(a, b))
+        self.hi.append(max(a, b))
+
+
+def inside(v: list[int], u: list[int], starts: list[int], ends: list[int], pv: int, pu: int) -> bool:
+    """Non-zero winding of the contours' control polygons at (pv, pu)."""
+    wind: int = 0
+    for c in range(len(ends)):
+        a: int = ends[c]
+        for b in range(starts[c], ends[c] + 1):
+            if (u[a] <= pu) != (u[b] <= pu):
+                if v[a] + (v[b] - v[a]) * (pu - u[a]) // (u[b] - u[a]) > pv:
+                    wind += 1 if u[b] > u[a] else -1
+            a = b
+    return wind != 0
+
+
+def outer(v: list[int], u: list[int], starts: list[int], ends: list[int], pos: int, side: int, pu: int) -> bool:
+    """Whether the ink really ends here: strokes that overlap leave edges inside it."""
+    return not inside(v, u, starts, ends, pos + side * 24, pu + 1)
+
+
+def edges_of(v: list[int], u: list[int], on: list[int], starts: list[int], ends: list[int], high: int) -> Edges:
+    """Edges across v of the contours starts[i]..ends[i] that bound their ink; `high`
+    is the direction of u that marks an upper face (TrueType winding)."""
+    out: Edges = Edges()
+    for c in range(len(ends)):
+        first: int = starts[c]
+        n: int = ends[c] - first + 1
+        if n <= 2:
+            continue
+        for i in range(n):
+            a: int = first + i
+            b: int = first + (i + 1) % n
+            z: int = first + (i + n - 1) % n
+            du: int = u[b] - u[a]
+            dv: int = v[b] - v[a]
+            if du != 0 and abs(dv) * 16 <= abs(du):
+                pos: int = (v[a] + v[b]) // 2
+                side: int = high if du > 0 else -high
+                if outer(v, u, starts, ends, pos, side, (u[a] + u[b]) // 2):
+                    out.add(pos, side, u[a], u[b])
+            elif (len(on) == 0 or on[a] != 0) and ((v[a] > v[z] and v[a] > v[b]) or (v[a] < v[z] and v[a] < v[b])):
+                du = u[b] - u[z]
+                if du != 0 and outer(v, u, starts, ends, v[a], high if du > 0 else -high, u[a]):
+                    out.add(v[a], high if du > 0 else -high, u[b], u[z])
+    return out
+
+
+class Stems:
+    """Stems of one axis, ascending by their low edge."""
+    lo: list[int]
+    hi: list[int]
+
+    def __init__(self) -> None:
+        self.lo = []
+        self.hi = []
+
+
+def stems_of(e: Edges, em: int) -> Stems:
+    widest: int = em * 17 // 100
+    thinnest: int = em * 3 // 100
+    found: dict[int, int] = {}
+    for i in range(len(e.pos)):
+        if e.side[i] >= 0:
+            continue
+        best: int = -1
+        for j in range(len(e.pos)):
+            if e.side[j] <= 0:
+                continue
+            w: int = e.pos[j] - e.pos[i]
+            over: int = min(e.hi[i], e.hi[j]) - max(e.lo[i], e.lo[j])
+            if w >= thinnest and w <= widest and over > 0 and (best < 0 or e.pos[j] < best):
+                best = e.pos[j]
+        if best >= 0:
+            found[e.pos[i]] = best
+    out: Stems = Stems()
+    keys: list[int] = [k for k in found]
+    keys.sort()
+    for a in keys:
+        # two strokes ending on one edge (a crossbar and its stem): keep the narrower
+        while len(out.hi) > 0 and out.hi[len(out.hi) - 1] == found[a]:
+            out.lo.pop()
+            out.hi.pop()
+        out.lo.append(a)
+        out.hi.append(found[a])
+    return out
+
+
+class Map:
+    """A monotone piecewise linear move: src[i] goes to dst[i]."""
+    src: list[int]
+    dst: list[int]
+
+    def __init__(self) -> None:
+        self.src = []
+        self.dst = []
+
+    def add(self, s: int, d: int) -> None:
+        """Keep the pair unless `s` is already fitted or the order would break."""
+        n: int = len(self.src)
+        i: int = 0
+        while i < n and self.src[i] < s:
+            i += 1
+        if i < n and self.src[i] - s < 12:
+            return
+        if i > 0 and (s - self.src[i - 1] < 12 or d < self.dst[i - 1]):
+            return
+        if i < n and d > self.dst[i]:
+            return
+        self.src.insert(i, s)
+        self.dst.insert(i, d)
+
+    def move(self, p: int) -> int:
+        n: int = len(self.src)
+        if n == 0:
+            return p
+        if p <= self.src[0]:
+            return p + self.dst[0] - self.src[0]
+        if p >= self.src[n - 1]:
+            return p + self.dst[n - 1] - self.src[n - 1]
+        i: int = 1
+        while self.src[i] < p:
+            i += 1
+        a: int = self.src[i - 1]
+        span: int = self.src[i] - a
+        return self.dst[i - 1] + ((p - a) * (self.dst[i] - self.dst[i - 1]) + span // 2) // span
+
+
+def stem_width(fit: Fit, w: int) -> int:
+    """Whole pixels, the standard stem for anything near it, never under one."""
+    if fit.source_stem > 0 and abs(w - fit.source_stem) * 4 <= fit.source_stem:
+        return fit.stem
+    return max(ONE, ((w + ONE * 2 // 5) >> 8) << 8)
+
+
+def place(m: Map, stems: Stems, widths: list[int]) -> None:
+    """Put each stem on the pixel grid near its centre, keeping a clear pixel
+    wherever the source had a counter."""
+    n: int = len(stems.lo)
+    at: list[int] = []
+    for i in range(n):
+        at.append(round_px((stems.lo[i] + stems.hi[i] - widths[i]) // 2))
+    for i in range(1, n):
+        if stems.lo[i] - stems.hi[i - 1] >= ONE * 3 // 8:
+            at[i] = max(at[i], at[i - 1] + widths[i - 1] + ONE)
+    # three even stems (m, ш) stay even when a whole pixel allows it
+    if n == 3:
+        left: int = stems.lo[1] - stems.hi[0]
+        right: int = stems.lo[2] - stems.hi[1]
+        if abs(left - right) <= ONE // 4:
+            free: int = at[2] - at[0] - widths[0] - widths[1]
+            if free >= ONE * 2 and free % (ONE * 2) != 0:
+                at[2] += ONE
+                free += ONE
+            if free >= ONE * 2:
+                at[1] = at[0] + widths[0] + free // 2
+    for i in range(n):
+        m.add(stems.lo[i], at[i])
+        m.add(stems.hi[i], at[i] + widths[i])
+
+
+def settle(m: Map, edges: Edges) -> None:
+    """Put the edges that belong to no stem (bar and stroke ends) on the grid."""
+    for i in range(len(edges.pos)):
+        m.add(edges.pos[i], round_px(edges.pos[i]))
+
+
+def groups_of(ys: list[int], starts: list[int], ends: list[int]) -> list[int]:
+    """Number the contours so that those with overlapping heights share a number.
+    A mark clear of its letter gets its own, so it is fitted on its own."""
+    n: int = len(ends)
+    low: list[int] = []
+    high: list[int] = []
+    for c in range(n):
+        part: list[int] = ys[starts[c]:ends[c] + 1]
+        low.append(min(part))
+        high.append(max(part))
+    group: list[int] = [c for c in range(n)]
+    changed: bool = True
+    while changed:
+        changed = False
+        for a in range(n):
+            for b in range(n):
+                if group[b] > group[a] and low[a] <= high[b] + ONE // 8 and low[b] <= high[a] + ONE // 8:
+                    old: int = group[b]
+                    for c in range(n):
+                        if group[c] == old:
+                            group[c] = group[a]
+                    changed = True
+    return group
+
+
+def fit_outline(fit: Fit, xs: list[int], ys: list[int], on: list[int], ends: list[int]) -> None:
+    """Fit a scaled outline in place."""
+    if len(ends) == 0:
+        return
+    starts: list[int] = [0]
+    for c in range(len(ends) - 1):
+        starts.append(ends[c] + 1)
+    group: list[int] = groups_of(ys, starts, ends)
+    source_y: list[int] = list(ys)
+
+    # Heights are shared by the whole glyph, so letters line up.
+    my: Map = Map()
+    for i in range(len(fit.blue_src)):
+        my.add(fit.blue_src[i], fit.blue_dst[i])
+    flats_y: Edges = edges_of(ys, xs, on, starts, ends, 1)
+    bars: Stems = stems_of(flats_y, fit.em)
+    near: int = fit.em * 25 // 1000
+    tall: list[int] = []
+    for i in range(len(bars.lo)):
+        a: int = bars.lo[i]
+        b: int = bars.hi[i]
+        width: int = fit.bar if b - a <= fit.em * 12 // 100 else max(ONE, round_px(b - a))
+        at: int = round_px((a + b - width) // 2)
+        for k in range(len(fit.blue_src)):
+            if abs(a - fit.blue_src[k]) <= near:
+                at = fit.blue_dst[k]
+            elif abs(b - fit.blue_src[k]) <= near:
+                at = fit.blue_dst[k] - width
+        my.add(a, at)
+        my.add(b, at + width)
+    settle(my, flats_y)
+    for i in range(len(ys)):
+        ys[i] = my.move(ys[i])
+
+    # Columns are fitted per group, so a mark does not bend its letter.
+    numbers: list[int] = []
+    for g in group:
+        if g not in numbers:
+            numbers.append(g)
+    for g in numbers:
+        my_starts: list[int] = []
+        my_ends: list[int] = []
+        for c in range(len(ends)):
+            if group[c] == g:
+                my_starts.append(starts[c])
+                my_ends.append(ends[c])
+        flats: Edges = edges_of(xs, source_y, on, my_starts, my_ends, -1)
+        columns: Stems = stems_of(flats, fit.em)
+        widths: list[int] = []
+        for i in range(len(columns.lo)):
+            widths.append(stem_width(fit, columns.hi[i] - columns.lo[i]))
+        mx: Map = Map()
+        place(mx, columns, widths)
+        settle(mx, flats)
+        for c in range(len(my_ends)):
+            for i in range(my_starts[c], my_ends[c] + 1):
+                xs[i] = mx.move(xs[i])
+
+    separate_marks(numbers, group, starts, ends, source_y, ys)
+
+
+def separate_marks(numbers: list[int], group: list[int], starts: list[int], ends: list[int],
+                   source_y: list[int], ys: list[int]) -> None:
+    """Lift a group that was clear above another back to a clear pixel above it."""
+    lows: list[int] = []
+    for g in numbers:
+        low: int = 1 << 30
+        for c in range(len(ends)):
+            if group[c] == g:
+                low = min(low, min(source_y[starts[c]:ends[c] + 1]))
+        lows.append(low * 1024 + g)
+    lows.sort()
+    for upper in range(1, len(lows)):
+        g: int = lows[upper] % 1024
+        need: int = 0
+        for lower in range(upper):
+            h: int = lows[lower] % 1024
+            top: int = -(1 << 30)
+            bottom: int = 1 << 30
+            source_top: int = -(1 << 30)
+            for c in range(len(ends)):
+                if group[c] == h:
+                    top = max(top, max(ys[starts[c]:ends[c] + 1]))
+                    source_top = max(source_top, max(source_y[starts[c]:ends[c] + 1]))
+                elif group[c] == g:
+                    bottom = min(bottom, min(ys[starts[c]:ends[c] + 1]))
+            if lows[upper] // 1024 - source_top >= ONE // 4:
+                need = max(need, top + ONE - bottom)
+        if need <= 0:
+            continue
+        need = ((need + ONE - 1) >> 8) << 8
+        for c in range(len(ends)):
+            if group[c] == g:
+                for i in range(starts[c], ends[c] + 1):
+                    ys[i] += need

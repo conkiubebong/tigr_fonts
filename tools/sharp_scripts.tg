@@ -1,0 +1,221 @@
+"""Helpers of tools/build-sharp-package.ps1.
+
+    sharp_scripts take <source.ttf> <out.ttf> nohangul|hangul
+    sharp_scripts merge <script.ttf> <latin.ttf> <out.ttf>
+    sharp_scripts check <TigrSharp*.ttf>...
+    sharp_scripts sheet <out.bmp> <zoom> <px,px,...> <TigrSharp*.ttf with {px}>...
+
+`take` splits the Hangul syllables from a face; `merge` adds the ASCII of a Latin
+face to a script face, so that sharpen finds H, x and 0 and fits the script to the
+same heights and stem as the Latin text next to it. `check` loads every face with
+DaoMaiUI's registry and draws a sample of its script; `sheet` draws the samples
+into a picture."""
+
+import sys
+import tigrfs_windows as fs
+from canvas import Canvas
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index, dui_ttf_kern
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from daomaiui.text.font_registry_faces import dui_fonts_load_file
+from daomaiui.text.font_registry_text import dui_fonts_draw_text
+from daomaiui.text.labels import dui_font_handle
+from stroke import Outline
+from ttf import Font, build
+
+
+def is_hangul(cp: int) -> bool:
+    return cp >= 0xAC00 and cp <= 0xD7A3
+
+
+def load(path: str) -> TtfFont:
+    source: TtfFont = dui_ttf_load(fs.read_file(path))
+    assert source.err == 0 and source.units_per_em > 0, "cannot read " + path
+    return source
+
+
+def copy_glyph(font: Font, source: TtfFont, cp: int) -> None:
+    gid: int = dui_ttf_glyph_index(source, cp)
+    raw: TtfOutline = TtfOutline()
+    assert dui_ttf_outline(source, gid, raw), "cannot decode U+" + str(cp)
+    out: Outline = Outline()
+    out.xs.extend(raw.xs)
+    out.ys.extend(raw.ys)
+    out.on.extend(raw.on)
+    out.ends.extend(raw.ends)
+    font.add(cp, dui_ttf_advance(source, gid), out)
+
+
+def start_of(source: TtfFont) -> Font:
+    font: Font = Font("Tigr Sharp Source", 400, False)
+    font.units_per_em = source.units_per_em
+    font.ascent = source.ascent
+    font.descent = -source.descent
+    font.add(0, dui_ttf_advance(source, 0), Outline())
+    return font
+
+
+def add_kerning(font: Font, source: TtfFont) -> None:
+    """The pairs sharpen reads, in the order it reads them."""
+    slots: list[int] = []
+    gids: list[int] = []
+    for i in range(1, len(font.cps)):
+        cp: int = font.cps[i]
+        if cp < 0x530 or (cp >= 0x1E00 and cp <= 0x206F):
+            slots.append(i)
+            gids.append(dui_ttf_glyph_index(source, cp))
+    count: int = 0
+    for a in range(len(slots)):
+        for b in range(len(slots)):
+            value: int = dui_ttf_kern(source, gids[a], gids[b])
+            if value != 0 and count < 10900:
+                font.kern[slots[a] * 65536 + slots[b]] = value
+                count += 1
+
+
+def take(path: str, out: str, hangul: bool) -> None:
+    source: TtfFont = load(path)
+    font: Font = start_of(source)
+    for cp in range(32, 65535):
+        if dui_ttf_glyph_index(source, cp) <= 0:
+            continue
+        keep: bool = (cp < 127 or is_hangul(cp)) if hangul else not is_hangul(cp)
+        if keep:
+            copy_glyph(font, source, cp)
+    if source.kern_count > 0:
+        add_kerning(font, source)
+    fs.write_file(out, build(font))
+    print(out + ": " + str(len(font.cps) - 1) + " characters")
+
+
+def merge(path: str, latin_path: str, out: str) -> None:
+    source: TtfFont = load(path)
+    latin: TtfFont = load(latin_path)
+    assert source.units_per_em == latin.units_per_em, "units per em differ"
+    font: Font = start_of(source)
+    for cp in range(32, 65535):
+        if dui_ttf_glyph_index(source, cp) > 0:
+            copy_glyph(font, source, cp)
+        elif cp < 127 and dui_ttf_glyph_index(latin, cp) > 0:
+            copy_glyph(font, latin, cp)
+    fs.write_file(out, build(font))
+    print(out + ": " + str(len(font.cps) - 1) + " characters")
+
+
+def sample_of(key: str) -> str:
+    """Text in the script of the face TigrSharp<key>."""
+    samples: dict[str, str] = {
+        "-Regular": "Tiếng Việt Hello 0123 Привет ΔΣΩ",
+        "-Semibold": "Tiếng Việt Hello 0123 Привет ΔΣΩ",
+        "-Bold": "Tiếng Việt Hello 0123 Привет ΔΣΩ",
+        "Mono": "let x = a[0] + 1;  // ổ",
+        "Digits": "0123456789",
+        "Thai-Regular": "ที่นี่ น้ำใจ ปู่ฝึกกตัญญู",
+        "Thai-Bold": "ที่นี่ น้ำใจ ปู่ฝึกกตัญญู",
+        "LGC": "Ǎẞ ɑɛŋ ᶏᵫ Ѣѯҕ ἀρχῇ ₽₴",
+        "Armenian": "Բարեւ Ձեզ, աշխարհ",
+        "Georgian": "გამარჯობა, მსოფლიო",
+        "Ethiopic": "ሰላም ልዑል አማርኛ ፩፪፫ ደ፟",
+        "Cherokee": "ᎣᏏᏲ ᏣᎳᎩ ᎦᏬᏂᎯᏍᏗ",
+        "CanadianAboriginal": "ᐃᓄᒃᑎᑐᑦ ᓀᐦᐃᔭᐍᐏᐣ",
+        "OlChiki": "ᱚᱞ ᱪᱤᱠᱤ ᱥᱟᱱᱛᱟᱲᱤ",
+        "Tifinagh": "ⵜⵉⴼⵉⵏⴰⵖ ⴰⵣⵓⵍ",
+        "Vai": "ꕙꔤ ꕪꘋ ꖸꔱ",
+        "Lisu": "ꓡꓲ-ꓢꓴ ꓥꓳꓽ",
+        "Bamum": "ꚠꚡꚢꚣꚤ ꚰ꛰ꚱ",
+        "Ogham": "᚛ᚑᚌᚐᚋ᚜",
+        "Runic": "ᚠᚢᚦᚨᚱᚲ ᚷᚹᚺᚾ",
+        "NewTaiLue": "ᦅᧄᦺᦑᦟᦹᧉ",
+        "TaiLe": "ᥖᥭᥰ ᥖᥬᥳ ᥘᥫᥴ",
+        "Yi": "ꆈꌠꉙ ꀀꁠ",
+        "Coptic": "Ⲙⲉⲧⲣⲉⲙⲛ̀ⲭⲏⲙⲓ",
+        "Glagolitic": "ⰃⰎⰀⰃⰑⰎⰉⰜⰀ",
+        "Hangul": "한글 다람쥐 헌 쳇바퀴",
+        "CJK-SC": "汉字显示测试龙马",
+        "CJK-JP": "日本語表示試験龍馬",
+    }
+    assert key in samples, "no sample for " + key
+    return samples[key]
+
+
+def key_of(path: str) -> str:
+    """TigrSharp<key>-<px>.ttf"""
+    name: str = path.replace("\\", "/").split("/")[-1]
+    assert name.startswith("TigrSharp") and name.endswith(".ttf"), "not a sharp face: " + path
+    core: str = name[9:len(name) - 4]
+    return core[0:core.rfind("-")]
+
+
+def px_of(path: str) -> int:
+    name: str = path[0:len(path) - 4]
+    return int(name[name.rfind("-") + 1:len(name)])
+
+
+def check(paths: list[str]) -> None:
+    failed: int = 0
+    for path in paths:
+        sample: str = sample_of(key_of(path))
+        px: int = px_of(path)
+        source: TtfFont = load(path)
+        for ch in sample:
+            if dui_ttf_glyph_index(source, ord(ch)) <= 0:
+                print(path + ": no glyph for U+" + str(ord(ch)))
+                failed += 1
+        id: int = dui_fonts_load_file(path)
+        assert id > 0, "DaoMaiUI cannot load " + path
+        w: int = len(sample) * px * 2
+        h: int = px * 3
+        pix: list[int] = [0xFFFFFFFF] * (w * h)
+        dui_fonts_draw_text(pix, w, h, 0, 0, w, h, 2, px // 2, sample, dui_font_handle(id, px), 0xFF000000)
+        ink: int = 0
+        for p in pix:
+            if p != 0xFFFFFFFF:
+                ink += 1
+        if ink < len(sample):
+            print(path + ": no ink")
+            failed += 1
+    assert failed == 0, str(failed) + " failures"
+    print("checked " + str(len(paths)) + " faces")
+
+
+def sheet(out: str, zoom: int, sizes: list[int], faces: list[str]) -> None:
+    width: int = 36 * max(sizes) + 40
+    height: int = 8
+    for px in sizes:
+        height += len(faces) * (px * 2) + 10
+    c: Canvas = Canvas(width, height)
+    y: int = 4
+    for px in sizes:
+        for face in faces:
+            path: str = face.replace("{px}", str(px))
+            id: int = dui_fonts_load_file(path)
+            assert id > 0, "cannot load " + path
+            dui_fonts_draw_text(c.pix, c.w, c.h, 0, 0, c.w, c.h, 8, y, sample_of(key_of(path)), dui_font_handle(id, px), 0xFF000000)
+            y += px * 2
+        c.line(y + 4)
+        y += 10
+    big: Canvas = Canvas(c.w * zoom, c.h * zoom)
+    for j in range(big.h):
+        for i in range(big.w):
+            big.pix[j * big.w + i] = c.pix[(j // zoom) * c.w + i // zoom]
+    big.save(out)
+
+
+def main() -> None:
+    assert len(sys.argv) >= 3, "sharp_scripts take|merge|check|sheet ..."
+    command: str = sys.argv[1]
+    if command == "take":
+        assert len(sys.argv) == 5 and (sys.argv[4] == "hangul" or sys.argv[4] == "nohangul")
+        take(sys.argv[2], sys.argv[3], sys.argv[4] == "hangul")
+    elif command == "merge":
+        assert len(sys.argv) == 5
+        merge(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif command == "check":
+        check(sys.argv[2:])
+    else:
+        assert command == "sheet" and len(sys.argv) >= 6
+        sheet(sys.argv[2], int(sys.argv[3]), [int(v) for v in sys.argv[4].split(",")], sys.argv[5:])
+
+
+main()
