@@ -451,6 +451,10 @@ def fit_original_mono(font: Font) -> None:
         elif cp == 49:
             shape.add([365.0, 765.0, 765.0, 365.0], [-28.0, -28.0, 102.0, 102.0], pen)
 
+    # Distinguish the original Tigr zero from O in fixed-cell logs.
+    zero: Outline = font.glyphs[font.cps.index(48)]
+    zero.add([310.0, 390.0, 815.0, 735.0], [80.0, 80.0, 1290.0, 1290.0], pen)
+
 
 def fit_original_mono_width(font: Font) -> None:
     """Fit selected self-drawn console glyphs inside the fixed 1126-unit cell."""
@@ -482,7 +486,7 @@ DIGIT_PATHS: list[str] = [
     "0|145,535 250,680 250,0",
     "0|85,505 @240,505,155,165,180,-35 95,0 405,0",
     "0|100,590 @250,525,150,155,160,-95 195,350|195,350 @255,175,165,165,115,-160",
-    "0|355,690 355,0|55,235 430,235|55,235 355,690",
+    "0|355,400 355,0|55,235 430,235|55,235 355,690",
     "0|420,685 85,685 85,370|85,370 @250,185,165,205,135,-150",
     "0|405,625 255,685 90,385 90,205|@250,205,160,180,0,360",
     "0|75,685 435,685 170,0",
@@ -913,6 +917,49 @@ def emit_ui_faces(face: str, family: str, base_weight: int, hint_weight: int, we
                 replay_latin_optical(hinted, face, px, "data/latin-optical.tsv")
         if px in [9, 11, 14, 19] and not calibration:
             assert fit_original_vi_marks(hinted) == 20
+        if face == "Regular" and px == 20 and not calibration:
+            # Narrow four self-authored Latin bodies at this physical pixel size.
+            thin_style: Style = Style(68, 100, 0, CAP_ROUND)
+            thin_style.fitted = True
+            thin_style.ui_weight = weight_class
+            thin_source: Font = make(family, thin_style, weight_class)
+            thin_hint: Font = make("Tigr UI narrow", hint, weight_class)
+            fit_ui_variant(thin_hint, thin_source, hint)
+            medium_style: Style = Style(74, 100, 0, CAP_ROUND)
+            medium_style.fitted = True
+            medium_style.ui_weight = weight_class
+            medium_source: Font = make(family, medium_style, weight_class)
+            medium_hint: Font = make("Tigr UI medium", hint, weight_class)
+            fit_ui_variant(medium_hint, medium_source, hint)
+            for ch in "aceg":
+                cp: int = ord(ch)
+                target_slot: int = hinted.cps.index(cp)
+                donor: Font = medium_hint if ch in "ae" else thin_hint
+                thin_slot: int = donor.cps.index(cp)
+                shape: Outline = donor.glyphs[thin_slot]
+                original: Outline = hinted.glyphs[target_slot]
+                assert len(shape.xs) == len(original.xs)
+                assert shape.ends == original.ends and shape.on == original.on
+                if ch in "ae":
+                    for slot in range(len(hinted.cps)):
+                        marked_cp: int = hinted.cps[slot]
+                        if marked_cp <= 127 or marked_cp > 0x1FFF:
+                            continue
+                        if ch == "a" and not (chr(marked_cp) in "ảạ"):
+                            continue
+                        if ch == "e" and chr(marked_cp) in "ẽềë":
+                            continue
+                        marked: Outline = hinted.glyphs[slot]
+                        if len(marked.xs) <= len(original.xs) or len(marked.ends) <= len(original.ends):
+                            continue
+                        if marked.xs[:len(original.xs)] != original.xs or marked.ys[:len(original.ys)] != original.ys:
+                            continue
+                        if marked.on[:len(original.on)] != original.on or marked.ends[:len(original.ends)] != original.ends:
+                            continue
+                        for point in range(len(original.xs)):
+                            marked.xs[point] = shape.xs[point]
+                            marked.ys[point] = shape.ys[point]
+                hinted.glyphs[target_slot] = shape
         emit(hinted, "fonts\\app\\hint\\TigrUI-" + face + "-" + str(px) + ".ttf")
 
 

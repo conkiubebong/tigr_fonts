@@ -1,0 +1,4 @@
+Đã xác định một giới hạn bộ nhớ trong DaoMai v0.2.28.
+Khi thêm tiếng Việt, bộ biên dịch giữ lại thông tin giải phóng các trường con.
+Giai đoạn đầu, từng compiler tự biên dịch đến giai đoạn hai.
+Ca thu nhỏ giữ lại 13.000 khối sau khi chỉ có vài giây ổn định.

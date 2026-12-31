@@ -270,8 +270,8 @@ và MIT của Feather. Bộ `TigrApp-Icons.ttf` vẫn dùng toàn bộ hình do 
 
 `tools/score.tg` vẽ font đối chứng và Tigr bằng cùng renderer DaoMaiUI; điểm vùng mực
 = 1 − Σ|a−b| / Σmax(a,b). Trên tập holdout 9–20 px của face **Original**,
-điểm dòng trung bình hiện là Regular 69,8%, Semibold 73,4%, Bold 70,6%,
-chữ số 59,4% và console 58,6%. Đây là điểm gần hình đối chứng, không phải
+điểm dòng trung bình hiện là Regular 70,3%, Semibold 73,4%, Bold 70,6%,
+chữ số 60,0% và console 58,8%. Đây là điểm gần hình đối chứng, không phải
 điểm đọc được, và còn xa cổng 95%. Bộ icon **Compatible** dùng Lucide đã ghim
 đạt 100% ở phép so cùng font, gồm 1.539 mã; icon do Tigr tự thiết kế được
 kiểm độ rõ riêng. Dùng DaoMaiUI v0.4.15 để tái lập các phép đo này.
@@ -394,6 +394,10 @@ phải phép phân rã cộng được của điểm ảnh cả dòng. Các cộ
 chữ và advance giúp phân biệt lệch hình với lệch cách chữ.
 Hai face phải có đủ glyph cho tệp nhãn; với font chữ số hãy dùng nhãn chỉ
 gồm số và dấu. Kiểm fallback tám ngôn ngữ vẫn dùng bộ kiểm gói ứng dụng.
+`data/labels-original-ui-vi.txt` ghim bốn dòng nhãn để tìm nét cần ưu tiên
+trên face Original. Với Regular 12 px của gói `a95d111`, phép đo này cho
+`i` và `g` lần lượt chiếm 14,69% và 13,17% tổng lỗi glyph có trọng số;
+đây là chỉ dẫn chọn nét, không phải điểm giống của cả câu.
 Một số thân chữ Việt còn được căn độ dày và nét bên trong ở 9–20 px,
 hoặc lấy thân Latin tương ứng từ Tigr hay Selawik. Bước này giữ hộp thân,
 bề rộng ký tự, vị trí và đường nét của các dấu rời.
@@ -568,8 +572,9 @@ Với số Original tự vẽ theo MIT, truyền `compatible=False`: bản
 ngưỡng phủ 32/64/128. Tính `px = dui_fonts_size_px(pt, scale_permille)` trước,
 rồi dùng **cùng** `px` cho `tigr_ui_role_font` và `dui_font_handle`; 7 pt tại
 100/125/150/200% DPI tương ứng 9/12/14/19 px. Bản Compatible vẫn là mặc định.
-Trên cùng tập 9–20 px, Original đạt 58,4% độc lập, 56,1% holdout và
-59,2% fresh; các số này còn thấp hơn bản Compatible nên chưa phải mục tiêu cuối.
+Ở gói `combined-v3`, trên cùng tập 9–20 px, Original đạt 58,4% độc lập,
+56,1% holdout và 59,2% fresh. Số `4` mở ở gói sau cải thiện cả 36 ô cỡ × tập;
+các điểm này còn thấp hơn bản Compatible nên chưa phải mục tiêu cuối.
 Ở 12 px và 15–20 px, bản console dùng `g` hai tầng do Tigr vẽ.
 Ở các cỡ được chọn qua phép đo, console dùng nét Tigr cho vai của `r`,
 móc và thanh ngang của `f`, cùng đường cong của `s` và `S`.
@@ -807,6 +812,21 @@ Trên tập holdout 9–20 px, Digits Original tăng 58,4% lên 59,4%, Mono
 Original 57,9% lên 58,6%; Regular và Bold giữ nguyên. Cả 60 ô vai trò × cỡ
 đều không giảm. Bản Compatible giữ nguyên số đo và chỉ bốn face trong gói
 thay đổi so với gói trước. Xem log và phép đo tại `work/evidence/combined-v3`.
+
+Gói `combined-v4` chỉnh số `4` Original, số `0` Mono Original, thân chữ
+Regular 20 px và 49 icon Tigr riêng ở 9 px. ZIP có SHA-256
+`481FEB41BA9E564F9048A5AA2A45F404C9589A2F4492FB4BFE20C088E16677E9`;
+manifest khớp 298/298 tệp. So với v3, đúng sáu face đổi: hai Digits,
+một Mono, một Regular 20 px và hai face icon 9 px (Original/Compatible).
+Trên tập role holdout, Regular 69,8→70,3%, Digits 59,4→60,0%, Mono
+58,6→58,8%; Semibold và Bold giữ nguyên. Bộ icon giữ đủ 1.539 glyph Lucide
+khớp contour trên 13 face; 480 icon themed qua 5.760 raster. Số icon cũ
+nhập hết mảnh ở 9 px giảm 137→88, còn cần chỉnh tiếp. Kiểm tám ngôn ngữ,
+dấu Thái, Jamo, CJK, layout và stress 32 × 120 lượt đạt `live=0` trên Windows.
+Bằng chứng nằm ở `work/evidence/combined-v4`; chữ Original vẫn dưới 95%.
+Regular 20 px dùng thân mảnh hơn cho `a/e/c/g`; một số thân chữ `e`, `ả`, `ạ`
+được căn cùng, nhưng `á/à/ã` giữ nét cũ vì các biến thể đã thử giảm điểm
+trên nhãn kiểm. Chênh độ dày này còn cần xử lý ở vòng tiếp theo.
 
 ### Tạo và kiểm gói font ứng dụng
 
