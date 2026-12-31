@@ -1,0 +1,450 @@
+"""Build a face from hand-drawn Bezier outlines.
+
+    outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow>
+
+The face is <base.ttf> (1000 units per em) with some glyphs replaced: every
+character, advance and kerning pair stays, so text keeps its width. Characters drawn in <outline dir>
+(latin.txt, latin2.txt) or composed by compose.txt replace the base shapes.
+<grow> pushes every edge that many units outwards, for the heavier weights.
+Cubic curves are stored as TrueType quadratics, four per cubic."""
+
+import sys
+import tigrfs_windows as fs
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from stroke import Outline, sqrt_of
+from ttf import Font, checksum, u32_, _glyf, _name
+
+KAPPA: float = 0.58      # slightly squarer than a circle (0.5523)
+MARK_GROW: float = 7.0
+
+
+class Contour:
+    xs: list[float]
+    ys: list[float]
+    on: list[int]
+    hole: bool
+    mark: bool           # an accent, drawn a little heavier so it survives small sizes
+
+    def __init__(self, hole: bool) -> None:
+        self.xs = []
+        self.ys = []
+        self.on = []
+        self.hole = hole
+        self.mark = False
+
+    def point(self, x: float, y: float, on: int) -> None:
+        self.xs.append(x)
+        self.ys.append(y)
+        self.on.append(on)
+
+    def cubic(self, x1: float, y1: float, x2: float, y2: float, x3: float, y3: float) -> None:
+        """Append four quadratic pieces that follow the cubic from the last point."""
+        x0: float = self.xs[len(self.xs) - 1]
+        y0: float = self.ys[len(self.ys) - 1]
+        for k in range(4):
+            a: float = float(k) / 4.0
+            b: float = float(k + 1) / 4.0
+            sx: float = blend(x0, x1, x2, x3, a)
+            sy: float = blend(y0, y1, y2, y3, a)
+            ex: float = blend(x0, x1, x2, x3, b)
+            ey: float = blend(y0, y1, y2, y3, b)
+            h1x: float = sx + slope(x0, x1, x2, x3, a) / 12.0
+            h1y: float = sy + slope(y0, y1, y2, y3, a) / 12.0
+            h2x: float = ex - slope(x0, x1, x2, x3, b) / 12.0
+            h2y: float = ey - slope(y0, y1, y2, y3, b) / 12.0
+            self.point((3.0 * (h1x + h2x) - sx - ex) / 4.0, (3.0 * (h1y + h2y) - sy - ey) / 4.0, 0)
+            self.point(ex, ey, 1)
+
+
+def blend(a: float, b: float, c: float, d: float, t: float) -> float:
+    u: float = 1.0 - t
+    return u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+
+
+def slope(a: float, b: float, c: float, d: float, t: float) -> float:
+    u: float = 1.0 - t
+    return 3.0 * (u * u * (b - a) + 2.0 * u * t * (c - b) + t * t * (d - c))
+
+
+def integer(text: str) -> int:
+    sign: int = 1
+    value: int = 0
+    for c in text:
+        if c == "-":
+            sign = -1
+        else:
+            assert c >= "0" and c <= "9", "not a number: " + text
+            value = value * 10 + ord(c) - 48
+    return value * sign
+
+
+def ellipse(cx: float, cy: float, rx: float, ry: float, hole: bool) -> Contour:
+    c: Contour = Contour(hole)
+    kx: float = rx * KAPPA
+    ky: float = ry * KAPPA
+    c.point(cx + rx, cy, 1)
+    c.cubic(cx + rx, cy - ky, cx + kx, cy - ry, cx, cy - ry)
+    c.cubic(cx - kx, cy - ry, cx - rx, cy - ky, cx - rx, cy)
+    c.cubic(cx - rx, cy + ky, cx - kx, cy + ry, cx, cy + ry)
+    c.cubic(cx + kx, cy + ry, cx + rx, cy + ky, cx + rx, cy)
+    return c
+
+
+def read_glyph(glyphs: dict[str, list[str]], name: str, dx: int, dy: int, out: list[Contour]) -> None:
+    assert name in glyphs, "no outline named " + name
+    words: list[str] = glyphs[name]
+    i: int = 0
+    hole: bool = False
+    current: Contour = Contour(False)
+    while i < len(words):
+        w: str = words[i]
+        i += 1
+        if w == "H":
+            hole = True
+        elif w == "Z":
+            out.append(current)
+        elif w == "M":
+            current = Contour(hole)
+            hole = False
+            current.point(float(integer(words[i]) + dx), float(integer(words[i + 1]) + dy), 1)
+            i += 2
+        elif w == "L":
+            current.point(float(integer(words[i]) + dx), float(integer(words[i + 1]) + dy), 1)
+            i += 2
+        elif w == "C":
+            v: list[float] = []
+            for k in range(6):
+                v.append(float(integer(words[i + k]) + (dx if k % 2 == 0 else dy)))
+            current.cubic(v[0], v[1], v[2], v[3], v[4], v[5])
+            i += 6
+        elif w == "O" or w == "X":
+            out.append(ellipse(float(integer(words[i]) + dx), float(integer(words[i + 1]) + dy), float(integer(words[i + 2])), float(integer(words[i + 3])), w == "X"))
+            i += 4
+        elif w == "U":
+            read_glyph(glyphs, words[i], dx + integer(words[i + 1]), dy + integer(words[i + 2]), out)
+            i += 3
+        else:
+            assert False, "unknown command " + w + " in " + name
+
+
+class Drawing:
+    """One character: all its contours, and the span of its base letter."""
+    contours: list[Contour]
+    left: float
+    right: float
+
+    def __init__(self) -> None:
+        self.contours = []
+        self.left = 0.0
+        self.right = 0.0
+
+    def measure(self) -> None:
+        self.left = self.contours[0].xs[0]
+        self.right = self.left
+        for c in self.contours:
+            for x in c.xs:
+                self.left = min(self.left, x)
+                self.right = max(self.right, x)
+
+
+def top_of(contours: list[Contour]) -> float:
+    top: float = 0.0
+    for c in contours:
+        for y in c.ys:
+            top = max(top, y)
+    return top
+
+
+def drawn(glyphs: dict[str, list[str]], name: str) -> Drawing:
+    out: Drawing = Drawing()
+    words: list[str] = glyphs[name]
+    if words[0] == "U":          # centre on the base letter, not on what is added
+        read_glyph(glyphs, words[1], 0, 0, out.contours)
+        out.measure()
+        out.contours = []
+        read_glyph(glyphs, name, 0, 0, out.contours)
+    else:
+        read_glyph(glyphs, name, 0, 0, out.contours)
+        out.measure()
+    return out
+
+
+def composed(glyphs: dict[str, list[str]], base: str, marks: list[str]) -> Drawing:
+    out: Drawing = Drawing()
+    read_glyph(glyphs, base, 0, 0, out.contours)
+    out.measure()
+    centre: int = int((out.left + out.right) * 0.5)
+    top: float = top_of(out.contours)
+    if base == "i" or base == "j":
+        top = 500.0
+    lift: int = max(0, int(top) - 505)
+    first: str = marks[0]
+    letters: int = len(out.contours)
+    for n in range(len(marks)):
+        mark: str = marks[n]
+        dx: int = centre
+        dy: int = lift
+        if mark == "horn":
+            # o carries the horn on its shoulder, u on top of its right stem
+            anchor_x: int = int(out.right) - 500 if base == "o" or base == "O" else int(out.right) - 462
+            dx = anchor_x
+            dy = 0 if base == "o" else 195 if base == "O" else 45 if base == "u" else 235
+        elif mark == "dotbelow":
+            dy = 0
+            if base == "y":
+                dx = int(out.right) - 70
+        elif mark == "cedilla":
+            dy = 0
+        elif mark == "ogonek":
+            dx = int(out.right) - 110
+            dy = 0
+        elif n > 0 and first == "circumflex" and mark != "tilde":
+            dx = centre + (175 if mark == "grave" else 95 if mark == "hook" else 110)
+            dy = lift + (50 if mark == "hook" else 75)
+        elif n > 0 and first == "breve":
+            dy = lift + (20 if mark == "tilde" else 140)
+        if mark == "hook" and n == 0:
+            dx = centre - 30
+        if mark == "caron" and (base == "d" or base == "t" or base == "l" or base == "L"):
+            # Czech and Slovak write this caron as an apostrophe beside the stem
+            read_glyph(glyphs, "'", int(out.right) - (170 if base == "L" else 0 if base == "t" else -20), 0 if base != "t" else 20, out.contours)
+            if base != "L":
+                out.measure()      # the apostrophe needs its own room
+            continue
+        read_glyph(glyphs, mark, dx, dy, out.contours)
+    for n in range(letters, len(out.contours)):
+        out.contours[n].mark = True
+    return out
+
+
+def area(c: Contour) -> float:
+    total: float = 0.0
+    n: int = len(c.xs)
+    for i in range(n):
+        j: int = (i + 1) % n
+        total += c.xs[i] * c.ys[j] - c.xs[j] * c.ys[i]
+    return total
+
+
+def oriented(c: Contour) -> Contour:
+    """Outer contours clockwise, counters the other way, no repeated end point."""
+    n: int = len(c.xs)
+    if n > 1 and abs(c.xs[0] - c.xs[n - 1]) < 0.5 and abs(c.ys[0] - c.ys[n - 1]) < 0.5:
+        n -= 1
+    flip: bool = (area(c) > 0.0) != c.hole
+    out: Contour = Contour(c.hole)
+    for k in range(n):
+        s: int = n - 1 - k if flip else k
+        out.point(c.xs[s], c.ys[s], c.on[s])
+    return out
+
+
+def grown(c: Contour, grow: float) -> Contour:
+    """Move every point away from the ink side by `grow` (heights less, so they hold)."""
+    if grow == 0.0:
+        return c
+    n: int = len(c.xs)
+    out: Contour = Contour(c.hole)
+    for i in range(n):
+        nx: list[float] = []
+        ny: list[float] = []
+        for step in [n - 1, 1]:
+            j: int = (i + step) % n
+            tries: int = 0
+            while tries < n and abs(c.xs[j] - c.xs[i]) + abs(c.ys[j] - c.ys[i]) < 0.5:
+                j = (j + step) % n
+                tries += 1
+            ex: float = c.xs[i] - c.xs[j] if step != 1 else c.xs[j] - c.xs[i]
+            ey: float = c.ys[i] - c.ys[j] if step != 1 else c.ys[j] - c.ys[i]
+            length: float = sqrt_of(ex * ex + ey * ey)
+            if length < 0.5:
+                length = 1.0
+            nx.append(-ey / length)
+            ny.append(ex / length)
+        d: float = max(0.6, 1.0 + nx[0] * nx[1] + ny[0] * ny[1])
+        out.point(c.xs[i] + grow * (nx[0] + nx[1]) / d, c.ys[i] + grow * 0.55 * (ny[0] + ny[1]) / d, c.on[i])
+    return out
+
+
+def outline_of(drawing: Drawing, advance: int, grow: float, squeezable: bool) -> Outline:
+    # ink wider than its cell is condensed, so neighbours never touch
+    room: float = float(advance) - 16.0
+    wide: float = drawing.right - drawing.left
+    squeeze: float = room / wide if squeezable and advance > 0 and wide > room else 1.0
+    centre: float = (drawing.left + drawing.right) * 0.5
+    shift: float = float(advance) * 0.5 - centre
+    out: Outline = Outline()
+    for raw in drawing.contours:
+        c: Contour = grown(oriented(raw), grow + (MARK_GROW if raw.mark else 0.0))
+        for k in range(len(c.xs)):
+            out.xs.append(int(centre + (c.xs[k] - centre) * squeeze + shift + 1000.5) - 1000)
+            out.ys.append(int(c.ys[k] + 1000.5) - 1000)
+            out.on.append(c.on[k])
+        out.ends.append(len(out.xs) - 1)
+    return out
+
+
+def words_of(line: str) -> list[str]:
+    return [w for w in line.split(" ") if w != ""]
+
+
+def lines_of(path: str) -> list[str]:
+    return fs.read_text(path).replace("\r", "").split("\n")
+
+
+def verify(path: str, base: TtfFont) -> None:
+    """Reload through DaoMaiUI: every character of the base, same width, readable."""
+    face: TtfFont = dui_ttf_load(fs.read_file(path))
+    assert face.err == 0, "DaoMaiUI cannot load " + path
+    for cp in range(32, 65535):
+        old: int = dui_ttf_glyph_index(base, cp)
+        if old <= 0:
+            continue
+        gid: int = dui_ttf_glyph_index(face, cp)
+        assert gid > 0, "lost U+" + str(cp)
+        assert dui_ttf_advance(face, gid) == dui_ttf_advance(base, old), "width changed at U+" + str(cp)
+        shape: TtfOutline = TtfOutline()
+        assert dui_ttf_outline(face, gid, shape), "cannot decode U+" + str(cp)
+
+
+def main() -> None:
+    assert len(sys.argv) == 7, "outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow>"
+    glyphs: dict[str, list[str]] = {}
+    drawings: dict[int, Drawing] = {}
+    names: list[str] = []
+    for file in ["latin.txt", "latin2.txt"]:
+        for line in lines_of(sys.argv[1] + "/" + file):
+            words: list[str] = words_of(line)
+            if len(words) < 2 or (words[0] == "#" and words[1] != "M" and words[1] != "H"):
+                continue
+            name: str = words.pop(0)
+            if name not in glyphs:
+                glyphs[name] = []
+                names.append(name)
+            glyphs[name].extend(words)
+    for line in lines_of(sys.argv[1] + "/compose.txt"):
+        words: list[str] = words_of(line)
+        if len(words) != 3 or words[0] == "#":
+            continue
+        marks: list[str] = words[0].split("+")
+        assert len(words[1]) == len(words[2]), "unequal lists for " + words[0]
+        for i in range(len(words[1])):
+            drawings[ord(words[1][i])] = composed(glyphs, words[2][i], marks)
+    for name in names:
+        if len(name) == 1:          # longer names are marks, used as parts
+            drawings[ord(name)] = drawn(glyphs, name)
+
+    data: list[int] = fs.read_file(sys.argv[2])
+    base: TtfFont = dui_ttf_load(data)
+    assert base.err == 0 and base.units_per_em == 1000, "cannot read the base face"
+    grow: float = float(integer(sys.argv[6]))
+    fresh: dict[int, Outline] = {}
+    tight: list[str] = []
+    for cp in drawings:
+        gid: int = dui_ttf_glyph_index(base, cp)
+        if gid <= 0:
+            continue
+        d: Drawing = drawings[cp]
+        advance: int = dui_ttf_advance(base, gid)
+        fresh[gid] = outline_of(d, advance, grow, chr(cp) not in "_/\\fj")
+        if advance > 0 and d.right - d.left > float(advance) - 16.0:
+            tight.append(chr(cp))
+    face: Font = Font(sys.argv[4], integer(sys.argv[5]), False)
+    face.notice = "Copyright (c) 2026 Tigr Fonts contributors"
+    face.licence = "MIT License"
+    fs.write_file(sys.argv[3], patched(data, fresh, face))
+    verify(sys.argv[3], base)
+    print(str(len(fresh)) + " glyphs drawn; condensed: " + "".join(tight))
+
+
+def get16(b: list[int], at: int) -> int:
+    return b[at] * 256 + b[at + 1]
+
+
+def get32(b: list[int], at: int) -> int:
+    return get16(b, at) * 65536 + get16(b, at + 2)
+
+
+def patched(data: list[int], fresh: dict[int, Outline], face: Font) -> list[int]:
+    """`data` with the glyphs of `fresh` replaced and the names of `face`;
+    composites, metrics, kerning and the character map stay as they were."""
+    tags: list[str] = []
+    tables: dict[str, list[int]] = {}
+    for i in range(get16(data, 4)):
+        at: int = 12 + i * 16
+        tag: str = chr(data[at]) + chr(data[at + 1]) + chr(data[at + 2]) + chr(data[at + 3])
+        start: int = get32(data, at + 8)
+        tags.append(tag)
+        tables[tag] = [data[start + k] for k in range(get32(data, at + 12))]
+    head: list[int] = tables["head"]
+    assert get16(head, 50) == 1, "the base face needs a long loca table"
+    loca: list[int] = tables["loca"]
+    glyf: list[int] = tables["glyf"]
+    hmtx: list[int] = tables["hmtx"]
+    maxp: list[int] = tables["maxp"]
+    count: int = get16(maxp, 4)
+    metrics: int = get16(tables["hhea"], 34)
+    new_glyf: list[int] = []
+    new_loca: list[int] = []
+    points: int = get16(maxp, 6)
+    contours: int = get16(maxp, 8)
+    for gid in range(count):
+        u32_(new_loca, len(new_glyf))
+        if gid in fresh:
+            out: Outline = fresh[gid]
+            one: Font = Font("x", 400, False)
+            one.add(0, 0, out)
+            unused: list[int] = []
+            box: list[int] = [0, 0, 0, 0]
+            new_glyf.extend(_glyf(one, unused, box))
+            points = max(points, len(out.xs))
+            contours = max(contours, len(out.ends))
+            if gid < metrics and len(out.xs) > 0:
+                lsb: int = out.xs[0]
+                for x in out.xs:
+                    lsb = min(lsb, x)
+                hmtx[gid * 4 + 2] = (lsb >> 8) & 255
+                hmtx[gid * 4 + 3] = lsb & 255
+        else:
+            for k in range(get32(loca, gid * 4), get32(loca, gid * 4 + 4)):
+                new_glyf.append(glyf[k])
+    u32_(new_loca, len(new_glyf))
+    maxp[6] = points >> 8
+    maxp[7] = points & 255
+    maxp[8] = contours >> 8
+    maxp[9] = contours & 255
+    tables["glyf"] = new_glyf
+    tables["loca"] = new_loca
+    tables["name"] = _name(face)
+    for k in range(8, 12):
+        head[k] = 0
+    result: list[int] = []
+    u32_(result, 65536)
+    for k in range(4, 12):
+        result.append(data[k])
+    offset: int = 12 + 16 * len(tags)
+    head_at: int = 0
+    for tag in tags:
+        for c in tag:
+            result.append(ord(c))
+        u32_(result, checksum(tables[tag]))
+        u32_(result, offset)
+        u32_(result, len(tables[tag]))
+        if tag == "head":
+            head_at = offset
+        offset += (len(tables[tag]) + 3) // 4 * 4
+    for tag in tags:
+        result.extend(tables[tag])
+        while len(result) % 4 != 0:
+            result.append(0)
+    adjust: int = (2981146554 - checksum(result)) & 4294967295
+    result[head_at + 8] = (adjust >> 24) & 255
+    result[head_at + 9] = (adjust >> 16) & 255
+    result[head_at + 10] = (adjust >> 8) & 255
+    result[head_at + 11] = adjust & 255
+    return result
+
+main()

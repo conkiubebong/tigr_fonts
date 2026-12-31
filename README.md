@@ -122,6 +122,13 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 ![Chữ](preview/sample.png)
 ![Icon](preview/icons.png)
 
+## Tigr Sans: chữ vẽ lại bằng đường Bézier
+
+Regular, Semibold và Bold với chữ Latin, tiếng Việt, chữ số và dấu câu vẽ lại thành đường viền
+khép kín, phóng to hay thu nhỏ không vỡ. Xem [docs/tigr-sans.md](docs/tigr-sans.md).
+
+![Segoe UI, TigrUI, Tigr Sans](preview/sans/compare.png)
+
 ## TigrSharp: face ép lưới theo cỡ pixel
 
 `tools/sharpen.tg` sinh một face cho mỗi cỡ pixel vật lý, với nét thẳng nằm đúng

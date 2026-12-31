@@ -1,0 +1,14 @@
+# Builds Tigr Sans (the hand-drawn Bezier faces) into fonts\sans from data\outline.
+# The widths, kerning and the characters not drawn yet come from fonts\app\TigrUI-*.ttf.
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path $PSScriptRoot)
+if (-not (Test-Path fonts/app/TigrUI-Bold.ttf)) { & ./build.ps1 -AppOnly }
+$paths = @('--path', 'src', '--path', 'tools', '--path', 'modules')
+foreach ($d in Get-ChildItem modules -Directory) { $paths += @('--path', "modules/$($d.Name)") }
+New-Item -ItemType Directory -Force work, fonts/sans | Out-Null
+& daomai build tools/outline_font.tg @paths --target=windows --mem-stats -o work/outline_font.exe
+if ($LASTEXITCODE -ne 0) { throw 'outline_font did not build' }
+foreach ($face in @(@('Regular', 400, 0), @('Semibold', 600, 13), @('Bold', 700, 25))) {
+    & ./work/outline_font.exe data/outline "fonts/app/TigrUI-$($face[0]).ttf" "fonts/sans/TigrSans-$($face[0]).ttf" 'Tigr Sans' $face[1] $face[2]
+    if ($LASTEXITCODE -ne 0) { throw "TigrSans-$($face[0]) failed" }
+}
