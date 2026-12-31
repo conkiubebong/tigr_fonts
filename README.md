@@ -122,6 +122,24 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 ![Chữ](preview/sample.png)
 ![Icon](preview/icons.png)
 
+## TigrSharp: face ép lưới theo cỡ pixel
+
+`tools/sharpen.tg` sinh một face cho mỗi cỡ pixel vật lý, với nét thẳng nằm đúng
+biên pixel. Gói riêng gồm chữ giao diện Regular, Thái Regular, Hán SC/JP và các hệ
+chữ Noto không cần shaping; danh sách, cách chọn file, giấy phép và giới hạn nằm ở
+[docs/sharp-fonts.md](docs/sharp-fonts.md). Truyền `sharp=True` cho
+`tigr_ui_label_family`; độ đậm hoặc cỡ không có face sẽ giữ face cũ.
+
+```powershell
+.\tools\build-sharp-package.ps1
+```
+
+![Regular: Segoe, trước, sharp](preview/sharp/regular.png)
+![Hán giản thể: trước, sharp](preview/sharp/cjk.png)
+
+Số đo các cổng 95% hiện tại nằm ở
+[docs/acceptance-report.md](docs/acceptance-report.md); **cổng chữ chưa đạt**.
+
 ## TigrApp-Icons
 
 987 icon tự vẽ trên lưới 24, nét 2, đầu và góc tròn (`src/ui_app.tg`, `src/ui_more.tg`, `src/ui_new.tg`; cú pháp ở `src/ui_pen.tg`).
