@@ -19,6 +19,14 @@ Advances, kerning and the character map are those of TigrUI, so measured widths 
 not change. Semibold and Bold are the same drawings with every edge pushed
 outwards. Ink that would not fit its advance (`w`, `ŵ`) is condensed.
 
+## Licence
+
+Tigr Sans is MIT ([LICENSE](../LICENSE)): the outlines in `data/outline` and the
+shapes inherited from TigrUI are drawn in this repository. Advances and side
+bearings follow Segoe UI's measurements (`src/fit.tg`); no outline is taken from it.
+The OFL (Noto, Selawik, Lato and others) and Lucide parts of other packages are not
+in these files.
+
 ## Editing a letter
 
 Each line is `<character> <commands>`: `M x y`, `L x y`, `C x1 y1 x2 y2 x y`,
