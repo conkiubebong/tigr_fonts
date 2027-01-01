@@ -1,0 +1,14 @@
+# Accented letters beyond compose.txt: <marks> <composed> <base letters>
+grave Ẁẁ Ww
+acute ẂẃḾḿǼǽǾǿ WwMmÆæØø
+dieresis+macron ǕǖȪȫ UuOo
+dieresis+acute Ǘǘ Uu
+dieresis+caron Ǚǚ Uu
+dieresis+grave Ǜǜ Uu
+tilde+macron Ȭȭ Oo
+dotabove+macron Ȱȱ Oo
+dotabove ȮȯṄṅ OoNn
+macron Ȳȳ Yy
+ring+acute Ǻǻ Aa
+caron ȞȟǮǯ HhƷʒ
+dotbelow Ṣṣ Ss

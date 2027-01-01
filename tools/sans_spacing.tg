@@ -38,13 +38,14 @@ def words_of(line: str) -> list[str]:
 def plain_letters(directory: str) -> dict[int, int]:
     """Every drawn character and the character whose movement it follows."""
     out: dict[int, int] = {}
-    for line in lines_of(directory + "/compose.txt"):
-        words: list[str] = words_of(line)
-        if len(words) != 3 or words[0] == "#":
-            continue
-        for i in range(len(words[1])):
-            base: int = ord(words[2][i])
-            out[ord(words[1][i])] = ord("i") if words[2][i] == "ı" else base
+    for file in ["compose.txt", "compose_extra_latin.txt"]:
+        for line in lines_of(directory + "/" + file):
+            words: list[str] = words_of(line)
+            if len(words) != 3 or words[0] == "#":
+                continue
+            for i in range(len(words[1])):
+                base: int = ord(words[2][i])
+                out[ord(words[1][i])] = ord("i") if words[2][i] == "ı" else base
     for file in ["latin.txt", "latin2.txt"]:
         for line in lines_of(directory + "/" + file):
             words: list[str] = words_of(line)
