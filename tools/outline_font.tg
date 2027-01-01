@@ -337,8 +337,9 @@ def composed(glyphs: dict[str, list[str]], base: str, marks: list[str]) -> Drawi
         dx: int = centre
         dy: int = lift
         if mark == "horn":
-            # o carries the horn on its shoulder, u on top of its right stem
-            anchor_x: int = int(out.right) - 500 if base == "o" or base == "O" else int(out.right) - 462
+            # o carries the horn on its shoulder, u on top of its right stem; the
+            # bowl of O curves away sooner, so its horn sits further in
+            anchor_x: int = int(out.right) - (500 if base == "o" else 555 if base == "O" else 462)
             dx = anchor_x
             dy = 0 if base == "o" else 195 if base == "O" else 45 if base == "u" else 235
         elif mark == "dotbelow":
