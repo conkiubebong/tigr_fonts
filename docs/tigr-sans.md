@@ -13,7 +13,13 @@ outlines, so they stay clean at any size.
 |---|---|
 | Latin capitals, small letters, figures, punctuation | `data/outline/latin.txt`, `latin2.txt` |
 | Accented Latin and Vietnamese | composed by `data/outline/compose.txt` |
-| Greek, Cyrillic, Hangul, icons, everything else | unchanged from `fonts/app/TigrUI-*.ttf` |
+| Modern Greek, Cyrillic (Russian, Ukrainian, Bulgarian, Serbian, Macedonian) | `data/outline/greek.txt`, `cyrillic.txt`, `compose_greek_cyrillic.txt` |
+| Hangul, icons, everything else | unchanged from `fonts/app/TigrUI-*.ttf` |
+
+TigrUI's character map has no U+03BC (μ), U+0400, U+040D, U+0450 or U+045D, so
+neither has Tigr Sans; those come from the application's fallback face. The micro
+sign U+00B5 is drawn with the shape of μ. The Cyrillic small letters are drawn wide
+because TigrUI gives most of them the advances of the capitals.
 
 Advances, kerning and the character map are those of TigrUI, so measured widths do
 not change. Semibold and Bold are the same drawings with every edge pushed
@@ -43,3 +49,6 @@ light below 12 px. No native-speaker review has been done.
 
 ![Glyphs](../preview/sans/glyphs.png)
 ![Segoe UI, TigrUI, Tigr Sans](../preview/sans/compare.png)
+![Greek](../preview/sans/greek-glyphs.png)
+![Cyrillic](../preview/sans/cyrillic-glyphs.png)
+![Greek and Cyrillic text, Regular and Bold](../preview/sans/greek-cyrillic-text.png)

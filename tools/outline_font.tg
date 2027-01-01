@@ -4,7 +4,7 @@
 
 The face is <base.ttf> (1000 units per em) with some glyphs replaced: every
 character, advance and kerning pair stays, so text keeps its width. Characters drawn in <outline dir>
-(latin.txt, latin2.txt) or composed by compose.txt replace the base shapes.
+(latin*.txt, greek.txt, cyrillic.txt) or composed by compose*.txt replace the base shapes.
 <grow> pushes every edge that many units outwards, for the heavier weights.
 Cubic curves are stored as TrueType quadratics, four per cubic."""
 
@@ -315,7 +315,7 @@ def main() -> None:
     glyphs: dict[str, list[str]] = {}
     drawings: dict[int, Drawing] = {}
     names: list[str] = []
-    for file in ["latin.txt", "latin2.txt"]:
+    for file in ["latin.txt", "latin2.txt", "greek.txt", "cyrillic.txt"]:
         for line in lines_of(sys.argv[1] + "/" + file):
             words: list[str] = words_of(line)
             if len(words) < 2 or (words[0] == "#" and words[1] != "M" and words[1] != "H"):
@@ -325,14 +325,15 @@ def main() -> None:
                 glyphs[name] = []
                 names.append(name)
             glyphs[name].extend(words)
-    for line in lines_of(sys.argv[1] + "/compose.txt"):
-        words: list[str] = words_of(line)
-        if len(words) != 3 or words[0] == "#":
-            continue
-        marks: list[str] = words[0].split("+")
-        assert len(words[1]) == len(words[2]), "unequal lists for " + words[0]
-        for i in range(len(words[1])):
-            drawings[ord(words[1][i])] = composed(glyphs, words[2][i], marks)
+    for file in ["compose.txt", "compose_greek_cyrillic.txt"]:
+        for line in lines_of(sys.argv[1] + "/" + file):
+            words: list[str] = words_of(line)
+            if len(words) != 3 or words[0] == "#":
+                continue
+            marks: list[str] = words[0].split("+")
+            assert len(words[1]) == len(words[2]), "unequal lists for " + words[0]
+            for i in range(len(words[1])):
+                drawings[ord(words[1][i])] = composed(glyphs, words[2][i], marks)
     for name in names:
         if len(name) == 1:          # longer names are marks, used as parts
             drawings[ord(name)] = drawn(glyphs, name)
@@ -358,6 +359,15 @@ def main() -> None:
     fs.write_file(sys.argv[3], patched(data, fresh, face))
     verify(sys.argv[3], base)
     print(str(len(fresh)) + " glyphs drawn; condensed: " + "".join(tight))
+    greek_cyrillic: int = 0
+    inherited: str = ""
+    for cp in range(880, 1170):
+        if dui_ttf_glyph_index(base, cp) > 0 and (cp < 1120 or cp == 1168 or cp == 1169):
+            if cp in drawings:
+                greek_cyrillic += 1
+            else:
+                inherited += chr(cp)
+    print(str(greek_cyrillic) + " Greek and Cyrillic drawn; inherited: " + inherited)
 
 
 def get16(b: list[int], at: int) -> int:

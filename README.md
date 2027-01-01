@@ -124,8 +124,11 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 
 ## Tigr Sans: chữ vẽ lại bằng đường Bézier
 
-Regular, Semibold và Bold với chữ Latin, tiếng Việt, chữ số và dấu câu vẽ lại thành đường viền
-khép kín, phóng to hay thu nhỏ không vỡ. Xem [docs/tigr-sans.md](docs/tigr-sans.md).
+Regular, Semibold và Bold với chữ Latin, tiếng Việt, Hy Lạp hiện đại, Kirin, chữ số và dấu câu
+vẽ lại thành đường viền khép kín, phóng to hay thu nhỏ không vỡ. Xem
+[docs/tigr-sans.md](docs/tigr-sans.md).
+
+![Hy Lạp và Kirin](preview/sans/greek-cyrillic-text.png)
 
 ![Segoe UI, TigrUI, Tigr Sans](preview/sans/compare.png)
 

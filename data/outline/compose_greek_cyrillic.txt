@@ -1,0 +1,7 @@
+# <marks joined with +> <composed letters> <base letters in the same order>
+tonos άέήίόύώ αεηιουω
+dieresis ϊϋΪΫ ιυΙΥ
+dialytikatonos ΐΰ ιυ
+dieresis ЁёЇї ЕеIı
+breve ЙйЎў ИиУу
+acute ЃѓЌќ ГгКк
