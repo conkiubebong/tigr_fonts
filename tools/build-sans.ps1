@@ -8,7 +8,11 @@ foreach ($d in Get-ChildItem modules -Directory) { $paths += @('--path', "module
 New-Item -ItemType Directory -Force work, fonts/sans | Out-Null
 & daomai build tools/outline_font.tg @paths --target=windows --mem-stats -o work/outline_font.exe
 if ($LASTEXITCODE -ne 0) { throw 'outline_font did not build' }
+& daomai build tools/sans_spacing.tg @paths --target=windows --mem-stats -o work/sans_spacing.exe
+if ($LASTEXITCODE -ne 0) { throw 'sans_spacing did not build' }
 foreach ($face in @(@('Regular', 400, 0), @('Semibold', 600, 13), @('Bold', 700, 25))) {
     & ./work/outline_font.exe data/outline "fonts/app/TigrUI-$($face[0]).ttf" "fonts/sans/TigrSans-$($face[0]).ttf" 'Tigr Sans' $face[1] $face[2]
     if ($LASTEXITCODE -ne 0) { throw "TigrSans-$($face[0]) failed" }
+    & ./work/sans_spacing.exe data/outline "fonts/app/TigrUI-$($face[0]).ttf" "fonts/sans/TigrSans-$($face[0]).ttf"
+    if ($LASTEXITCODE -ne 0) { throw "spacing of TigrSans-$($face[0]) failed" }
 }

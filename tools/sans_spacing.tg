@@ -1,0 +1,169 @@
+"""Give the drawn glyphs of Tigr Sans the side bearings of the face it is built on.
+
+    sans_spacing <outline dir> <base.ttf> <face.ttf>
+
+outline_font centres every drawing in its advance, so letters that are open on
+one side (r, b, d, f, j) sit up to half a pixel off at interface sizes. Each
+glyph named in latin.txt, latin2.txt or compose.txt is moved sideways until its
+ink is centred where the base glyph's ink is; a composed letter moves with its
+plain letter, so the marks do not push it. <face.ttf> is rewritten in place;
+advances, kerning and heights do not change."""
+
+import sys
+import tigrfs_windows as fs
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from stroke import Outline
+from ttf import Font, checksum, u32_, _glyf
+
+
+def get16(b: list[int], at: int) -> int:
+    return b[at] * 256 + b[at + 1]
+
+
+def get32(b: list[int], at: int) -> int:
+    return get16(b, at) * 65536 + get16(b, at + 2)
+
+
+def lines_of(path: str) -> list[str]:
+    return fs.read_text(path).replace("\r", "").split("\n")
+
+
+def words_of(line: str) -> list[str]:
+    return [w for w in line.split(" ") if w != ""]
+
+
+def plain_letters(directory: str) -> dict[int, int]:
+    """Every drawn character and the character whose movement it follows."""
+    out: dict[int, int] = {}
+    for line in lines_of(directory + "/compose.txt"):
+        words: list[str] = words_of(line)
+        if len(words) != 3 or words[0] == "#":
+            continue
+        for i in range(len(words[1])):
+            base: int = ord(words[2][i])
+            out[ord(words[1][i])] = ord("i") if words[2][i] == "ı" else base
+    for file in ["latin.txt", "latin2.txt"]:
+        for line in lines_of(directory + "/" + file):
+            words: list[str] = words_of(line)
+            if len(words) < 2 or len(words[0]) != 1 or (words[0] == "#" and words[1] != "M" and words[1] != "H"):
+                continue
+            cp: int = ord(words[0])
+            # "U x 0 0 ..." is x with something added: it follows x
+            out[cp] = ord(words[2]) if words[1] == "U" else cp
+    return out
+
+
+def shift_of(face: TtfFont, base: TtfFont, cp: int) -> int:
+    gid: int = dui_ttf_glyph_index(face, cp)
+    old: int = dui_ttf_glyph_index(base, cp)
+    if gid <= 0 or old <= 0:
+        return 0
+    mine: TtfOutline = TtfOutline()
+    theirs: TtfOutline = TtfOutline()
+    if not dui_ttf_outline(face, gid, mine) or not dui_ttf_outline(base, old, theirs):
+        return 0
+    if len(mine.xs) == 0 or len(theirs.xs) == 0:
+        return 0
+    return (min(theirs.xs) + max(theirs.xs) - min(mine.xs) - max(mine.xs)) // 2
+
+
+def patched(data: list[int], moved: dict[int, Outline]) -> list[int]:
+    tags: list[str] = []
+    tables: dict[str, list[int]] = {}
+    for i in range(get16(data, 4)):
+        at: int = 12 + i * 16
+        tag: str = chr(data[at]) + chr(data[at + 1]) + chr(data[at + 2]) + chr(data[at + 3])
+        start: int = get32(data, at + 8)
+        tags.append(tag)
+        tables[tag] = [data[start + k] for k in range(get32(data, at + 12))]
+    loca: list[int] = tables["loca"]
+    glyf: list[int] = tables["glyf"]
+    hmtx: list[int] = tables["hmtx"]
+    count: int = get16(tables["maxp"], 4)
+    metrics: int = get16(tables["hhea"], 34)
+    new_glyf: list[int] = []
+    new_loca: list[int] = []
+    for gid in range(count):
+        u32_(new_loca, len(new_glyf))
+        if gid in moved:
+            out: Outline = moved[gid]
+            one: Font = Font("x", 400, False)
+            one.add(0, 0, out)
+            unused: list[int] = []
+            box: list[int] = [0, 0, 0, 0]
+            new_glyf.extend(_glyf(one, unused, box))
+            if gid < metrics:
+                lsb: int = min(out.xs)
+                hmtx[gid * 4 + 2] = (lsb >> 8) & 255
+                hmtx[gid * 4 + 3] = lsb & 255
+        else:
+            for k in range(get32(loca, gid * 4), get32(loca, gid * 4 + 4)):
+                new_glyf.append(glyf[k])
+    u32_(new_loca, len(new_glyf))
+    tables["glyf"] = new_glyf
+    tables["loca"] = new_loca
+    for k in range(8, 12):
+        tables["head"][k] = 0
+    result: list[int] = []
+    u32_(result, 65536)
+    for k in range(4, 12):
+        result.append(data[k])
+    offset: int = 12 + 16 * len(tags)
+    head_at: int = 0
+    for tag in tags:
+        for c in tag:
+            result.append(ord(c))
+        u32_(result, checksum(tables[tag]))
+        u32_(result, offset)
+        u32_(result, len(tables[tag]))
+        if tag == "head":
+            head_at = offset
+        offset += (len(tables[tag]) + 3) // 4 * 4
+    for tag in tags:
+        result.extend(tables[tag])
+        while len(result) % 4 != 0:
+            result.append(0)
+    adjust: int = (2981146554 - checksum(result)) & 4294967295
+    result[head_at + 8] = (adjust >> 24) & 255
+    result[head_at + 9] = (adjust >> 16) & 255
+    result[head_at + 10] = (adjust >> 8) & 255
+    result[head_at + 11] = adjust & 255
+    return result
+
+
+def main() -> None:
+    assert len(sys.argv) == 4, "sans_spacing <outline dir> <base.ttf> <face.ttf>"
+    base: TtfFont = dui_ttf_load(fs.read_file(sys.argv[2]))
+    data: list[int] = fs.read_file(sys.argv[3])
+    face: TtfFont = dui_ttf_load(data)
+    assert base.err == 0 and face.err == 0, "cannot read the faces"
+    follows: dict[int, int] = plain_letters(sys.argv[1])
+    shifts: dict[int, int] = {}
+    moved: dict[int, Outline] = {}
+    for cp in follows:
+        gid: int = dui_ttf_glyph_index(face, cp)
+        if gid <= 0:
+            continue
+        lead: int = follows[cp]
+        if lead not in shifts:
+            shifts[lead] = shift_of(face, base, lead)
+        dx: int = shifts[lead]
+        shape: TtfOutline = TtfOutline()
+        if dx == 0 or not dui_ttf_outline(face, gid, shape) or len(shape.xs) == 0:
+            continue
+        out: Outline = Outline()
+        for k in range(len(shape.xs)):
+            out.xs.append(shape.xs[k] + dx)
+            out.ys.append(shape.ys[k])
+            out.on.append(shape.on[k])
+        for e in shape.ends:
+            out.ends.append(e)
+        moved[gid] = out
+    fs.write_file(sys.argv[3], patched(data, moved))
+    print(str(len(moved)) + " glyphs moved sideways")
+
+
+main()
