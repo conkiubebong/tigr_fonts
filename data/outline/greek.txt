@@ -3,7 +3,7 @@
 
 # marks: over a small letter, and beside a capital
 tonos M -30 562 L 10 730 L 105 730 L 25 562 Z
-tonoscap M 10 715 L 88 715 L 42 545 L 0 545 Z
+tonoscap M 8 718 L 60 718 L 32 545 L 0 545 Z
 dialytikatonos O -105 625 42 46  O 105 625 42 46  M -30 590 L 5 750 L 90 750 L 15 590 Z
 
 # Capitals
@@ -36,11 +36,11 @@ dialytikatonos O -105 625 42 46  O 105 625 42 46  M -30 590 L 5 750 L 90 750 L 1
 
 # capitals with tonos: the accent hangs left of the letter, which keeps its place
 Ά U Α 0 0  U tonoscap 45 0
-Έ U Ε 0 0  U tonoscap -102 0
-Ή U Η 0 0  U tonoscap -102 0
-Ί U Ι 0 0  U tonoscap -102 0
+Έ U Ε 30 0  U tonoscap -92 0
+Ή U H 60 0  U tonoscap -62 0
+Ί U Ι 61 0  U tonoscap -61 0
 Ό U Ο 0 0  U tonoscap -50 0
-Ύ U Υ 0 0  U tonoscap -95 0
+Ύ U Υ 45 0  U tonoscap -77 0
 Ώ U Ω 0 0  U tonoscap -55 0
 
 # Lowercase

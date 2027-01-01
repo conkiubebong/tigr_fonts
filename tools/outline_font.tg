@@ -3,7 +3,8 @@
     outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow>
 
 The face is <base.ttf> (1000 units per em) with some glyphs replaced: every
-character, advance and kerning pair stays, so text keeps its width. Characters drawn in <outline dir>
+character, advance and kerning pair stays, so text keeps its width (U+03BC is
+the one character added). Characters drawn in <outline dir>
 (latin*.txt, greek.txt, cyrillic.txt) or composed by compose*.txt replace the base shapes.
 <grow> pushes every edge that many units outwards, for the heavier weights.
 Cubic curves are stored as TrueType quadratics, four per cubic."""
@@ -15,7 +16,7 @@ from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from stroke import Outline, sqrt_of
-from ttf import Font, checksum, u32_, _glyf, _name
+from ttf import Font, checksum, u16_, u32_, _glyf, _name
 
 KAPPA: float = 0.58      # slightly squarer than a circle (0.5523)
 MARK_GROW: float = 7.0
@@ -296,15 +297,20 @@ def lines_of(path: str) -> list[str]:
 
 
 def verify(path: str, base: TtfFont) -> None:
-    """Reload through DaoMaiUI: every character of the base, same width, readable."""
+    """Reload through DaoMaiUI: every character of the base, same glyph and width,
+    readable; nothing new but U+03BC, which is the micro sign's glyph."""
     face: TtfFont = dui_ttf_load(fs.read_file(path))
     assert face.err == 0, "DaoMaiUI cannot load " + path
     for cp in range(32, 65535):
         old: int = dui_ttf_glyph_index(base, cp)
-        if old <= 0:
-            continue
         gid: int = dui_ttf_glyph_index(face, cp)
-        assert gid > 0, "lost U+" + str(cp)
+        if old <= 0:
+            if cp == 956:
+                assert gid > 0 and gid == dui_ttf_glyph_index(face, 181), "U+03BC is not the micro sign"
+            else:
+                assert gid <= 0, "unexpected U+" + str(cp)
+            continue
+        assert gid == old, "glyph changed at U+" + str(cp)
         assert dui_ttf_advance(face, gid) == dui_ttf_advance(base, old), "width changed at U+" + str(cp)
         shape: TtfOutline = TtfOutline()
         assert dui_ttf_outline(face, gid, shape), "cannot decode U+" + str(cp)
@@ -356,7 +362,9 @@ def main() -> None:
     face: Font = Font(sys.argv[4], integer(sys.argv[5]), False)
     face.notice = "Copyright (c) 2026 Tigr Fonts contributors"
     face.licence = "MIT License"
-    fs.write_file(sys.argv[3], patched(data, fresh, face))
+    # TigrUI maps the micro sign but not the Greek small mu, which looks the same
+    mu: int = 0 if dui_ttf_glyph_index(base, 956) > 0 else dui_ttf_glyph_index(base, 181)
+    fs.write_file(sys.argv[3], patched(data, fresh, face, mu))
     verify(sys.argv[3], base)
     print(str(len(fresh)) + " glyphs drawn; condensed: " + "".join(tight))
     greek_cyrillic: int = 0
@@ -378,9 +386,59 @@ def get32(b: list[int], at: int) -> int:
     return get16(b, at) * 65536 + get16(b, at + 2)
 
 
-def patched(data: list[int], fresh: dict[int, Outline], face: Font) -> list[int]:
+def mapped(cmap: list[int], cp: int, gid: int) -> list[int]:
+    """`cmap` (one format 4 subtable) with one more segment: the unmapped cp to gid."""
+    assert get16(cmap, 2) == 1, "expected one cmap subtable"
+    sub: int = get32(cmap, 8)
+    assert get16(cmap, sub) == 4, "expected a format 4 cmap"
+    count: int = get16(cmap, sub + 6) // 2
+    ends: int = sub + 14
+    starts: int = ends + count * 2 + 2
+    deltas: int = starts + count * 2
+    ranges: int = deltas + count * 2
+    at: int = 0
+    while get16(cmap, ends + at * 2) < cp:
+        at += 1
+    assert get16(cmap, starts + at * 2) > cp, "the character is inside a segment"
+    power: int = 1
+    selector: int = 0
+    while power * 2 <= count + 1:
+        power *= 2
+        selector += 1
+    out: list[int] = [cmap[k] for k in range(sub + 6)]
+    for v in [(count + 1) * 2, power * 2, selector, (count + 1 - power) * 2]:
+        u16_(out, v)
+    for k in range(count):
+        if k == at:
+            u16_(out, cp)
+        u16_(out, get16(cmap, ends + k * 2))
+    u16_(out, 0)
+    for k in range(count):
+        if k == at:
+            u16_(out, cp)
+        u16_(out, get16(cmap, starts + k * 2))
+    for k in range(count):
+        if k == at:
+            u16_(out, (gid - cp) & 65535)
+        u16_(out, get16(cmap, deltas + k * 2))
+    for k in range(count):
+        if k == at:
+            u16_(out, 0)
+        offset: int = get16(cmap, ranges + k * 2)
+        # an earlier segment's glyph list now lies one entry further away
+        u16_(out, offset + 2 if offset != 0 and k < at else offset)
+    for k in range(ranges + count * 2, len(cmap)):
+        out.append(cmap[k])
+    length: int = len(out) - sub
+    out[sub + 2] = length >> 8
+    out[sub + 3] = length & 255
+    return out
+
+
+def patched(data: list[int], fresh: dict[int, Outline], face: Font, mu: int) -> list[int]:
     """`data` with the glyphs of `fresh` replaced and the names of `face`;
-    composites, metrics, kerning and the character map stay as they were."""
+    composites, metrics and kerning stay as they were, and so does the character
+    map except that U+03BC is added for the glyph `mu` (if not 0)."""
     tags: list[str] = []
     tables: dict[str, list[int]] = {}
     for i in range(get16(data, 4)):
@@ -429,6 +487,8 @@ def patched(data: list[int], fresh: dict[int, Outline], face: Font) -> list[int]
     tables["glyf"] = new_glyf
     tables["loca"] = new_loca
     tables["name"] = _name(face)
+    if mu > 0:
+        tables["cmap"] = mapped(tables["cmap"], 956, mu)
     for k in range(8, 12):
         head[k] = 0
     result: list[int] = []
