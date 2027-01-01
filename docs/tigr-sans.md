@@ -25,8 +25,12 @@ pointing at the glyph of the micro sign U+00B5. U+0400, U+040D, U+0450 and U+045
 in neither face and come from the application's fallback. The Cyrillic small letters
 are drawn wide because TigrUI gives most of them the advances of the capitals.
 
-Semibold and Bold are the same drawings with every edge pushed outwards (Thai by
-three quarters as much). Ink that would not fit its advance (`w`, `ŵ`) is condensed.
+Semibold and Bold are the same drawings with every edge pushed outwards. The tilde
+and the accent beside a Greek capital stop at 12 units so their gaps stay open; dense
+letters take only a share of the weight (`G`). Thai is drawn thinner than Latin (edges
+moved 8 units in, marks 4, plus three quarters of the weight growth) so its loops stay open.
+Ink that would not fit its advance (`w`, `ŵ`) is condensed. The accent of Ή and Ί
+hangs left of the advance.
 
 ## Thai and combining marks
 
@@ -58,6 +62,7 @@ More commands:
 
 | Command | Draws |
 |---|---|
+| `G n` | this glyph takes `n` per cent of the weight growth |
 | `W n` (first) | advance `n`; x positions are kept as written (no centring or condensing) |
 | `S w M ... E` | the path as a stroke `w` wide with flat ends; ending in `Z` it is a ring |
 | `P cx cy ro ri` | a round loop; its counter shrinks less in the heavier weights |
@@ -82,3 +87,4 @@ light below 12 px. No native-speaker review has been done.
 ![Greek and Cyrillic text, Regular, Semibold and Bold](../preview/sans/greek-cyrillic-text.png)
 ![Added Latin letters and signs, drawn by DaoMaiUI](../preview/sans/extra-latin.png)
 ![Thai, drawn by DaoMaiUI](../preview/sans/thai.png)
+![Before (left) and after the small-size polish](../preview/sans/polish.png)

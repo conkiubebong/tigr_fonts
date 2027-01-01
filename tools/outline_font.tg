@@ -32,6 +32,7 @@ class Contour:
     mark: bool           # an accent, drawn a little heavier so it survives small sizes
     ease: float          # share of the weight growth taken (loop counters take less)
     fat: float           # extra growth, for scaled-down drawings
+    cap: float           # most weight growth taken (tilde and capital tonos keep their gaps)
 
     def __init__(self, hole: bool) -> None:
         self.xs = []
@@ -41,6 +42,7 @@ class Contour:
         self.mark = False
         self.ease = 1.0
         self.fat = 0.0
+        self.cap = 1000.0
 
     def point(self, x: float, y: float, on: int) -> None:
         self.xs.append(x)
@@ -122,6 +124,7 @@ def moved_copy(c: Contour, ax: float, bx: float, ay: float, by: float) -> Contou
     out: Contour = Contour(c.hole)
     out.ease = c.ease
     out.fat = c.fat
+    out.cap = c.cap
     for k in range(len(c.xs)):
         out.point(ax * c.xs[k] + bx, ay * c.ys[k] + by, c.on[k])
     return out
@@ -193,6 +196,8 @@ def read_glyph(glyphs: dict[str, list[str]], name: str, dx: int, dy: int, out: l
     hole: bool = False
     stroke: float = 0.0
     current: Contour = Contour(False)
+    first: int = len(out)
+    weight: float = 1.0
     while i < len(words):
         w: str = words[i]
         i += 1
@@ -205,6 +210,9 @@ def read_glyph(glyphs: dict[str, list[str]], name: str, dx: int, dy: int, out: l
             out.append(current)
         elif w == "S":
             stroke = float(integer(words[i]))
+            i += 1
+        elif w == "G":                   # share of the weight growth this glyph takes
+            weight = float(integer(words[i])) / 100.0
             i += 1
         elif w == "W":
             i += 1                       # the advance, read by advance_word
@@ -254,6 +262,10 @@ def read_glyph(glyphs: dict[str, list[str]], name: str, dx: int, dy: int, out: l
             i += 3
         else:
             assert False, "unknown command " + w + " in " + name
+    for n in range(first, len(out)):
+        out[n].ease *= weight
+        if name == "tilde" or name == "tilde_s" or name == "tonoscap":
+            out[n].cap = 12.0
 
 
 class Drawing:
@@ -390,7 +402,8 @@ def grown(c: Contour, grow: float) -> Contour:
         return c
     n: int = len(c.xs)
     out: Contour = Contour(c.hole)
-    grow *= c.ease
+    if grow > 0.0:               # thinning opens counters as much as it narrows strokes
+        grow *= c.ease
     for i in range(n):
         nx: list[float] = []
         ny: list[float] = []
@@ -424,7 +437,7 @@ def outline_of(drawing: Drawing, advance: int, grow: float, squeezable: bool) ->
         shift = 0.0
     out: Outline = Outline()
     for raw in drawing.contours:
-        c: Contour = grown(oriented(raw), grow + raw.fat + (MARK_GROW if raw.mark else 0.0))
+        c: Contour = grown(oriented(raw), min(raw.cap, grow + raw.fat + (MARK_GROW if raw.mark else 0.0)))
         for k in range(len(c.xs)):
             out.xs.append(int(centre + (c.xs[k] - centre) * squeeze + shift + 1000.5) - 1000)
             out.ys.append(int(c.ys[k] + 1000.5) - 1000)
@@ -536,9 +549,9 @@ def main() -> None:
         gid: int = dui_ttf_glyph_index(base, cp)
         d: Drawing = drawings[cp]
         advance: int = advance_of(base, drawings, cp, 0)
-        # Thai loops and stacked strokes fill in sooner, so they gain less weight
+        # Thai loops and stacked strokes fill in sooner: lighter than Latin, marks a little less so
         thai: bool = cp >= 3584 and cp < 3712 or cp >= 63232 and cp <= 63258
-        shape: Outline = outline_of(d, advance, grow * 0.75 if thai else grow, chr(cp) not in "_/\\fj")
+        shape: Outline = outline_of(d, advance, grow * 0.75 - (4.0 if advance == 0 else 8.0) if thai else grow, chr(cp) not in "_/\\fj")
         if gid > 0:
             fresh[gid] = shape
         else:

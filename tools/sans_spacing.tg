@@ -4,7 +4,7 @@
 
 outline_font centres every drawing in its advance, so letters that are open on
 one side (r, b, d, f, j) sit up to half a pixel off at interface sizes. Each
-glyph named in latin.txt, latin2.txt or compose.txt is moved sideways until its
+glyph named in latin*.txt, greek.txt, cyrillic.txt or compose*.txt is moved sideways until its
 ink is centred where the base glyph's ink is; a composed letter moves with its
 plain letter, so the marks do not push it. <face.ttf> is rewritten in place;
 advances, kerning and heights do not change."""
@@ -13,7 +13,7 @@ import sys
 import tigrfs_windows as fs
 from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import dui_ttf_load
-from daomaiui.text.true_type_lookup import dui_ttf_glyph_index
+from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
 from stroke import Outline
 from ttf import Font, checksum, u32_, _glyf
@@ -38,7 +38,7 @@ def words_of(line: str) -> list[str]:
 def plain_letters(directory: str) -> dict[int, int]:
     """Every drawn character and the character whose movement it follows."""
     out: dict[int, int] = {}
-    for file in ["compose.txt", "compose_extra_latin.txt"]:
+    for file in ["compose.txt", "compose_extra_latin.txt", "compose_greek_cyrillic.txt"]:
         for line in lines_of(directory + "/" + file):
             words: list[str] = words_of(line)
             if len(words) != 3 or words[0] == "#":
@@ -46,12 +46,18 @@ def plain_letters(directory: str) -> dict[int, int]:
             for i in range(len(words[1])):
                 base: int = ord(words[2][i])
                 out[ord(words[1][i])] = ord("i") if words[2][i] == "ı" else base
-    for file in ["latin.txt", "latin2.txt"]:
+    for file in ["latin.txt", "latin2.txt", "greek.txt", "cyrillic.txt"]:
         for line in lines_of(directory + "/" + file):
             words: list[str] = words_of(line)
             if len(words) < 2 or len(words[0]) != 1 or (words[0] == "#" and words[1] != "M" and words[1] != "H"):
                 continue
             cp: int = ord(words[0])
+            if file == "greek.txt" or file == "cyrillic.txt":
+                # each follows its own base glyph; a capital with tonos follows the
+                # plain capital (the base glyph's accent hangs far out)
+                lead: str = words[2] if "tonoscap" in words else words[0]
+                out[cp] = ord("Η") if lead == "H" else ord(lead)
+                continue
             # "U x 0 0 ..." is x with something added: it follows x
             out[cp] = ord(words[2]) if words[1] == "U" else cp
     return out
@@ -69,6 +75,16 @@ def shift_of(face: TtfFont, base: TtfFont, cp: int) -> int:
     if len(mine.xs) == 0 or len(theirs.xs) == 0:
         return 0
     return (min(theirs.xs) + max(theirs.xs) - min(mine.xs) - max(mine.xs)) // 2
+
+
+def held(face: TtfFont, cp: int, shape: TtfOutline, dx: int) -> int:
+    """`dx` for a Greek or Cyrillic glyph, stopped where the ink would leave its advance."""
+    if cp < 880 or cp >= 1328:
+        return dx
+    advance: int = dui_ttf_advance(face, dui_ttf_glyph_index(face, cp))
+    if dx < 0:
+        return max(dx, min(0, -min(shape.xs)))
+    return min(dx, max(0, advance - max(shape.xs)))
 
 
 def patched(data: list[int], moved: dict[int, Outline]) -> list[int]:
@@ -154,6 +170,9 @@ def main() -> None:
         dx: int = shifts[lead]
         shape: TtfOutline = TtfOutline()
         if dx == 0 or not dui_ttf_outline(face, gid, shape) or len(shape.xs) == 0:
+            continue
+        dx = held(face, cp, shape, dx)
+        if dx == 0:
             continue
         out: Outline = Outline()
         for k in range(len(shape.xs)):
