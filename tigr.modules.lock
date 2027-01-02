@@ -56,9 +56,9 @@ sha256 = "16311bf9b220fb3c19f887fe5231a28f59259854b92d56a60a509eb2dab8a873"
 
 [[package]]
 name = "tigr_daomaiui"
-version = "v0.4.17"
-url = "https://github.com/conkiubebong/tigr_daomaiui/releases/download/v0.4.17/tigr_daomaiui-v0.4.17.zip"
-sha256 = "7e8de088ab920d7690531cee610c2f99f87ddd6e7377625d7b686033224617ef"
+version = "v0.4.20"
+url = "https://api.github.com/repos/conkiubebong/tigr_daomaiui/releases/assets/986251110"
+sha256 = "7ddb989edf32e9859f1fb3088a07f64dc0da9d9cc85466a75525ab728f193d2c"
 
 
 [[package]]

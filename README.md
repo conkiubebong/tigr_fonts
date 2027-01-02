@@ -2,19 +2,23 @@
 
 Mã sinh font và các bộ font do Tigr tự vẽ dùng giấy phép [MIT](LICENSE).
 Các bản dẫn xuất từ Selawik, Lato, DINish, Cousine và Noto dùng SIL Open Font
-License 1.1, kèm thông báo của từng nguồn. Bản tương thích Lucide kèm
+License 1.1, kèm thông báo của từng nguồn. Chữ Hán TigrCJK lấy từ AOSP Droid
+Sans theo [Apache 2.0](data/NOTICE-AOSP-fonts.txt). Bản tương thích Lucide kèm
 [giấy phép ISC và MIT của Feather](data/LICENSE-lucide.txt).
 Font Windows được dùng làm đối chứng cài sẵn để đo. Gói ứng dụng chứa
 đường nét Tigr hoặc đường nét từ các nguồn có giấy phép nêu trên.
 
 The generator and original Tigr fonts use MIT. Derivatives of Selawik,
 Lato, DINish, Cousine and Noto use SIL OFL 1.1. The Lucide-compatible font
-includes the Lucide ISC and Feather MIT notices.
+includes the Lucide ISC and Feather MIT notices. The TigrCJK Han faces are
+Apache-2.0 subsets of AOSP Droid Sans.
 
 | Gói / package | Nội dung / contents |
 |---|---|
 | `tigr-fonts-text.zip` | 200 TTF: 5 độ đậm × 5 độ rộng × thẳng/nghiêng × 4 kiểu đầu nét |
-| `tigr-fonts-icons.zip` | 20 TTF icon, mỗi file 199 hình gốc + 1.990 hình ghép dấu phụ (`names.txt` ghi mã) |
+| `tigr-fonts-icons.zip` | 20 TTF icon, mỗi file 933 hình gốc, 2.981 hình kể cả ghép dấu phụ (`names.txt` ghi mã) |
+| `app-fonts.zip` | Gói ứng dụng: Tigr Sans, TigrUI, Mono, Digits, icon, các bản tương thích, Thái và Hán; giấy phép từng phần ghi trong `NOTICE-package.txt` |
+| `TigrSans-{Regular,Semibold,Bold}.ttf` | Chữ vẽ bằng đường Bézier (MIT), cũng nằm trong `app-fonts.zip` ở `fonts/sans/` |
 | `tigr-fonts-hinted.zip` | TTF giao diện khớp lưới điểm ảnh (cỡ 9–32) |
 | `TigrApp-Icons.ttf` | mọi icon mà DaoMaiUI gọi theo tên Lucide, cùng số đo với lucide.ttf, để nhúng vào app |
 | `TigrApp-Icons-Compatible.ttf` | toàn bộ 1.539 mã Lucide 0.460.0 và 847 mã riêng Tigr, có các bản 9–20 px |
@@ -126,7 +130,8 @@ cùng mã ký tự với Lucide để app cũ đổi font được ngay; hình v
 
 Regular, Semibold và Bold với chữ Latin, tiếng Việt, Hy Lạp hiện đại, Kirin, chữ số và dấu câu
 vẽ lại thành đường viền khép kín, phóng to hay thu nhỏ không vỡ. Đã thêm chữ Latin của các
-ngôn ngữ Âu, Thổ, châu Phi, Pinyin, ký hiệu tiền tệ và chữ Thái (chưa có người Thái duyệt). Xem
+ngôn ngữ Âu, Thổ, châu Phi, Pinyin, ký hiệu tiền tệ, chữ Thái, hiragana, katakana, Armenia và
+Gruzia Mkhedruli (các chữ này chưa có người bản ngữ duyệt). Xem
 [docs/tigr-sans.md](docs/tigr-sans.md).
 
 ![Chữ Thái](preview/sans/thai.png)

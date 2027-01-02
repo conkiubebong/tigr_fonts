@@ -16,6 +16,9 @@ outlines, so they stay clean at any size.
 | Modern Greek, Cyrillic (Russian, Ukrainian, Bulgarian, Serbian, Macedonian) | `data/outline/greek.txt`, `cyrillic.txt`, `compose_greek_cyrillic.txt` |
 | Latin letters TigrUI lacks (European, Turkic, Pinyin, African), combining marks, punctuation, currency, superscripts | `data/outline/extra_latin.txt`, `compose_extra_latin.txt` |
 | Thai (U+0E01-0E5B, U+25CC and the positioned forms U+F700-F71A) | `data/outline/extra_thai.txt` |
+| Hiragana, Katakana, Japanese punctuation | `data/outline/extra_kana.txt` |
+| Armenian | `data/outline/extra_armenian.txt` |
+| Georgian Mkhedruli | `data/outline/extra_georgian.txt` |
 | Hangul, icons, everything else | unchanged from `fonts/app/TigrUI-*.ttf` |
 
 The build reads every `data/outline/extra_*.txt` and `compose*.txt`. A character that
@@ -48,7 +51,8 @@ Tigr Sans is MIT ([LICENSE](../LICENSE)): the outlines in `data/outline` and the
 shapes inherited from TigrUI are drawn in this repository. Advances and side
 bearings follow Segoe UI's measurements (`src/fit.tg`); no outline is taken from it.
 The OFL (Noto, Selawik, Lato and others) and Lucide parts of other packages are not
-in these files.
+in these files. The application package (`app-fonts.zip`) carries them as
+`fonts/sans/` next to those parts; `NOTICE-package.txt` in it lists each licence.
 
 ## Editing a letter
 

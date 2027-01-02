@@ -1,0 +1,25 @@
+Licence of each font in this package. A licence applies only to the files listed
+with it; the MIT licence in LICENSE does not cover the other parts.
+
+MIT (LICENSE), drawn in the Tigr Fonts repository:
+  fonts/sans/TigrSans-*.ttf
+  fonts/app/TigrUI-{Regular,Semibold,Bold}*.ttf (not TigrUI-Compatible-*)
+  fonts/app/TigrMono-Regular.ttf
+  fonts/app/TigrDigits-Regular.ttf, fonts/app/hint/TigrDigits-Original-*.ttf
+  fonts/app/TigrApp-Icons*.ttf, fonts/app/sets/ (not TigrApp-Icons-Compatible*)
+
+SIL Open Font License 1.1, with the MIT notice for the parts Tigr drew:
+  fonts/app/TigrUI-Compatible-*          Selawik (fonts/app/OFL-Selawik.txt); the
+                                         Regular 19 and 20 px faces also use Lato
+                                         (fonts/app/OFL-Lato.txt)
+  fonts/app/TigrDigits-Compatible*       DINish (fonts/app/OFL-DINish.txt)
+  fonts/app/TigrMono-Compatible*         Cousine and Noto Sans Mono
+                                         (fonts/app/OFL-Cousine.txt,
+                                         fonts/app/OFL-NotoSansMono.txt)
+  fonts/thai/TigrThai-*.ttf              Noto Sans Thai (fonts/thai/OFL-NotoSansThai.txt)
+
+Lucide ISC and Feather MIT (fonts/app/LICENSE-lucide.txt), plus Tigr MIT:
+  fonts/app/TigrApp-Icons-Compatible*    and the size faces in fonts/app/hint/
+
+Apache License 2.0 (fonts/cjk/NOTICE-AOSP-fonts.txt):
+  fonts/cjk/TigrCJK-{SC,JP}.ttf          subsets of AOSP Droid Sans

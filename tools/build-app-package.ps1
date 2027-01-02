@@ -72,15 +72,18 @@ try {
     }
     & "$source/build.ps1" @argsApp
     if ($LASTEXITCODE -ne 0) { throw 'App font build failed' }
+    # Tigr Sans takes its advances and undrawn characters from the faces just built.
+    & "$source/tools/build-sans.ps1"
     if ($CalibrationOut) {
         Copy-Item -LiteralPath (Join-Path $source 'work/vi-compatible-calibration') -Destination $CalibrationOut -Recurse
     }
     Set-Location (Split-Path $PSScriptRoot)
     $packFonts = (New-Item -ItemType Directory (Join-Path $package 'fonts')).FullName
-    foreach ($family in @('app','thai','cjk')) {
+    foreach ($family in @('app','sans','thai','cjk')) {
         Copy-Item -LiteralPath "$source/fonts/$family" -Destination $packFonts -Recurse
     }
     Copy-Item -LiteralPath LICENSE -Destination $package
+    Copy-Item -LiteralPath data/NOTICE-package.txt -Destination $package
     Copy-Item -LiteralPath data/OFL-NotoSansThai.txt -Destination (Join-Path $packFonts 'thai')
     Copy-Item -LiteralPath data/NOTICE-AOSP-fonts.txt -Destination (Join-Path $packFonts 'cjk')
     # Checkout newline settings must not affect notices or package hashes.
