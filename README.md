@@ -18,7 +18,10 @@ Apache-2.0 subsets of AOSP Droid Sans.
 | `tigr-fonts-text.zip` | 200 TTF: 5 độ đậm × 5 độ rộng × thẳng/nghiêng × 4 kiểu đầu nét |
 | `tigr-fonts-icons.zip` | 20 TTF icon, mỗi file 933 hình gốc, 2.981 hình kể cả ghép dấu phụ (`names.txt` ghi mã) |
 | `app-fonts.zip` | Gói ứng dụng: Tigr Sans, TigrUI, Mono, Digits, icon, các bản tương thích, Thái và Hán; giấy phép từng phần ghi trong `NOTICE-package.txt` |
-| `TigrSans-{Regular,Semibold,Bold}.ttf` | Chữ vẽ bằng đường Bézier (MIT), cũng nằm trong `app-fonts.zip` ở `fonts/sans/` |
+| `TigrSans-{Light,Regular,Medium,Semibold,Bold}.ttf` | Chữ vẽ bằng đường Bézier (MIT), cũng nằm trong `app-fonts.zip` ở `fonts/sans/` |
+| `TigrSans-{Italic,SemiboldItalic,BoldItalic}.ttf` | Bản nghiêng, a một tầng và f có đuôi (MIT) |
+| `TigrSans-SemiboldTabular.ttf` | Semibold với chữ số đều cột (MIT) |
+| `TigrSansMono-{Regular,Bold}.ttf` | Đơn cách 600 đơn vị, có box-drawing U+2500–259F và tiếng Việt (MIT) |
 | `tigr-fonts-hinted.zip` | TTF giao diện khớp lưới điểm ảnh (cỡ 9–32) |
 | `TigrApp-Icons.ttf` | mọi icon mà DaoMaiUI gọi theo tên Lucide, cùng số đo với lucide.ttf, để nhúng vào app |
 | `TigrApp-Icons-Compatible.ttf` | toàn bộ 1.539 mã Lucide 0.460.0 và 847 mã riêng Tigr, có các bản 9–20 px |
@@ -133,6 +136,11 @@ vẽ lại thành đường viền khép kín, phóng to hay thu nhỏ không v�
 ngôn ngữ Âu, Thổ, châu Phi, Pinyin, ký hiệu tiền tệ, chữ Thái, hiragana, katakana, Armenia và
 Gruzia Mkhedruli (các chữ này chưa có người bản ngữ duyệt). Xem
 [docs/tigr-sans.md](docs/tigr-sans.md).
+
+Từ v0.15.0 có thêm Light, Medium, Italic (400, 600, 700), Semibold chữ số đều cột và
+Tigr Sans Mono Regular/Bold.
+
+![Tigr Sans Mono](preview/sans/face-TigrSansMono-Regular.png)
 
 ![Chữ Thái](preview/sans/thai.png)
 

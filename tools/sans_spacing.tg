@@ -164,6 +164,9 @@ def main() -> None:
         gid: int = dui_ttf_glyph_index(face, cp)
         if gid <= 0:
             continue
+        old: int = dui_ttf_glyph_index(base, cp)
+        if old > 0 and dui_ttf_advance(face, gid) != dui_ttf_advance(base, old):
+            continue                    # a tabular figure stays centred in its cell
         lead: int = follows[cp]
         if lead not in shifts:
             shifts[lead] = shift_of(face, base, lead)

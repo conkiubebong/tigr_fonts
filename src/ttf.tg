@@ -22,6 +22,7 @@ class Font:
     kern: dict[int, int]    # packed pair of glyph IDs to signed adjustment in font units
     notice: str             # copyright and licence text for the name table, when from another font
     licence: str
+    style: str              # subfamily name when not Regular or Italic
 
     def __init__(self, family: str, weight_class: int, italic: bool) -> None:
         self.family = family
@@ -38,6 +39,7 @@ class Font:
         self.kern = {}
         self.notice = ""
         self.licence = ""
+        self.style = ""
 
     def add(self, cp: int, advance: int, outline: Outline) -> None:
         self.cps.append(cp)
@@ -234,6 +236,8 @@ def _name(f: Font) -> list[int]:
     sub: str = "Regular"
     if f.italic:
         sub = "Italic"
+    if f.style != "":
+        sub = f.style
     ids: list[int] = [1, 2, 3, 4, 6]
     texts: list[str] = [f.family, sub, f.family + " " + sub, f.family + " " + sub, f.family.replace(" ", "") + "-" + sub]
     if f.notice != "":
@@ -374,6 +378,8 @@ def build(f: Font) -> list[int]:
     sel: int = 64
     if f.italic:
         sel = 1
+    if f.style == "Bold":
+        sel = 32
     if f.typo_gap != 0:
         sel |= 128               # USE_TYPO_METRICS
     u16_(os2, sel)

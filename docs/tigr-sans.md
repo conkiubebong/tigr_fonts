@@ -1,12 +1,53 @@
 # Tigr Sans
 
-Scalable faces (Regular, Semibold, Bold) whose letters are drawn as closed Bezier
-outlines, so they stay clean at any size.
+Scalable faces whose letters are drawn as closed Bezier outlines, so they stay clean
+at any size.
 
 ```powershell
-.\tools\build-sans.ps1      # writes fonts\sans\TigrSans-{Regular,Semibold,Bold}.ttf
+.\tools\build-sans.ps1      # writes fonts\sans\*.ttf
 ```
 
+| File | Family / subfamily | Weight | Made from |
+|---|---|---|---|
+| `TigrSans-Light` | Tigr Sans Light / Regular | 300 | drawings with every edge 10 units in, over TigrUI Regular |
+| `TigrSans-Regular` | Tigr Sans / Regular | 400 | drawings over TigrUI Regular |
+| `TigrSans-Medium` | Tigr Sans Medium / Regular | 500 | edges 7 units out, over TigrUI Regular |
+| `TigrSans-Semibold` | Tigr Sans Semibold / Regular | 600 | edges 13 units out, over TigrUI Semibold |
+| `TigrSans-Bold` | Tigr Sans Bold / Regular | 700 | edges 25 units out, over TigrUI Bold |
+| `TigrSans-Italic`, `-SemiboldItalic`, `-BoldItalic` | same family / Italic | 400, 600, 700 | the upright drawing with `italic.txt` (single-storey a, f with a descender), slanted 10 degrees by `tools/italic.tg` |
+| `TigrSans-SemiboldTabular` | Tigr Sans Semibold Tabular / Regular | 600 | Semibold with every figure 555 wide |
+| `TigrSansMono-Regular`, `-Bold` | Tigr Sans Mono / Regular, Bold | 400, 700 | fixed 600 cell, see below |
+
+Figures are already one width in Light, Regular, Medium, Italic (539), Bold and
+BoldItalic (575) and Mono. Semibold and SemiboldItalic keep their proportional
+figures so their advances do not change; there is no GSUB `tnum`, hence the separate
+tabular face.
+
+Light and Medium redraw only what Tigr Sans draws; Hangul, icons and other inherited
+glyphs stay Regular. Thin strokes of Light break up at 12-14 px with DaoMaiUI's
+rasteriser; use it from 18 px. Italics slant Latin, Greek, Cyrillic, Armenian,
+Georgian, figures and punctuation; Thai, kana, Hangul and icons stay upright.
+
+### Tigr Sans Mono
+
+Every glyph is 600 wide (combining marks 0). A drawing wider than the cell is
+condensed and its upright strokes thickened again; `data/outline/mono.txt` redraws
+i, j, l, r, I, 1 and 0 (slabs, a tail on l, a dot in zero). Latin, Vietnamese, Greek
+and Cyrillic come from the drawings; remaining punctuation, signs, currency and
+arrows come from the TigrUI face of the same weight. Box drawing and block elements
+U+2500-259F are computed by `tools/box_drawing.tg` and join across rows at a line
+height of 1.47 em. No Thai, kana, Hangul, Armenian, Georgian or icons. Dense letters
+(m, w, @ and stacked accents) get heavy below 13 px, most in Bold. It is a different
+family from `TigrMono-Regular` (cell 1126/2048 em, stroke-built).
+
+![Light](../preview/sans/face-TigrSans-Light.png)
+![Medium](../preview/sans/face-TigrSans-Medium.png)
+![Italic](../preview/sans/face-TigrSans-Italic.png)
+![Semibold Italic](../preview/sans/face-TigrSans-SemiboldItalic.png)
+![Bold Italic](../preview/sans/face-TigrSans-BoldItalic.png)
+![Semibold Tabular](../preview/sans/face-TigrSans-SemiboldTabular.png)
+![Mono Regular](../preview/sans/face-TigrSansMono-Regular.png)
+![Mono Bold](../preview/sans/face-TigrSansMono-Bold.png)
 ## What is drawn
 
 | Part | Source |
@@ -47,13 +88,24 @@ placed for a lower-case letter of average width: over a capital they collide, an
 
 ## Licence
 
-Tigr Sans is MIT ([LICENSE](../LICENSE)): the outlines in `data/outline` and the
-shapes inherited from TigrUI are drawn in this repository. Advances and side
-bearings follow Segoe UI's measurements (`src/fit.tg`); no outline is taken from it.
-The OFL (Noto, Selawik, Lato and others) and Lucide parts of other packages are not
-in these files. The application package (`app-fonts.zip`) carries them as
-`fonts/sans/` next to those parts; `NOTICE-package.txt` in it lists each licence.
+Tigr Sans and Tigr Sans Mono are MIT ([LICENSE](../LICENSE)). Where each part of each
+face comes from:
 
+| Part | Faces | Source, all in this repository |
+|---|---|---|
+| Drawn letters | all | `data/outline/*.txt`, Bezier outlines written by hand |
+| Inherited glyphs (Hangul, icons, signs) | all Sans faces; signs and arrows in Mono | TigrUI, generated from the skeletons in `src/` |
+| Italic forms and slant | italics | `data/outline/italic.txt`, `tools/italic.tg` |
+| Box drawing, blocks, .notdef | Mono | computed by `tools/box_drawing.tg` |
+
+No outline, glyph or table is taken from another font, so nothing here falls under the
+OFL, Apache or a Microsoft licence. One thing does come from elsewhere: the advances,
+side bearings and kerning of TigrUI and the proportional Sans faces are numbers chosen
+to match measurements of Segoe UI (`src/fit.tg`). Mono does not use them for its
+spacing. The OFL (Noto, Selawik, Lato and others), Apache (TigrCJK) and Lucide parts of
+other packages are not in these files. The application package (`app-fonts.zip`)
+carries them as `fonts/sans/` next to those parts; `NOTICE-package.txt` in it lists
+each licence.
 ## Editing a letter
 
 Each line is `<character> <commands>`: `M x y`, `L x y`, `C x1 y1 x2 y2 x y`,

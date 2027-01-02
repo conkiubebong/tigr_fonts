@@ -1,0 +1,219 @@
+"""Box drawing and block elements (U+2500-259F) for a fixed-pitch face, computed
+from rectangles and quarter circles. Cells join: lines reach the cell edges and
+the line box (TOP to BOTTOM)."""
+
+from stroke import Outline
+
+CELL: int = 600
+TOP: int = 1150
+BOTTOM: int = -320
+CX: int = 300
+CY: int = 415        # middle of the line box
+GAP: int = 70        # a double line's strokes sit this far either side of the centre
+
+# U+2500-257F: widths of the arms up, right, down, left (1 light, 2 heavy,
+# 3 double, 0 none); "dNW" dashed (N pieces, width W, h or v), "a" arc, "x" diagonal.
+ARMS: str = (
+    "0101 0202 1010 2020 d31h d32h d31v d32v d41h d42h d41v d42v 0110 0210 0120 0220 "
+    "0011 0012 0021 0022 1100 1200 2100 2200 1001 1002 2001 2002 1110 1210 2110 1120 "
+    "2120 2210 1220 2220 1011 1012 2011 1021 2021 2012 1022 2022 0111 0112 0211 0212 "
+    "0121 0122 0221 0222 1101 1102 1201 1202 2101 2102 2201 2202 1111 1112 1211 1212 "
+    "2111 1121 2121 2112 2211 1122 1221 2212 1222 2122 2221 2222 d21h d22h d21v d22v "
+    "0303 3030 0310 0130 0330 0013 0031 0033 1300 3100 3300 1003 3001 3003 1310 3130 "
+    "3330 1013 3031 3033 0313 0131 0333 1303 3101 3303 1313 3131 3333 a1 a2 a3 "
+    "a4 x1 x2 x3 0001 1000 0100 0010 0002 2000 0200 0020 0201 1020 0102 2010"
+)
+
+
+def close(out: Outline) -> None:
+    out.ends.append(len(out.xs) - 1)
+
+
+def point(out: Outline, x: int, y: int, on: int) -> None:
+    out.xs.append(x)
+    out.ys.append(y)
+    out.on.append(on)
+
+
+def rect(out: Outline, x0: int, y0: int, x1: int, y1: int) -> None:
+    point(out, x0, y0, 1)
+    point(out, x0, y1, 1)
+    point(out, x1, y1, 1)
+    point(out, x1, y0, 1)
+    close(out)
+
+
+def width_of(kind: int, light: int) -> int:
+    return light * 2 - light // 4 if kind == 2 else light
+
+
+def reach(kind: int, light: int) -> int:
+    """How far from the centre the ink of a perpendicular arm goes."""
+    if kind == 0:
+        return 0
+    if kind == 3:
+        return GAP + light // 2
+    return width_of(kind, light) // 2
+
+
+def arm(out: Outline, horizontal: bool, sign: int, side: int, start: int, width: int) -> None:
+    """A stroke from `start` (distance along the arm from the centre) to the cell
+    edge, offset `side` units from the centre line."""
+    if horizontal:
+        edge: int = CELL if sign > 0 else 0
+        a: int = CX + sign * start
+        rect(out, min(a, edge), CY + side - width // 2, max(a, edge), CY + side + width - width // 2)
+    else:
+        edge: int = TOP if sign > 0 else BOTTOM
+        a: int = CY + sign * start
+        rect(out, CX + side - width // 2, min(a, edge), CX + side + width - width // 2, max(a, edge))
+
+
+def joined(out: Outline, arms: list[int], light: int) -> None:
+    for d in range(4):                  # up, right, down, left
+        kind: int = arms[d]
+        if kind == 0:
+            continue
+        horizontal: bool = d == 1 or d == 3
+        sign: int = 1 if d == 0 or d == 1 else -1
+        high: int = arms[0] if horizontal else arms[1]      # perpendicular arm towards +
+        low: int = arms[2] if horizontal else arms[3]
+        opposite: int = arms[(d + 2) % 4]
+        if kind == 3:
+            for side in [-GAP, GAP]:
+                near: int = high if side > 0 else low
+                far: int = low if side > 0 else high
+                start: int = 0
+                if near == 3:
+                    start = GAP - light // 2
+                elif far == 3:
+                    start = -GAP - light // 2
+                else:
+                    start = -max(reach(near, light), reach(far, light))
+                arm(out, horizontal, sign, side, start, light)
+        else:
+            width: int = width_of(kind, light)
+            start: int = -max(reach(high, light), reach(low, light))
+            if high == 3 or low == 3:
+                start = -GAP - light // 2
+                if high == 3 and low == 3:
+                    start = GAP - light // 2 if opposite == 0 else 0
+                elif opposite != 0:
+                    start = 0
+            arm(out, horizontal, sign, 0, start, width)
+
+
+def dashes(out: Outline, count: int, horizontal: bool, width: int) -> None:
+    span: int = CELL if horizontal else TOP - BOTTOM
+    for k in range(count):
+        a: int = span * k // count + span // count // 6
+        b: int = span * (k + 1) // count - span // count // 6
+        if horizontal:
+            rect(out, a, CY - width // 2, b, CY - width // 2 + width)
+        else:
+            rect(out, CX - width // 2, BOTTOM + a, CX - width // 2 + width, BOTTOM + b)
+
+
+def arc(out: Outline, sx: int, sy: int, light: int) -> None:
+    """A rounded corner whose arms go towards `sx` (1 right) and `sy` (1 up)."""
+    radius: int = 260
+    half: int = light // 2
+    mx: int = CX + sx * radius           # centre of the circle
+    my: int = CY + sy * radius
+    xs: list[int] = []
+    ys: list[int] = []
+    on: list[int] = []
+    # from the end on the horizontal arm to the end on the vertical arm, outer side first
+    for pair in [[radius + half, 1], [radius - half, -1]]:
+        r: int = pair[0]
+        a: int = r * 414 // 1000
+        b: int = r * 707 // 1000
+        dx: list[int] = [0, a, b, r, r]
+        dy: list[int] = [r, r, b, a, 0]
+        for k in range(5):
+            i: int = k if pair[1] > 0 else 4 - k
+            xs.append(mx - sx * dx[i])
+            ys.append(my - sy * dy[i])
+            on.append(0 if i == 1 or i == 3 else 1)
+    flip: bool = sx * sy < 0             # keep the outline clockwise
+    for k in range(len(xs)):
+        i: int = len(xs) - 1 - k if flip else k
+        point(out, xs[i], ys[i], on[i])
+    close(out)
+    end_x: int = CELL if sx > 0 else 0
+    end_y: int = TOP if sy > 0 else BOTTOM
+    rect(out, min(mx, end_x), CY - half, max(mx, end_x), CY - half + light)
+    rect(out, CX - half, min(my, end_y), CX - half + light, max(my, end_y))
+
+
+def diagonal(out: Outline, rising: bool, light: int) -> None:
+    w: int = light // 2 + light // 8
+    if rising:
+        point(out, -w, BOTTOM, 1)
+        point(out, CELL - w, TOP, 1)
+        point(out, CELL + w, TOP, 1)
+        point(out, w, BOTTOM, 1)
+    else:
+        point(out, -w, TOP, 1)
+        point(out, w, TOP, 1)
+        point(out, CELL + w, BOTTOM, 1)
+        point(out, CELL - w, BOTTOM, 1)
+    close(out)
+
+
+def block(out: Outline, cp: int) -> None:
+    high: int = TOP - BOTTOM
+    if cp == 9600:
+        rect(out, 0, CY, CELL, TOP)
+    elif cp <= 9608:                       # lower eighths
+        rect(out, 0, BOTTOM, CELL, BOTTOM + high * (cp - 9600) // 8)
+    elif cp <= 9615:                       # left eighths
+        rect(out, 0, BOTTOM, CELL * (9616 - cp) // 8, TOP)
+    elif cp == 9616:
+        rect(out, CX, BOTTOM, CELL, TOP)
+    elif cp <= 9619:                       # shades
+        for row in range(14):
+            for col in range(6):
+                light: bool = (col + 2 * row) % 4 == 0
+                medium: bool = (col + row) % 2 == 0
+                ink: bool = light if cp == 9617 else medium if cp == 9618 else not light
+                if ink:
+                    rect(out, col * 100, BOTTOM + high * row // 14, col * 100 + 100, BOTTOM + high * (row + 1) // 14)
+    elif cp == 9620:
+        rect(out, 0, TOP - high // 8, CELL, TOP)
+    elif cp == 9621:
+        rect(out, CELL - CELL // 8, BOTTOM, CELL, TOP)
+    else:
+        # quadrants: 1 upper left, 2 upper right, 4 lower left, 8 lower right
+        mask: int = [4, 8, 1, 13, 9, 7, 11, 2, 6, 14][cp - 9622]
+        if mask & 1:
+            rect(out, 0, CY, CX, TOP)
+        if mask & 2:
+            rect(out, CX, CY, CELL, TOP)
+        if mask & 4:
+            rect(out, 0, BOTTOM, CX, CY)
+        if mask & 8:
+            rect(out, CX, BOTTOM, CELL, CY)
+
+
+def box_glyph(cp: int, light: int) -> Outline:
+    out: Outline = Outline()
+    if cp >= 9600:
+        block(out, cp)
+        return out
+    words: list[str] = [w for w in ARMS.split(" ") if w != ""]
+    assert len(words) == 128, "box drawing table is " + str(len(words))
+    w: str = words[cp - 9472]
+    if w[0] == "d":
+        dashes(out, ord(w[1]) - 48, w[3] == "h", width_of(ord(w[2]) - 48, light))
+    elif w[0] == "a":
+        k: int = ord(w[1]) - 49             # down+right, down+left, up+left, up+right
+        arc(out, 1 if k == 0 or k == 3 else -1, -1 if k < 2 else 1, light)
+    elif w[0] == "x":
+        if w[1] != "2":
+            diagonal(out, True, light)
+        if w[1] != "1":
+            diagonal(out, False, light)
+    else:
+        joined(out, [ord(c) - 48 for c in w], light)
+    return out

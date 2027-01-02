@@ -1,0 +1,55 @@
+"""Draw a specimen of one face through DaoMaiUI's own text path.
+
+    sans_specimen <face.ttf> <out.bmp> [mono]
+
+"mono" adds box drawing and block elements, with rows one line box apart."""
+
+import sys
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+
+
+def main() -> None:
+    assert len(sys.argv) >= 3, "sans_specimen <face.ttf> <out.bmp> [mono]"
+    face: DuiFace = load(sys.argv[1])
+    mono: bool = len(sys.argv) > 3
+    lines: list[str] = [
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        "abcdefghijklmnopqrstuvwxyz 0123456789",
+        "Tiếng Việt: Trường Sơn, nghỉ ngơi, Đỗ Huệ, ỳỷỹ",
+        "ẮẰẲẴẶ ẤẦẨẪẬ ẾỀỂỄỆ ỐỒỔỖỘ ỚỜỞỠỢ ỨỪỬỮỰ",
+        "ắằẳẵặ ấầẩẫậ ếềểễệ ốồổỗộ ớờởỡợ ứừửữự",
+        "Office waffle: fj il1I| 0Oo mw @&%#$ {}[]()<>",
+        "Ελληνικά αβγδ · Кириллица Щука жюри ш fi",
+    ]
+    height: int = 40 + len(lines) * 52 + 3 * 24 + (330 if mono else 0)
+    sheet: Canvas = Canvas(1160, height)
+    y: int = 46
+    for line in lines:
+        sheet.text(face, 16, y, line, 36)
+        y += 52
+    for px in [16, 13, 11]:
+        sheet.text(face, 16, y, "Trường hợp ưỡng nghiệm: Minimum 10 illicit 1lI| 0O — 3,141.59 ($)", px)
+        y += 24
+    if mono:
+        rows: list[str] = [
+            "┌──────┬──────┐  ╔══════╦══════╗  ╭────╮ ╱╲╳",
+            "│ name │ size │  ║ tệp  ║ 0123 ║  │ ok │ ┄┄┅┅",
+            "├──────┼──────┤  ╠══════╬══════╣  ╰────╯ ┆┆┇┇",
+            "│ il1I │ 0Omw │  ║ mmmm ║ iiii ║  ┏━┳━┓ ╒╤╕ ╓╥╖",
+            "└──────┴──────┘  ╚══════╩══════╝  ┣━╋━┫ ╞╪╡ ╟╫╢",
+            "                                  ┗━┻━┛ ╘╧╛ ╙╨╜",
+            "▁▂▃▄▅▆▇█▉▊▋▌▍▎▏ ░▒▓ ▖▗▘▙▚▛▜▝▞▟ — – “a” … € → ≤",
+        ]
+        # a line box is 1470 units: 30 px at 20 px to the em comes within a pixel
+        for row in rows:
+            sheet.text(face, 16, y + 24, row, 20)
+            y += 29
+        y += 30
+        for row in ["def main(argv): return {0: 'O', 1: \"l|I\"} # => != <= ->", "ắằẳẵặ ếềểễệ ỐỒỔỖỘ ĂÂÊÔƠƯĐ"]:
+            sheet.text(face, 16, y + 20, row, 20)
+            y += 32
+    sheet.save(sys.argv[2])
+
+
+main()

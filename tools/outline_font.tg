@@ -1,14 +1,18 @@
 """Build a face from hand-drawn Bezier outlines.
 
-    outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow>
+    outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow> [italic|mono|tabular]
 
 The face is <base.ttf> (1000 units per em) with some glyphs replaced and some
 added: every character, advance and kerning pair of the base stays, so text
 keeps its width. Characters drawn in <outline dir> (latin*.txt, greek.txt,
 cyrillic.txt and every extra_*.txt) or composed by every compose*.txt replace
 the base shapes, or become new glyphs when the base lacks them (U+03BC is
-added as the micro sign). <grow> pushes every edge that many units outwards,
-for the heavier weights. Cubic curves are stored as TrueType quadratics, four
+added as the micro sign). <grow> pushes every edge that many units outwards
+(negative: inwards), for the other weights. "italic" takes the letters of
+italic.txt (italic.tg slants the result). "tabular" gives the ten figures one
+width. "mono" writes a fixed-pitch face from the drawings (mono.txt replaces
+some), the remaining Latin, punctuation, currency and arrow glyphs of <base.ttf>
+(a TigrUI face, drawn in this repository) and box drawing. Cubic curves are stored as TrueType quadratics, four
 per cubic. docs/tigr-sans.md describes the drawing commands."""
 
 import sys
@@ -17,11 +21,13 @@ from daomaiui.text.true_type_font import TtfFont, TtfOutline
 from daomaiui.text.true_type_load import dui_ttf_load
 from daomaiui.text.true_type_lookup import dui_ttf_advance, dui_ttf_glyph_index
 from daomaiui.text.true_type_outline import dui_ttf_outline
+from box_drawing import box_glyph, CELL
 from stroke import Outline, sqrt_of
-from ttf import Font, checksum, u16_, u32_, _glyf, _name
+from ttf import Font, build, checksum, u16_, u32_, _glyf, _name
 
 KAPPA: float = 0.58      # slightly squarer than a circle (0.5523)
 MARK_GROW: float = 7.0
+TABULAR: int = 555       # the width of most Semibold figures
 
 
 class Contour:
@@ -397,14 +403,16 @@ def oriented(c: Contour) -> Contour:
     return out
 
 
-def grown(c: Contour, grow: float) -> Contour:
-    """Move every point away from the ink side by `grow` (heights less, so they hold)."""
-    if grow == 0.0:
+def grown(c: Contour, grow: float, extra: float = 0.0) -> Contour:
+    """Move every point away from the ink side by `grow` (heights less, so they hold);
+    `extra` widens upright strokes only, to make up for condensing."""
+    if grow == 0.0 and extra == 0.0:
         return c
     n: int = len(c.xs)
     out: Contour = Contour(c.hole)
     if grow > 0.0:               # thinning opens counters as much as it narrows strokes
         grow *= c.ease
+    sideways: float = grow + (extra * c.ease if not c.hole or c.ease == 1.0 else 0.0)
     for i in range(n):
         nx: list[float] = []
         ny: list[float] = []
@@ -422,7 +430,7 @@ def grown(c: Contour, grow: float) -> Contour:
             nx.append(-ey / length)
             ny.append(ex / length)
         d: float = max(0.6, 1.0 + nx[0] * nx[1] + ny[0] * ny[1])
-        out.point(c.xs[i] + grow * (nx[0] + nx[1]) / d, c.ys[i] + grow * 0.55 * (ny[0] + ny[1]) / d, c.on[i])
+        out.point(c.xs[i] + sideways * (nx[0] + nx[1]) / d, c.ys[i] + grow * 0.55 * (ny[0] + ny[1]) / d, c.on[i])
     return out
 
 
@@ -447,6 +455,98 @@ def outline_of(drawing: Drawing, advance: int, grow: float, squeezable: bool) ->
     return out
 
 
+def mono_outline(drawing: Drawing, cp: int, grow: float) -> Outline:
+    """One cell: ink wider than it is condensed and its upright strokes thickened
+    back; a combining mark sits over the cell before the pen."""
+    room: float = float(CELL - 90)
+    wide: float = drawing.right - drawing.left
+    combining: bool = cp >= 768 and cp < 880
+    squeeze: float = room / wide if not combining and wide > room else 1.0
+    centre: float = (drawing.left + drawing.right) * 0.5
+    shift: float = float(CELL) * 0.5 - centre
+    if combining:
+        centre = 0.0
+        shift = -30.0       # the marks are drawn about x = -270
+    out: Outline = Outline()
+    for raw in drawing.contours:
+        flat: Contour = moved_copy(oriented(raw), squeeze, centre * (1.0 - squeeze) + shift, 1.0, 0.0)
+        flat.mark = raw.mark
+        push: float = min(raw.cap, grow + raw.fat + (MARK_GROW if raw.mark else 0.0))
+        c: Contour = grown(flat, push, (1.0 - squeeze) * 40.0)
+        for k in range(len(c.xs)):
+            out.xs.append(int(c.xs[k] + 1000.5) - 1000)
+            out.ys.append(int(c.ys[k] + 1000.5) - 1000)
+            out.on.append(c.on[k])
+        out.ends.append(len(out.xs) - 1)
+    return out
+
+
+def inherited(base: TtfFont, cp: int) -> Outline:
+    """A TigrUI glyph in one cell: condensed when its ink is wider, else centred."""
+    shape: TtfOutline = TtfOutline()
+    out: Outline = Outline()
+    if not dui_ttf_outline(base, dui_ttf_glyph_index(base, cp), shape) or len(shape.xs) == 0:
+        return out
+    left: int = min(shape.xs)
+    wide: int = max(shape.xs) - left
+    squeeze: float = float(CELL - 60) / float(wide) if wide > CELL - 60 else 1.0
+    start: float = (float(CELL) - float(wide) * squeeze) * 0.5
+    for k in range(len(shape.xs)):
+        out.xs.append(int(start + float(shape.xs[k] - left) * squeeze + 1000.5) - 1000)
+        out.ys.append(shape.ys[k])
+        out.on.append(shape.on[k])
+    for e in shape.ends:
+        out.ends.append(e)
+    return out
+
+
+def notdef() -> Outline:
+    out: Outline = Outline()
+    for ring in [[100, 0, 100, 700, 500, 700, 500, 0], [160, 60, 440, 60, 440, 640, 160, 640]]:
+        for k in range(4):
+            out.xs.append(ring[k * 2])
+            out.ys.append(ring[k * 2 + 1])
+            out.on.append(1)
+        out.ends.append(len(out.xs) - 1)
+    return out
+
+
+def mono_face(path: str, base: TtfFont, drawings: dict[int, Drawing], family: str, weight: int, grow: float) -> None:
+    f: Font = Font(family, weight, False)
+    f.fixed_pitch = True
+    f.notice = "Copyright (c) 2026 Tigr Fonts contributors"
+    f.licence = "MIT License"
+    if weight >= 700:
+        f.style = "Bold"
+    f.add(0, CELL, notdef())
+    for cp in [32, 160]:
+        f.add(cp, CELL, Outline())
+    for cp in range(33, 127):
+        assert cp in drawings, "ASCII not drawn: " + chr(cp)
+    order: list[int] = [cp for cp in drawings]
+    # Latin, Greek, Cyrillic, punctuation, currency, letterlike, arrows and signs of TigrUI
+    for cp in range(161, 9472):
+        if cp not in drawings and (cp < 1328 or (cp >= 7680 and cp < 8960)) and dui_ttf_glyph_index(base, cp) > 0:
+            order.append(cp)
+    order.sort()
+    for cp in order:
+        if cp == 32 or cp == 160 or (cp >= 9472 and cp < 9632):
+            continue
+        spaced: bool = cp >= 8192 and cp <= 8207 or cp == 8239 or cp == 8288
+        shape: Outline = mono_outline(drawings[cp], cp, grow) if cp in drawings else Outline() if spaced else inherited(base, cp)
+        f.add(cp, 0 if cp >= 768 and cp < 880 else CELL, shape)
+    light: int = 80 + int(grow * 1.4)
+    for cp in range(9472, 9632):
+        f.add(cp, CELL, box_glyph(cp, light))
+    fs.write_file(path, build(f))
+    face: TtfFont = dui_ttf_load(fs.read_file(path))
+    assert face.err == 0, "DaoMaiUI cannot load " + path
+    for i in range(1, len(f.cps)):
+        gid: int = dui_ttf_glyph_index(face, f.cps[i])
+        assert gid == i and dui_ttf_advance(face, gid) == f.advances[i], "wrong glyph at U+" + str(f.cps[i])
+    print(str(len(f.cps)) + " fixed-pitch glyphs")
+
+
 def words_of(line: str) -> list[str]:
     return [w for w in line.split(" ") if w != ""]
 
@@ -455,7 +555,7 @@ def lines_of(path: str) -> list[str]:
     return fs.read_text(path).replace("\r", "").split("\n")
 
 
-def verify(path: str, base: TtfFont, added: dict[int, int]) -> None:
+def verify(path: str, base: TtfFont, added: dict[int, int], cells: dict[int, int]) -> None:
     """Reload through DaoMaiUI: every character of the base, same glyph and width,
     readable; nothing new but `added` (character to advance) and U+03BC, which is
     the micro sign's glyph."""
@@ -477,7 +577,7 @@ def verify(path: str, base: TtfFont, added: dict[int, int]) -> None:
                 assert gid <= 0, "unexpected U+" + str(cp)
             continue
         assert gid == old, "glyph changed at U+" + str(cp)
-        assert dui_ttf_advance(face, gid) == dui_ttf_advance(base, old), "width changed at U+" + str(cp)
+        assert dui_ttf_advance(face, gid) == (cells[old] if old in cells else dui_ttf_advance(base, old)), "width changed at U+" + str(cp)
         assert dui_ttf_outline(face, gid, shape), "cannot decode U+" + str(cp)
 
 
@@ -500,13 +600,18 @@ def files_of(directory: str, prefix: str) -> list[str]:
 
 
 def main() -> None:
-    assert len(sys.argv) == 7, "outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow>"
+    assert len(sys.argv) == 7 or len(sys.argv) == 8, "outline_font <outline dir> <base.ttf> <out.ttf> <family> <weight> <grow> [italic|mono]"
+    mode: str = sys.argv[7] if len(sys.argv) == 8 else ""
+    assert mode == "" or mode == "italic" or mode == "mono" or mode == "tabular", "unknown mode " + mode
     glyphs: dict[str, list[str]] = {}
     owner: dict[str, str] = {}
     drawings: dict[int, Drawing] = {}
     names: list[str] = []
     files: list[str] = ["latin.txt", "latin2.txt", "greek.txt", "cyrillic.txt"]
-    files.extend(files_of(sys.argv[1], "extra_"))
+    for file in files_of(sys.argv[1], "extra_"):
+        # kana needs a double cell and the other scripts were drawn proportionally
+        if mode != "mono" or file == "extra_latin.txt":
+            files.append(file)
     for file in files:
         for line in lines_of(sys.argv[1] + "/" + file):
             words: list[str] = words_of(line)
@@ -518,6 +623,18 @@ def main() -> None:
                 owner[name] = file
                 names.append(name)
             assert owner[name] == file, name + " is drawn in " + owner[name] + " and in " + file
+            glyphs[name].extend(words)
+    if mode == "italic" or mode == "mono":        # drawings that replace the ones above
+        replaced: list[str] = []
+        for line in lines_of(sys.argv[1] + "/" + mode + ".txt"):
+            words: list[str] = words_of(line)
+            if len(words) < 2 or words[0] == "#":
+                continue
+            name: str = words.pop(0)
+            assert name in glyphs, name + " replaces nothing"
+            if name not in replaced:
+                glyphs[name] = []
+                replaced.append(name)
             glyphs[name].extend(words)
     for file in files_of(sys.argv[1], "compose"):
         for line in lines_of(sys.argv[1] + "/" + file):
@@ -537,12 +654,16 @@ def main() -> None:
     base: TtfFont = dui_ttf_load(data)
     assert base.err == 0 and base.units_per_em == 1000, "cannot read the base face"
     grow: float = float(integer(sys.argv[6]))
+    if mode == "mono":          # the base face is already of its weight
+        mono_face(sys.argv[3], base, drawings, sys.argv[4], integer(sys.argv[5]), grow)
+        return
     fresh: dict[int, Outline] = {}
     tight: list[str] = []
     count: int = glyph_count(data)
     added: dict[int, int] = {}        # new character to advance
     new_gids: dict[int, int] = {}     # new character to glyph id
     extra: list[Outline] = []
+    cells: dict[int, int] = {}        # base glyph to its new advance
     widths: list[int] = []
     order: list[int] = [cp for cp in drawings]
     order.sort()
@@ -550,6 +671,10 @@ def main() -> None:
         gid: int = dui_ttf_glyph_index(base, cp)
         d: Drawing = drawings[cp]
         advance: int = advance_of(base, drawings, cp, 0)
+        if mode == "tabular" and cp >= 48 and cp <= 57:
+            assert d.advance < 0, "a tabular figure cannot have W"
+            advance = TABULAR
+            cells[gid] = TABULAR
         # Thai loops and stacked strokes fill in sooner: lighter than Latin, marks a little less so
         thai: bool = cp >= 3584 and cp < 3712 or cp >= 63232 and cp <= 63258
         shape: Outline = outline_of(d, advance, grow * 0.75 - (4.0 if advance == 0 else 8.0) if thai else grow, chr(cp) not in "_/\\fj")
@@ -575,8 +700,8 @@ def main() -> None:
     # TigrUI maps the micro sign but not the Greek small mu, which looks the same
     if 956 not in chars and 181 in chars:
         chars[956] = chars[181]
-    fs.write_file(sys.argv[3], patched(data, fresh, extra, widths, chars, face))
-    verify(sys.argv[3], base, added)
+    fs.write_file(sys.argv[3], patched(data, fresh, cells, extra, widths, chars, face))
+    verify(sys.argv[3], base, added, cells)
     print(str(len(fresh)) + " glyphs redrawn, " + str(len(extra)) + " added; condensed: " + "".join(tight))
     greek_cyrillic: int = 0
     inherited: str = ""
@@ -669,7 +794,7 @@ def glyph_data(out: Outline) -> list[int]:
     return _glyf(one, unused, box)
 
 
-def patched(data: list[int], fresh: dict[int, Outline], extra: list[Outline], widths: list[int],
+def patched(data: list[int], fresh: dict[int, Outline], cells: dict[int, int], extra: list[Outline], widths: list[int],
             chars: dict[int, int], face: Font) -> list[int]:
     """`data` with the glyphs of `fresh` replaced, `extra` (advances `widths`)
     appended, the character map `chars` and the names of `face`; composites,
@@ -698,6 +823,8 @@ def patched(data: list[int], fresh: dict[int, Outline], extra: list[Outline], wi
     new_loca: list[int] = []
     points: int = get16(maxp, 6)
     contours: int = get16(maxp, 8)
+    for gid in cells:
+        put16(hmtx, gid * 4, cells[gid])
     for gid in range(count):
         u32_(new_loca, len(new_glyf))
         if gid in fresh:
@@ -732,6 +859,7 @@ def patched(data: list[int], fresh: dict[int, Outline], extra: list[Outline], wi
     put16(maxp, 4, count + len(extra))
     put16(maxp, 6, points)
     put16(maxp, 8, contours)
+    put16(tables["OS/2"], 4, face.weight_class)
     if 3585 in chars:                    # OS/2: Thai script and code page 874
         os2: list[int] = tables["OS/2"]
         os2[42] |= 1

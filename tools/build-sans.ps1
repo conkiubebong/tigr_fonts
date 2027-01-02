@@ -10,11 +10,33 @@ New-Item -ItemType Directory -Force work, fonts/sans | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'outline_font did not build' }
 & daomai build tools/sans_spacing.tg @paths --target=windows --mem-stats -o work/sans_spacing.exe
 if ($LASTEXITCODE -ne 0) { throw 'sans_spacing did not build' }
-# The name table gives every face the subfamily Regular, so the weight goes in the family.
-foreach ($face in @(@('Regular', 400, 0), @('Semibold', 600, 13), @('Bold', 700, 25))) {
-    $family = if ($face[0] -eq 'Regular') { 'Tigr Sans' } else { "Tigr Sans $($face[0])" }
-    & ./work/outline_font.exe data/outline "fonts/app/TigrUI-$($face[0]).ttf" "fonts/sans/TigrSans-$($face[0]).ttf" $family $face[1] $face[2]
-    if ($LASTEXITCODE -ne 0) { throw "TigrSans-$($face[0]) failed" }
-    & ./work/sans_spacing.exe data/outline "fonts/app/TigrUI-$($face[0]).ttf" "fonts/sans/TigrSans-$($face[0]).ttf"
-    if ($LASTEXITCODE -ne 0) { throw "spacing of TigrSans-$($face[0]) failed" }
+& daomai build tools/italic.tg @paths --target=windows --mem-stats -o work/italic.exe
+if ($LASTEXITCODE -ne 0) { throw 'italic did not build' }
+
+# One face: outlines over fonts\app\TigrUI-<base>.ttf, then the base's side bearings.
+function New-SansFace($Base, $Out, $Family, $Weight, $Grow, $Mode) {
+    $from = "fonts/app/TigrUI-$Base.ttf"
+    $extra = @(); if ($Mode) { $extra = @($Mode) }
+    & ./work/outline_font.exe data/outline $from $Out $Family $Weight $Grow @extra
+    if ($LASTEXITCODE -ne 0) { throw "$Out failed" }
+    if ($Mode -ne 'mono') {
+        & ./work/sans_spacing.exe data/outline $from $Out
+        if ($LASTEXITCODE -ne 0) { throw "spacing of $Out failed" }
+    }
 }
+
+# The name table gives upright faces the subfamily Regular, so the weight goes in the family.
+New-SansFace Regular fonts/sans/TigrSans-Light.ttf 'Tigr Sans Light' 300 -10
+New-SansFace Regular fonts/sans/TigrSans-Regular.ttf 'Tigr Sans' 400 0
+New-SansFace Regular fonts/sans/TigrSans-Medium.ttf 'Tigr Sans Medium' 500 7
+New-SansFace Semibold fonts/sans/TigrSans-Semibold.ttf 'Tigr Sans Semibold' 600 13
+New-SansFace Bold fonts/sans/TigrSans-Bold.ttf 'Tigr Sans Bold' 700 25
+# Semibold figures are proportional (as its advances always were); the others are already tabular.
+New-SansFace Semibold fonts/sans/TigrSans-SemiboldTabular.ttf 'Tigr Sans Semibold Tabular' 600 13 tabular
+foreach ($face in @(@('Regular', 400, 0, 'Italic', 'Tigr Sans'), @('Semibold', 600, 13, 'SemiboldItalic', 'Tigr Sans Semibold'), @('Bold', 700, 25, 'BoldItalic', 'Tigr Sans Bold'))) {
+    New-SansFace $face[0] work/italic-upright.ttf $face[4] $face[1] $face[2] italic
+    & ./work/italic.exe work/italic-upright.ttf "fonts/sans/TigrSans-$($face[3]).ttf" $face[4]
+    if ($LASTEXITCODE -ne 0) { throw "TigrSans-$($face[3]) failed" }
+}
+New-SansFace Regular fonts/sans/TigrSansMono-Regular.ttf 'Tigr Sans Mono' 400 0 mono
+New-SansFace Bold fonts/sans/TigrSansMono-Bold.ttf 'Tigr Sans Mono' 700 22 mono

@@ -56,13 +56,13 @@ sha256 = "16311bf9b220fb3c19f887fe5231a28f59259854b92d56a60a509eb2dab8a873"
 
 [[package]]
 name = "tigr_daomaiui"
-version = "v0.4.20"
-url = "https://api.github.com/repos/conkiubebong/tigr_daomaiui/releases/assets/986251110"
-sha256 = "7ddb989edf32e9859f1fb3088a07f64dc0da9d9cc85466a75525ab728f193d2c"
+version = "v0.4.21"
+url = "https://api.github.com/repos/conkiubebong/tigr_daomaiui/releases/assets/987478293"
+sha256 = "cf68e2283f5f298fdba2530758620fcc2be53ed89fe72b5d98a8af1185a4f4e9"
 
 
 [[package]]
 name = "tigr_deflate"
 version = "v0.4.1"
-url = "https://github.com/conkiubebong/tigr_deflate/releases/download/v0.4.1/tigr_deflate-v0.4.1.zip"
+url = "https://api.github.com/repos/conkiubebong/tigr_deflate/releases/assets/922257759"
 sha256 = "3931dd3f101ab43e7fad4a699bcda1ab42070fad274e72874f6f49e2119958ab"

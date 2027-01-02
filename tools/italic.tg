@@ -1,0 +1,144 @@
+"""Slant a finished upright face into its italic.
+
+    italic <upright.ttf> <italic.ttf> <family>
+
+Latin, Greek, Cyrillic, Armenian, Georgian, figures, punctuation and signs lean
+10 degrees about the middle of the x-height; advances and kerning stay. Thai,
+kana, Hangul and icons stay upright. Sets the name table, post.italicAngle, the
+caret slope, OS/2.fsSelection and head.macStyle."""
+
+import sys
+import tigrfs_windows as fs
+from daomaiui.text.true_type_font import TtfFont, TtfOutline
+from daomaiui.text.true_type_load import dui_ttf_load
+from daomaiui.text.true_type_lookup import dui_ttf_glyph_index
+from daomaiui.text.true_type_outline import dui_ttf_outline
+from stroke import Outline
+from ttf import Font, checksum, u32_, _glyf, _name
+
+
+def get16(b: list[int], at: int) -> int:
+    return b[at] * 256 + b[at + 1]
+
+
+def get32(b: list[int], at: int) -> int:
+    return get16(b, at) * 65536 + get16(b, at + 2)
+
+
+def put16(b: list[int], at: int, v: int) -> None:
+    b[at] = (v >> 8) & 255
+    b[at + 1] = v & 255
+
+
+def slanted(y: int) -> int:
+    """Sideways movement at height y: tan 10 degrees, no movement at y = 250."""
+    return ((y - 250) * 1763 + 100005000) // 10000 - 10000
+
+
+def leans(cp: int) -> bool:
+    return (cp > 32 and cp < 1424) or (cp >= 4304 and cp < 4352) or (cp >= 7680 and cp < 8400)
+
+
+def main() -> None:
+    assert len(sys.argv) == 4, "italic <upright.ttf> <italic.ttf> <family>"
+    data: list[int] = fs.read_file(sys.argv[1])
+    face: TtfFont = dui_ttf_load(data)
+    assert face.err == 0, "cannot read " + sys.argv[1]
+    moved: dict[int, Outline] = {}
+    for cp in range(33, 8400):
+        if not leans(cp):
+            continue
+        gid: int = dui_ttf_glyph_index(face, cp)
+        if gid <= 0 or gid in moved:
+            continue
+        shape: TtfOutline = TtfOutline()
+        if not dui_ttf_outline(face, gid, shape) or len(shape.xs) == 0:
+            continue
+        out: Outline = Outline()
+        for k in range(len(shape.xs)):
+            out.xs.append(shape.xs[k] + slanted(shape.ys[k]))
+            out.ys.append(shape.ys[k])
+            out.on.append(shape.on[k])
+        for e in shape.ends:
+            out.ends.append(e)
+        moved[gid] = out
+
+    tags: list[str] = []
+    tables: dict[str, list[int]] = {}
+    for i in range(get16(data, 4)):
+        at: int = 12 + i * 16
+        tag: str = chr(data[at]) + chr(data[at + 1]) + chr(data[at + 2]) + chr(data[at + 3])
+        start: int = get32(data, at + 8)
+        tags.append(tag)
+        tables[tag] = [data[start + k] for k in range(get32(data, at + 12))]
+    loca: list[int] = tables["loca"]
+    glyf: list[int] = tables["glyf"]
+    hmtx: list[int] = tables["hmtx"]
+    head: list[int] = tables["head"]
+    count: int = get16(tables["maxp"], 4)
+    new_glyf: list[int] = []
+    new_loca: list[int] = []
+    box: list[int] = [0, 0, 0, 0]
+    for gid in range(count):
+        u32_(new_loca, len(new_glyf))
+        if gid in moved:
+            one: Font = Font("x", 400, False)
+            one.add(0, 0, moved[gid])
+            unused: list[int] = []
+            new_glyf.extend(_glyf(one, unused, box))
+            put16(hmtx, gid * 4 + 2, min(moved[gid].xs))
+        else:
+            for k in range(get32(loca, gid * 4), get32(loca, gid * 4 + 4)):
+                new_glyf.append(glyf[k])
+    u32_(new_loca, len(new_glyf))
+    tables["glyf"] = new_glyf
+    tables["loca"] = new_loca
+    for k in range(4):                      # grow the font's bounding box
+        old: int = get16(head, 36 + 2 * k)
+        if old > 32767:
+            old -= 65536
+        put16(head, 36 + 2 * k, min(old, box[k]) if k < 2 else max(old, box[k]))
+    weight: int = get16(tables["OS/2"], 4)
+    named: Font = Font(sys.argv[3], weight, True)
+    named.notice = "Copyright (c) 2026 Tigr Fonts contributors"
+    named.licence = "MIT License"
+    tables["name"] = _name(named)
+    put16(head, 44, get16(head, 44) | 2)                        # macStyle italic
+    put16(tables["OS/2"], 62, (get16(tables["OS/2"], 62) & ~64) | 1)    # fsSelection ITALIC, not REGULAR
+    put16(tables["post"], 4, 65526)                             # italicAngle -10.0
+    put16(tables["post"], 6, 0)
+    put16(tables["hhea"], 18, 1000)                             # caret slope
+    put16(tables["hhea"], 20, 176)
+    for k in range(8, 12):
+        head[k] = 0
+
+    result: list[int] = []
+    u32_(result, 65536)
+    for k in range(4, 12):
+        result.append(data[k])
+    offset: int = 12 + 16 * len(tags)
+    head_at: int = 0
+    for tag in tags:
+        for c in tag:
+            result.append(ord(c))
+        u32_(result, checksum(tables[tag]))
+        u32_(result, offset)
+        u32_(result, len(tables[tag]))
+        if tag == "head":
+            head_at = offset
+        offset += (len(tables[tag]) + 3) // 4 * 4
+    for tag in tags:
+        result.extend(tables[tag])
+        while len(result) % 4 != 0:
+            result.append(0)
+    adjust: int = (2981146554 - checksum(result)) & 4294967295
+    result[head_at + 8] = (adjust >> 24) & 255
+    result[head_at + 9] = (adjust >> 16) & 255
+    result[head_at + 10] = (adjust >> 8) & 255
+    result[head_at + 11] = adjust & 255
+    fs.write_file(sys.argv[2], result)
+    assert dui_ttf_load(fs.read_file(sys.argv[2])).err == 0, "DaoMaiUI cannot load " + sys.argv[2]
+    print(str(len(moved)) + " glyphs slanted")
+
+
+main()

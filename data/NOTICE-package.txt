@@ -2,7 +2,8 @@ Licence of each font in this package. A licence applies only to the files listed
 with it; the MIT licence in LICENSE does not cover the other parts.
 
 MIT (LICENSE), drawn in the Tigr Fonts repository:
-  fonts/sans/TigrSans-*.ttf
+  fonts/sans/TigrSans-*.ttf, fonts/sans/TigrSansMono-*.ttf (outlines drawn or
+  computed here; no glyph of another font)
   fonts/app/TigrUI-{Regular,Semibold,Bold}*.ttf (not TigrUI-Compatible-*)
   fonts/app/TigrMono-Regular.ttf
   fonts/app/TigrDigits-Regular.ttf, fonts/app/hint/TigrDigits-Original-*.ttf
