@@ -1,7 +1,13 @@
-# Tigr Sans Han (trial)
+# Tigr Sans Han (partial set)
 
 759 simplified Chinese and Japanese characters of software interfaces, composed
-from hand-written stroke skeletons. Not yet part of the built fonts.
+from hand-written stroke skeletons. Since v0.16.0 they are part of the upright and
+italic Tigr Sans faces (Light to Bold and Semibold Tabular). In the italic faces
+they stay upright, as kana and Hangul do. Tigr Sans Mono has none.
+
+This is not a complete Chinese or Japanese font: text outside these 759
+characters needs a fallback face such as TigrCJK-SC or TigrCJK-JP, and the two
+styles will then show side by side.
 
 ![UI phrases at 14, 16, 32 and 64 px](../preview/han/ui.png)
 
@@ -28,9 +34,10 @@ follows the density of the character (72 units down to 44).
 
 ## Building
 
-`han_compose build data/han data/outline/extra_han.txt` writes lines in the
-syntax of [tigr-sans.md](tigr-sans.md); `tools/outline_font.tg` then picks the
-file up with the other `extra_*.txt`. The other commands are
+`tools/build-sans.ps1` runs `han_compose build data/han data/outline/extra_han.txt`,
+which writes lines in the syntax of [tigr-sans.md](tigr-sans.md);
+`tools/outline_font.tg` then reads the file with the other `extra_*.txt`. The file
+is generated and not committed. The other commands are
 `han_compose text <face.ttf> <lines.txt> <out.bmp> <px,...>` (also names missing
 characters) and `han_compose sheet <face.ttf> data/han <out.bmp> <px> <per row>`.
 
@@ -54,8 +61,10 @@ No native reader has reviewed them, and no stroke-by-stroke check against a
 reference was made, so errors are to be expected. The joints and curves are
 plain (square ends, even width) and several compositions are uneven: narrow
 left parts, crowded 器 警 護 態 操. At 32 px and above the text reads well; at
-16 px it is usable but light, and at 14 px dense characters blur. Semibold and
-Bold have not been looked at.
+16 px it is usable but light, and at 14 px dense characters blur. Light, Medium,
+Semibold and Bold take the same weight change as the rest of the face and were
+only spot-checked on interface phrases: in Bold, dense characters fill in below
+16 px. Each upright face grows by about 220 KB.
 
 ![All characters at 64 px](../preview/han/all-64.png)
 ![All characters at 32 px](../preview/han/all-32.png)

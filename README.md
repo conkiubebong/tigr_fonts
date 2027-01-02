@@ -140,6 +140,11 @@ Gruzia Mkhedruli (các chữ này chưa có người bản ngữ duyệt). Xem
 Từ v0.15.0 có thêm Light, Medium, Italic (400, 600, 700), Semibold chữ số đều cột và
 Tigr Sans Mono Regular/Bold.
 
+Từ v0.16.0 các mặt Tigr Sans (không gồm Mono) có thêm 759 chữ Hán giản thể và Nhật
+của giao diện phần mềm, ghép từ bộ phận tự vẽ (MIT). Đây chưa phải bộ chữ Hán đầy đủ
+và chưa có người bản ngữ duyệt; chữ còn thiếu cần TigrCJK làm dự phòng. Xem
+[docs/han.md](docs/han.md).
+
 ![Tigr Sans Mono](preview/sans/face-TigrSansMono-Regular.png)
 
 ![Chữ Thái](preview/sans/thai.png)

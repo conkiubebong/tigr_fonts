@@ -13,6 +13,7 @@ lacks. docs/han.md describes both file formats."""
 
 import sys
 import tigrfs_windows as fs
+from tigrfs.types import DirEntry
 from canvas import Canvas, load
 from daomaiui.text.glyph_cache_face import DuiFace
 from daomaiui.text.true_type_lookup import dui_ttf_glyph_index
@@ -73,7 +74,8 @@ def lines_of(path: str) -> list[str]:
 
 
 def files_of(directory: str, prefix: str) -> list[str]:
-    names: list[str] = [e.name for e in fs.read_dir(directory) if e.name.startswith(prefix) and e.name.endswith(".txt")]
+    entries: list[DirEntry] = fs.read_dir(directory)
+    names: list[str] = [e.name for e in entries if e.name.startswith(prefix) and e.name.endswith(".txt")]
     names.sort()
     return [directory + "/" + n for n in names]
 
@@ -171,8 +173,13 @@ def place(node: Node, box: Box, gap: float, parts: dict[str, str], recipes: dict
         if node.name in parts:
             out.append(Placed(node.name, box))
             return
-        inner: Node = parse(tokens_of(recipes[node.name]), [0]) if node.name in recipes else Node()
-        if node.name not in recipes or inner.kind == "" and inner.name == node.name:
+        if node.name not in recipes:
+            out.append(Placed("?" + node.name, box))
+            return
+        tokens: list[str] = tokens_of(recipes[node.name])
+        cursor: list[int] = [0]
+        inner: Node = parse(tokens, cursor)
+        if inner.kind == "" and inner.name == node.name:
             out.append(Placed("?" + node.name, box))
             return
         inner.box = []       # its own margins are for standing alone
@@ -284,7 +291,9 @@ def build(directory: str, target: str) -> None:
     used: dict[str, int] = {}
     text: list[str] = ["# Han characters composed by tools/han_compose.tg from data/han (MIT). Do not edit."]
     for char in order:
-        node: Node = parse(tokens_of(recipes[char]), [0])
+        tokens: list[str] = tokens_of(recipes[char])
+        cursor: list[int] = [0]
+        node: Node = parse(tokens, cursor)
         placed: list[Placed] = []
         whole_box: Box = Box(LEFT, TOP, RIGHT, BOTTOM)
         place(node, whole_box, 100.0, parts, recipes, placed, 0)
@@ -334,7 +343,8 @@ def sheet(argv: list[str]) -> None:
 def text_sheet(face_path: str, lines_path: str, target: str, sizes: str) -> None:
     """Every line of a text file at each size; names the characters the face lacks."""
     face: DuiFace = load(face_path)
-    lines: list[str] = [s for s in lines_of(lines_path) if s != ""]
+    raw: list[str] = lines_of(lines_path)
+    lines: list[str] = [s for s in raw if s != ""]
     px_list: list[int] = [int(v) for v in sizes.split(",")]
     lacking: str = ""
     longest: int = 0

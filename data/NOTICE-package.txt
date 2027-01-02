@@ -3,7 +3,9 @@ with it; the MIT licence in LICENSE does not cover the other parts.
 
 MIT (LICENSE), drawn in the Tigr Fonts repository:
   fonts/sans/TigrSans-*.ttf, fonts/sans/TigrSansMono-*.ttf (outlines drawn or
-  computed here; no glyph of another font)
+  computed here; no glyph of another font). TigrSans (not TigrSansMono) includes
+  759 Han characters composed from parts drawn there: a partial set, not reviewed
+  by a native reader
   fonts/app/TigrUI-{Regular,Semibold,Bold}*.ttf (not TigrUI-Compatible-*)
   fonts/app/TigrMono-Regular.ttf
   fonts/app/TigrDigits-Regular.ttf, fonts/app/hint/TigrDigits-Original-*.ttf

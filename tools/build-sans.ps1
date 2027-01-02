@@ -1,4 +1,4 @@
-# Builds Tigr Sans (the hand-drawn Bezier faces) into fonts\sans from data\outline.
+# Builds Tigr Sans (the hand-drawn Bezier faces) into fonts\sans from data\outline and data\han.
 # The widths, kerning and the characters not drawn yet come from fonts\app\TigrUI-*.ttf.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
@@ -12,6 +12,11 @@ if ($LASTEXITCODE -ne 0) { throw 'outline_font did not build' }
 if ($LASTEXITCODE -ne 0) { throw 'sans_spacing did not build' }
 & daomai build tools/italic.tg @paths --target=windows --mem-stats -o work/italic.exe
 if ($LASTEXITCODE -ne 0) { throw 'italic did not build' }
+& daomai build tools/han_compose.tg @paths --target=windows --mem-stats -o work/han_compose.exe
+if ($LASTEXITCODE -ne 0) { throw 'han_compose did not build' }
+# Han characters: data\han holds their parts; outline_font reads the result with the other extra_*.txt.
+& ./work/han_compose.exe build data/han data/outline/extra_han.txt
+if ($LASTEXITCODE -ne 0) { throw 'han_compose failed' }
 
 # One face: outlines over fonts\app\TigrUI-<base>.ttf, then the base's side bearings.
 function New-SansFace($Base, $Out, $Family, $Weight, $Grow, $Mode) {

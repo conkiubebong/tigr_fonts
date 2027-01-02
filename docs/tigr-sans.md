@@ -60,6 +60,7 @@ family from `TigrMono-Regular` (cell 1126/2048 em, stroke-built).
 | Hiragana, Katakana, Japanese punctuation | `data/outline/extra_kana.txt` |
 | Armenian | `data/outline/extra_armenian.txt` |
 | Georgian Mkhedruli | `data/outline/extra_georgian.txt` |
+| 759 Han characters (upright and italic faces, not Mono) | `data/han`, composed by `tools/han_compose.tg`; see [han.md](han.md) |
 | Hangul, icons, everything else | unchanged from `fonts/app/TigrUI-*.ttf` |
 
 The build reads every `data/outline/extra_*.txt` and `compose*.txt`. A character that
