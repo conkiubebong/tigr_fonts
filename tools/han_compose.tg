@@ -1,0 +1,373 @@
+"""Compose Han characters for Tigr Sans from hand-written parts (MIT).
+
+    han_compose build <han dir> <out.txt>
+    han_compose sheet <face.ttf> <han dir> <out.bmp> <px> <per row> [from] [count]
+    han_compose text <face.ttf> <lines.txt> <out.bmp> <px,px,...>
+
+`build` reads <han dir>/parts*.txt (named stroke skeletons on a 100x100 square,
+y down) and <han dir>/chars*.txt (how each character is laid out from parts)
+and writes outline lines that tools/outline_font.tg reads (copy the result to
+data/outline/extra_han.txt). `sheet` draws the characters of the chars files
+with a built face; `text` draws lines of text and names the characters the face
+lacks. docs/han.md describes both file formats."""
+
+import sys
+import tigrfs_windows as fs
+from canvas import Canvas, load
+from daomaiui.text.glyph_cache_face import DuiFace
+from daomaiui.text.true_type_lookup import dui_ttf_glyph_index
+
+LEFT: float = 80.0       # centre lines of the character square, in font units
+RIGHT: float = 920.0
+TOP: float = 800.0
+BOTTOM: float = -40.0
+
+
+class Box:
+    x0: float
+    y0: float            # top (font units, y up)
+    x1: float
+    y1: float            # bottom
+
+    def __init__(self, x0: float, y0: float, x1: float, y1: float) -> None:
+        self.x0 = x0
+        self.y0 = y0
+        self.x1 = x1
+        self.y1 = y1
+
+    def sub(self, a: float, b: float, c: float, d: float) -> Box:
+        w: float = self.x1 - self.x0
+        h: float = self.y0 - self.y1
+        return Box(self.x0 + w * a / 100.0, self.y0 - h * b / 100.0,
+                   self.x0 + w * c / 100.0, self.y0 - h * d / 100.0)
+
+
+class Placed:
+    """One part put into a box."""
+    name: str
+    box: Box
+
+    def __init__(self, name: str, box: Box) -> None:
+        self.name = name
+        self.box = box
+
+
+class Node:
+    """A layout: a name, or H/V/A over children."""
+    kind: str            # "" for a name, else H, V or A
+    name: str
+    kids: list[Node]
+    weight: float
+    box: list[float]     # empty, or x0 y0 x1 y1 in per cent of the parent's box
+
+    def __init__(self) -> None:
+        self.kind = ""
+        self.name = ""
+        self.kids = []
+        self.weight = 50.0
+        self.box = []
+
+
+def lines_of(path: str) -> list[str]:
+    return fs.read_text(path).replace("\r", "").split("\n")
+
+
+def files_of(directory: str, prefix: str) -> list[str]:
+    names: list[str] = [e.name for e in fs.read_dir(directory) if e.name.startswith(prefix) and e.name.endswith(".txt")]
+    names.sort()
+    return [directory + "/" + n for n in names]
+
+
+def words_of(line: str) -> list[str]:
+    return [w for w in line.split(" ") if w != ""]
+
+
+def number(text: str) -> float:
+    return float(int(text))
+
+
+def read_parts(directory: str) -> dict[str, str]:
+    parts: dict[str, str] = {}
+    for path in files_of(directory, "parts"):
+        for line in lines_of(path):
+            at: int = line.find("=")
+            if line.startswith("#") or at < 0:
+                continue
+            name: str = line[0:at].strip()
+            assert name not in parts, "part drawn twice: " + name
+            parts[name] = line[at + 1:len(line)].strip()
+    return parts
+
+
+def read_recipes(directory: str, order: list[str]) -> dict[str, str]:
+    recipes: dict[str, str] = {}
+    for path in files_of(directory, "chars"):
+        for line in lines_of(path):
+            text: str = line.strip()
+            if text == "" or text.startswith("#"):
+                continue
+            if text.startswith("= "):        # a named layout used by others, not a character
+                words: list[str] = words_of(text)
+                recipes[words[1]] = " ".join(words[2:len(words)])
+                continue
+            char: str = text[0:1]
+            rest: str = text[1:len(text)].strip()
+            if rest == "":
+                rest = char
+            elif rest.startswith("@"):
+                rest = char + rest
+            assert char not in recipes, "character listed twice: " + char
+            recipes[char] = rest
+            order.append(char)
+    return recipes
+
+
+def tokens_of(text: str) -> list[str]:
+    return words_of(text.replace("(", " ( ").replace(")", " ) "))
+
+
+def suffix(node: Node, text: str) -> None:
+    """`@x0,y0,x1,y1` and `:weight` after a name or a closing bracket."""
+    at: int = text.find(":")
+    if at >= 0:
+        node.weight = number(text[at + 1:len(text)])
+        text = text[0:at]
+    if text.startswith("@"):
+        node.box = [number(v) for v in text[1:len(text)].split(",")]
+        assert len(node.box) == 4, "a box needs four numbers: " + text
+
+
+def parse(tokens: list[str], at: list[int]) -> Node:
+    node: Node = Node()
+    word: str = tokens[at[0]]
+    at[0] += 1
+    if at[0] < len(tokens) and tokens[at[0]] == "(":
+        assert word == "H" or word == "V" or word == "A", "unknown layout " + word
+        node.kind = word
+        at[0] += 1
+        while tokens[at[0]] != ")":
+            node.kids.append(parse(tokens, at))
+        at[0] += 1
+        if at[0] < len(tokens) and (tokens[at[0]].startswith("@") or tokens[at[0]].startswith(":")):
+            suffix(node, tokens[at[0]])
+            at[0] += 1
+        return node
+    cut: int = len(word)
+    for mark in ["@", ":"]:
+        found: int = word.find(mark)
+        if found > 0 and found < cut:
+            cut = found
+    node.name = word[0:cut]
+    suffix(node, word[cut:len(word)])
+    return node
+
+
+def place(node: Node, box: Box, gap: float, parts: dict[str, str], recipes: dict[str, str],
+          out: list[Placed], depth: int) -> None:
+    assert depth < 8, "layout refers to itself: " + node.name
+    if len(node.box) == 4:
+        box = box.sub(node.box[0], node.box[1], node.box[2], node.box[3])
+    if node.kind == "":
+        if node.name in parts:
+            out.append(Placed(node.name, box))
+            return
+        inner: Node = parse(tokens_of(recipes[node.name]), [0]) if node.name in recipes else Node()
+        if node.name not in recipes or inner.kind == "" and inner.name == node.name:
+            out.append(Placed("?" + node.name, box))
+            return
+        inner.box = []       # its own margins are for standing alone
+        place(inner, box, gap, parts, recipes, out, depth + 1)
+        return
+    if node.kind == "A":
+        for kid in node.kids:
+            place(kid, box, gap, parts, recipes, out, depth + 1)
+        return
+    total: float = 0.0
+    for kid in node.kids:
+        total += kid.weight
+    across: bool = node.kind == "H"
+    room: float = (box.x1 - box.x0 if across else box.y0 - box.y1) - gap * float(len(node.kids) - 1)
+    at: float = box.x0 if across else box.y0
+    for kid in node.kids:
+        size: float = room * kid.weight / total
+        if across:
+            place(kid, Box(at, box.y0, at + size, box.y1), gap, parts, recipes, out, depth + 1)
+            at += size + gap
+        else:
+            place(kid, Box(box.x0, at, box.x1, at - size), gap, parts, recipes, out, depth + 1)
+            at -= size + gap
+
+
+def segments_in(strokes: str) -> int:
+    """Line and curve pieces of a part, the measure of how dense it is."""
+    count: int = 0
+    for stroke in strokes.split(";"):
+        plain: int = 0
+        for p in words_of(stroke):
+            if not p.startswith("q"):
+                plain += 1
+        count += max(0, plain - 1)
+    return count
+
+
+def width_for(segments: int) -> int:
+    if segments <= 7:
+        return 72
+    if segments <= 10:
+        return 66
+    if segments <= 13:
+        return 60
+    if segments <= 17:
+        return 54
+    if segments <= 21:
+        return 48
+    return 44
+
+
+def point_of(text: str, box: Box) -> list[float]:
+    pair: list[str] = text.split(",")
+    assert len(pair) == 2, "bad point " + text
+    return [box.x0 + (box.x1 - box.x0) * number(pair[0]) / 100.0,
+            box.y0 - (box.y0 - box.y1) * number(pair[1]) / 100.0]
+
+
+def whole(v: float) -> str:
+    return str(int(v + 2000.5) - 2000)
+
+
+def past(end: list[float], toward: list[float], far: float) -> str:
+    """The point `far` units beyond `end`, coming from `toward`: a square cap."""
+    dx: float = end[0] - toward[0]
+    dy: float = end[1] - toward[1]
+    length: float = (dx * dx + dy * dy) ** 0.5
+    if length < 1.0:
+        dx = 1.0
+        dy = 0.0
+        length = 1.0
+    return whole(end[0] + dx * far / length) + " " + whole(end[1] + dy * far / length)
+
+
+def emit(strokes: str, box: Box, width: int, out: list[str]) -> None:
+    half: float = float(width) * 0.5
+    for stroke in strokes.split(";"):
+        words: list[str] = words_of(stroke)
+        if len(words) == 0:
+            continue
+        assert len(words) >= 2, "a stroke needs two points: " + stroke
+        i: int = 1
+        a: list[float] = point_of(words[0], box)
+        while i < len(words):
+            if words[i].startswith("q"):
+                q: list[float] = point_of(words[i][1:len(words[i])], box)
+                b: list[float] = point_of(words[i + 1], box)
+                i += 2
+                c1x: float = a[0] + (q[0] - a[0]) * 2.0 / 3.0
+                c1y: float = a[1] + (q[1] - a[1]) * 2.0 / 3.0
+                c2x: float = b[0] + (q[0] - b[0]) * 2.0 / 3.0
+                c2y: float = b[1] + (q[1] - b[1]) * 2.0 / 3.0
+                out.append("S " + str(width) + " M " + past(a, q, half) + " L " + whole(a[0]) + " " + whole(a[1])
+                           + " C " + whole(c1x) + " " + whole(c1y) + " " + whole(c2x) + " " + whole(c2y) + " "
+                           + whole(b[0]) + " " + whole(b[1]) + " L " + past(b, q, half) + " E")
+                a = b
+            else:
+                b: list[float] = point_of(words[i], box)
+                i += 1
+                if whole(a[0]) != whole(b[0]) or whole(a[1]) != whole(b[1]):
+                    out.append("S " + str(width) + " M " + past(a, b, half) + " L " + past(b, a, half) + " E")
+                a = b
+
+
+def build(directory: str, target: str) -> None:
+    parts: dict[str, str] = read_parts(directory)
+    order: list[str] = []
+    recipes: dict[str, str] = read_recipes(directory, order)
+    used: dict[str, int] = {}
+    text: list[str] = ["# Han characters composed by tools/han_compose.tg from data/han (MIT). Do not edit."]
+    for char in order:
+        node: Node = parse(tokens_of(recipes[char]), [0])
+        placed: list[Placed] = []
+        whole_box: Box = Box(LEFT, TOP, RIGHT, BOTTOM)
+        place(node, whole_box, 100.0, parts, recipes, placed, 0)
+        segments: int = 0
+        lacking: str = ""
+        for p in placed:
+            if p.name.startswith("?"):
+                lacking += p.name[1:len(p.name)] + " "
+            else:
+                segments += segments_in(parts[p.name])
+        if lacking != "":
+            print(char + " lacks " + lacking)
+            continue
+        width: int = width_for(segments)
+        placed = []          # again, with the gap that suits the stroke width
+        place(node, whole_box, float(width) * 1.45, parts, recipes, placed, 0)
+        out: list[str] = [char, "W 1000"]
+        for p in placed:
+            used[p.name] = 1
+            emit(parts[p.name], p.box, width, out)
+        text.append(" ".join(out))
+    fs.write_text(target, "\n".join(text) + "\n")
+    unused: str = ""
+    for name in parts:
+        if name not in used:
+            unused += name + " "
+    print(str(len(text) - 1) + " of " + str(len(order)) + " characters from "+ str(len(used)) + " parts; unused: " + unused)
+
+
+def sheet(argv: list[str]) -> None:
+    face: DuiFace = load(argv[2])
+    order: list[str] = []
+    read_recipes(argv[3], order)
+    px: int = int(argv[5])
+    row: int = int(argv[6])
+    first: int = int(argv[7]) if len(argv) > 7 else 0
+    count: int = int(argv[8]) if len(argv) > 8 else len(order)
+    chosen: list[str] = order[first:min(len(order), first + count)]
+    cell: int = px + px // 4 + 4
+    picture: Canvas = Canvas(row * cell + 12, (len(chosen) + row - 1) // row * cell + 12)
+    for i in range(len(chosen)):
+        picture.text(face, 8 + i % row * cell, 6 + i // row * cell + px * 7 // 8, chosen[i], px)
+    picture.save(argv[4])
+    print(str(len(chosen)) + " characters drawn at " + str(px) + " px")
+
+
+def text_sheet(face_path: str, lines_path: str, target: str, sizes: str) -> None:
+    """Every line of a text file at each size; names the characters the face lacks."""
+    face: DuiFace = load(face_path)
+    lines: list[str] = [s for s in lines_of(lines_path) if s != ""]
+    px_list: list[int] = [int(v) for v in sizes.split(",")]
+    lacking: str = ""
+    longest: int = 0
+    for line in lines:
+        longest = max(longest, len(line))
+        for ch in line:
+            if ch != " " and dui_ttf_glyph_index(face.font, ord(ch)) <= 0 and ch not in lacking:
+                lacking += ch
+    height: int = 12
+    for px in px_list:
+        height += len(lines) * (px * 3 // 2) + 14
+    picture: Canvas = Canvas(longest * max(px_list) + 24, height)
+    y: int = 8
+    for px in px_list:
+        for line in lines:
+            picture.text(face, 10, y + px, line, px)
+            y += px * 3 // 2
+        picture.line(y + 6)
+        y += 14
+    picture.save(target)
+    print("lacking: " + lacking)
+
+
+def main() -> None:
+    assert len(sys.argv) >= 4, "han_compose build | sheet | text, see the top of the file"
+    if sys.argv[1] == "build":
+        build(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "text":
+        assert len(sys.argv) == 6, "han_compose text <face.ttf> <lines.txt> <out.bmp> <px,px,...>"
+        text_sheet(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    else:
+        assert sys.argv[1] == "sheet" and len(sys.argv) >= 7, "unknown command"
+        sheet(sys.argv)
+
+
+main()
